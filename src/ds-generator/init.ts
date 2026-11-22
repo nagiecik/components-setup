@@ -31,6 +31,7 @@ export async function initDsGeneratorUI(): Promise<void> {
     const savedHeadersStyles = await figma.clientStorage.getAsync('pluginHeadersStyles');
     const savedBodyStyles = await figma.clientStorage.getAsync('pluginBodyStyles');
     const savedCustomGradients = await figma.clientStorage.getAsync('pluginCustomGradients');
+    const savedCustomLayoutSizes = await figma.clientStorage.getAsync('pluginCustomLayoutSizes');
     try {
       await figma.clientStorage.deleteAsync('pluginCustomColors');
     } catch (e) {}
@@ -51,7 +52,7 @@ export async function initDsGeneratorUI(): Promise<void> {
     const initialVars = await figma.variables.getLocalVariablesAsync();
     ensureLayoutStringVariable(initialCollections, initialVars);
     if (updatedModesCount > 0) {
-      figma.notify(`Zaktualizowano ${updatedModesCount} trybów (modes) w kolekcjach na PascalCase / ALLCAPS. ✨`);
+      figma.notify(`Updated ${updatedModesCount} collection mode(s) to PascalCase / ALLCAPS. ✨`);
     }
 
     const detectedSeeds = await detectColorsFromDocument();
@@ -91,6 +92,21 @@ export async function initDsGeneratorUI(): Promise<void> {
     const legacyRadius = savedStylePreset && legacyMap[savedStylePreset] ? legacyMap[savedStylePreset].radius : 'default';
     const legacySpacing = savedStylePreset && legacyMap[savedStylePreset] ? legacyMap[savedStylePreset].spacing : 'default';
 
+    // Merge saved custom layout sizes (overrides + custom entries) with detected custom Layout size tokens
+    const mergedCustomLayoutSizes: any[] = Array.isArray(savedCustomLayoutSizes) ? [...savedCustomLayoutSizes] : [];
+    if (Array.isArray(detectedTypo.customLayoutSizes)) {
+      const seenKeys = new Set(
+        mergedCustomLayoutSizes.map((s: any) => `${String(s.group || '').toLowerCase()}/${String(s.name || '').trim().toLowerCase()}`)
+      );
+      for (const ds of detectedTypo.customLayoutSizes) {
+        const key = `${String(ds.group || '').toLowerCase()}/${String(ds.name || '').trim().toLowerCase()}`;
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          mergedCustomLayoutSizes.push(ds);
+        }
+      }
+    }
+
     figma.ui.postMessage({
       type: 'load-settings',
       seeds: seeds,
@@ -124,6 +140,7 @@ export async function initDsGeneratorUI(): Promise<void> {
       layoutMarginLg: detectedTypo.layoutMarginLg !== undefined ? detectedTypo.layoutMarginLg : (savedLayoutMarginLg !== undefined ? savedLayoutMarginLg : null),
       layoutMargin2xl: detectedTypo.layoutMargin2xl !== undefined ? detectedTypo.layoutMargin2xl : (savedLayoutMargin2xl !== undefined ? savedLayoutMargin2xl : null),
       smPhoneModel: detectedTypo.smPhoneModel || savedSmPhoneModel || '393x852',
+      customLayoutSizes: mergedCustomLayoutSizes,
       customGradients: savedCustomGradients || [],
       customColors: detectedCustomColors,
       includeMaterialIcons: detectedTypo.includeMaterialIcons !== undefined ? detectedTypo.includeMaterialIcons : (savedIncludeMaterialIcons !== undefined ? savedIncludeMaterialIcons : true),

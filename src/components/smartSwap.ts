@@ -530,8 +530,8 @@ export async function executeSmartSwapBatch(
 
   const count = createdInstances.length;
   const msg = count === 1
-    ? `Podmieniono na instancję z zachowaniem ${totalOverrides} nadpisań! ✨`
-    : `Podmieniono ${count} obiektów na instancje z zachowaniem ${totalOverrides} nadpisań! ✨`;
+    ? `Swapped to instance preserving ${totalOverrides} overrides! ✨`
+    : `Swapped ${count} objects to instances preserving ${totalOverrides} overrides! ✨`;
 
   figma.notify(msg);
 

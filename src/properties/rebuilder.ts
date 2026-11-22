@@ -1,6 +1,8 @@
 import { AutoPropsOptions, TargetPropDef } from '../types/auto-props';
 import { isIgnoredName, isSystemOrIgnoredNode, isSystemOrIgnoredPropName, purgeIgnoredPropertiesAndReferencesSync, safeGetComponentPropertyDefinitions } from '../utils/nodes';
 import {
+  bindSlotPropertyRef,
+  extractSlotPropertyRef,
   findDirectSlotContainers,
   isInsideSlot,
   isSlotContainer,
@@ -20,6 +22,24 @@ import {
   findOrCreateComponentInstanceSwapProperty,
   findOrCreateComponentTextProperty
 } from './helpers';
+
+/**
+ * Returns the default TEXT component property value for a given property name.
+ * Short numeric layers named "Number" (or "Number 2") default to "01" ("02", etc.)
+ * so tight numeric containers like step badges never wrap or overflow.
+ */
+function getDefaultTextPropertyValue(propName: string): string {
+  const trimmed = (propName || '').trim();
+  const match = /^number(?:\s+(\d+))?$/i.exec(trimmed);
+  if (match) {
+    if (match[1]) {
+      const n = parseInt(match[1], 10);
+      return n < 10 ? `0${n}` : String(n);
+    }
+    return '01';
+  }
+  return propName;
+}
 
 export function cleanRebuildComponentProperties(
   propertyHost: ComponentNode | ComponentSetNode,
@@ -81,15 +101,23 @@ export function cleanRebuildComponentProperties(
     }
 
   const existingBindingsByPropKey = new Map<string, Array<{ node: SceneNode; refType: 'visible' | 'characters' | 'mainComponent' | 'slot' }>>();
+  const existingPropKeyByNodeRef = new Map<string, string>();
   for (const variant of variants) {
     const scanBindings = (n: SceneNode) => {
       if (isInsideSlot(n, variant)) return;
       if (isSystemOrIgnoredNode(n)) return; // Strictly ignore system, OS, BG and locked nodes
       if (isSlotContainer(n)) {
-        if ('componentPropertyReferences' in n && (n as any).componentPropertyReferences?.slot) {
-          const slotRef = (n as any).componentPropertyReferences.slot;
-          if (!existingBindingsByPropKey.has(slotRef)) existingBindingsByPropKey.set(slotRef, []);
-          existingBindingsByPropKey.get(slotRef)!.push({ node: n, refType: 'slot' });
+        const slotRefInfo = extractSlotPropertyRef(n, oldDefs);
+        if (slotRefInfo) {
+          if (!existingBindingsByPropKey.has(slotRefInfo.propKey)) existingBindingsByPropKey.set(slotRefInfo.propKey, []);
+          existingBindingsByPropKey.get(slotRefInfo.propKey)!.push({ node: n, refType: 'slot' });
+          existingPropKeyByNodeRef.set(`${n.id}:slot`, slotRefInfo.propKey);
+        }
+        const visibleRef = (n as any).componentPropertyReferences?.visible;
+        if (typeof visibleRef === 'string' && visibleRef) {
+          if (!existingBindingsByPropKey.has(visibleRef)) existingBindingsByPropKey.set(visibleRef, []);
+          existingBindingsByPropKey.get(visibleRef)!.push({ node: n, refType: 'visible' });
+          existingPropKeyByNodeRef.set(`${n.id}:visible`, visibleRef);
         }
         return; // Do NOT scan inside slot containers!
       }
@@ -98,19 +126,23 @@ export function cleanRebuildComponentProperties(
         if (refs.visible) {
           if (!existingBindingsByPropKey.has(refs.visible)) existingBindingsByPropKey.set(refs.visible, []);
           existingBindingsByPropKey.get(refs.visible)!.push({ node: n, refType: 'visible' });
+          existingPropKeyByNodeRef.set(`${n.id}:visible`, refs.visible);
         }
         if (refs.characters) {
           if (!existingBindingsByPropKey.has(refs.characters)) existingBindingsByPropKey.set(refs.characters, []);
           existingBindingsByPropKey.get(refs.characters)!.push({ node: n, refType: 'characters' });
+          existingPropKeyByNodeRef.set(`${n.id}:characters`, refs.characters);
         }
         if (refs.mainComponent) {
           if (!existingBindingsByPropKey.has(refs.mainComponent)) existingBindingsByPropKey.set(refs.mainComponent, []);
           existingBindingsByPropKey.get(refs.mainComponent)!.push({ node: n, refType: 'mainComponent' });
+          existingPropKeyByNodeRef.set(`${n.id}:mainComponent`, refs.mainComponent);
         }
-        if ((refs as any).slot) {
-          const slotRef = (refs as any).slot;
-          if (!existingBindingsByPropKey.has(slotRef)) existingBindingsByPropKey.set(slotRef, []);
-          existingBindingsByPropKey.get(slotRef)!.push({ node: n, refType: 'slot' });
+        const slotRefInfo = extractSlotPropertyRef(n, oldDefs);
+        if (slotRefInfo) {
+          if (!existingBindingsByPropKey.has(slotRefInfo.propKey)) existingBindingsByPropKey.set(slotRefInfo.propKey, []);
+          existingBindingsByPropKey.get(slotRefInfo.propKey)!.push({ node: n, refType: 'slot' });
+          existingPropKeyByNodeRef.set(`${n.id}:slot`, slotRefInfo.propKey);
         }
       }
       if ('children' in n && Array.isArray((n as any).children)) {
@@ -177,12 +209,34 @@ export function cleanRebuildComponentProperties(
           propName = `${textNode.name} ${idx}`;
         }
 
+        // Preserve existing valid TEXT property name & default value if this text layer is already bound
+        let textDefaultVal = getDefaultTextPropertyValue(propName);
+        const existingCharKey = existingPropKeyByNodeRef.get(`${textNode.id}:characters`);
+        const existingCharDef = existingCharKey ? oldDefs[existingCharKey] : undefined;
+        if (existingCharKey && existingCharDef && existingCharDef.type === 'TEXT') {
+          const existingClean = existingCharKey.split('#')[0].trim();
+          if (
+            existingClean &&
+            !existingClean.includes('/') &&
+            !isIgnoredName(existingClean) &&
+            !isSystemOrIgnoredPropName(existingClean)
+          ) {
+            propName = existingClean;
+          }
+          const existingDefault = String(existingCharDef.defaultValue || '').trim();
+          if (existingDefault) {
+            textDefaultVal = String(existingCharDef.defaultValue);
+          } else {
+            textDefaultVal = getDefaultTextPropertyValue(propName);
+          }
+        }
+
         if (!defsByGroup.group4.has(propName)) {
           defsByGroup.group4.set(propName, {
             name: propName,
             group: 4,
             type: 'TEXT',
-            defaultValue: propName,
+            defaultValue: textDefaultVal,
             representativeNode: textNode,
             bindings: []
           });
@@ -191,7 +245,7 @@ export function cleanRebuildComponentProperties(
         const def = defsByGroup.group4.get(propName)!;
         if (variant === primaryVariant) {
           def.representativeNode = textNode;
-          def.defaultValue = propName;
+          def.defaultValue = textDefaultVal;
         }
         if (!def.bindings.some(b => b.node === textNode && b.refType === 'characters')) {
           def.bindings.push({ node: textNode, refType: 'characters' });
@@ -405,7 +459,9 @@ export function cleanRebuildComponentProperties(
     }
 
     for (const variant of variants) {
-      const slots = findDirectSlotContainers(variant);
+      // Only register SLOT component properties for genuine native SlotNodes (type === 'SLOT')
+      // so we never create orphaned "Slot (!)" properties for plain frames.
+      const slots = findDirectSlotContainers(variant).filter(s => (s as any).type === 'SLOT');
       slots.sort((a, b) => compareVisualSortScore(a, b, variant));
 
       const slotNameIndex = new Map<string, number>();
@@ -438,6 +494,32 @@ export function cleanRebuildComponentProperties(
         if (!slotDef.bindings.some(b => b.node === slotFrame && b.refType === 'slot')) {
           slotDef.bindings.push({ node: slotFrame, refType: 'slot' });
         }
+
+        if (options?.enableBoolean !== false) {
+          const slotBoolPropName = propName.startsWith('Show')
+            ? propName
+            : `Show${propName.charAt(0).toUpperCase() + propName.slice(1)}`;
+
+          if (!defsByGroup.group3.has(slotBoolPropName)) {
+            defsByGroup.group3.set(slotBoolPropName, {
+              name: slotBoolPropName,
+              group: 3,
+              type: 'BOOLEAN',
+              defaultValue: slotFrame.visible !== false,
+              representativeNode: slotFrame,
+              bindings: []
+            });
+          }
+
+          const slotBoolDef = defsByGroup.group3.get(slotBoolPropName)!;
+          if (variant === primaryVariant) {
+            slotBoolDef.representativeNode = slotFrame;
+            slotBoolDef.defaultValue = slotFrame.visible !== false;
+          }
+          if (!slotBoolDef.bindings.some(b => b.node === slotFrame && b.refType === 'visible')) {
+            slotBoolDef.bindings.push({ node: slotFrame, refType: 'visible' });
+          }
+        }
       }
     }
   }
@@ -445,12 +527,22 @@ export function cleanRebuildComponentProperties(
   const isDisallowedProp = (name: string, type: string) => {
     if (isSystemOrIgnoredPropName(name)) return true;
     const lower = name.toLowerCase().replace(/[\s_#\d-]+/g, '');
-    if (lower === 'showslot' || lower.startsWith('showslot')) return true;
     if (lower === 'slot' && type !== 'SLOT') return true;
     if (lower === 'showitem' || lower.startsWith('showitem')) return true;
     if (lower === 'item' && (type === 'INSTANCE_SWAP' || type === 'BOOLEAN')) return true;
     return false;
   };
+
+  // Track every (node, refType) already claimed by newly computed target definitions so we NEVER
+  // resurrect stale/renamed old properties alongside updated ones on re-runs.
+  const claimedNodeRefs = new Set<string>();
+  for (const grp of [defsByGroup.group3, defsByGroup.group4, defsByGroup.group5, defsByGroup.group6]) {
+    for (const def of grp.values()) {
+      for (const b of def.bindings) {
+        claimedNodeRefs.add(`${b.node.id}:${b.refType}`);
+      }
+    }
+  }
 
   for (const key of Object.keys(oldDefs)) {
     const oldDef = oldDefs[key];
@@ -458,7 +550,9 @@ export function cleanRebuildComponentProperties(
     const cleanName = key.split('#')[0].trim();
     if (isDisallowedProp(cleanName, oldDef.type) || isIgnoredName(cleanName) || isIgnoredName(key)) continue;
 
-    const bindings = (existingBindingsByPropKey.get(key) || []).filter(b => !isInsideSlot(b.node, primaryVariant));
+    const bindings = (existingBindingsByPropKey.get(key) || []).filter(
+      b => !isInsideSlot(b.node, primaryVariant) && !claimedNodeRefs.has(`${b.node.id}:${b.refType}`)
+    );
     if (bindings.length === 0) continue;
 
     const repNode = bindings.find(b => primaryVariant === propertyHost || !b.node.parent || b.node.id.startsWith(primaryVariant.id.split(';')[0]))?.node || bindings[0].node;
@@ -479,18 +573,22 @@ export function cleanRebuildComponentProperties(
         existing.defaultValue = Boolean(oldDef.defaultValue);
       }
     } else if (oldDef.type === 'TEXT') {
+      const existingTextDefault = String(oldDef.defaultValue || '').trim();
+      const textDefaultVal = existingTextDefault ? String(oldDef.defaultValue) : getDefaultTextPropertyValue(cleanName);
       if (!defsByGroup.group4.has(cleanName)) {
         defsByGroup.group4.set(cleanName, {
           name: cleanName,
           group: 4,
           type: 'TEXT',
-          defaultValue: cleanName,
+          defaultValue: textDefaultVal,
           representativeNode: repNode,
           bindings
         });
       } else {
         const existing = defsByGroup.group4.get(cleanName)!;
-        existing.defaultValue = existing.name;
+        if (!String(existing.defaultValue || '').trim()) {
+          existing.defaultValue = textDefaultVal;
+        }
       }
     } else if (oldDef.type === 'INSTANCE_SWAP') {
       if (!defsByGroup.group5.has(cleanName)) {
@@ -532,54 +630,60 @@ export function cleanRebuildComponentProperties(
 
   const fullSortedList = [...sortedGroup3, ...sortedGroup4, ...sortedGroup5, ...sortedGroup6];
 
-  const existingPropKeysByNameAndType = new Map<string, string>();
-  const currentNonVariantOrder: Array<{ type: string; name: string }> = [];
-  for (const key of Object.keys(oldDefs)) {
-    const d = oldDefs[key];
-    if (!d || d.type === 'VARIANT') continue;
-    const clean = key.split('#')[0].trim().toLowerCase();
-    existingPropKeysByNameAndType.set(`${d.type}:${clean}`, key);
-    currentNonVariantOrder.push({ type: d.type, name: clean });
-  }
-
-  const usedPropNamesCheck = new Set<string>();
-  const targetNonVariantOrder: Array<{ type: string; name: string }> = [];
-  for (const def of fullSortedList) {
-    let fname = def.name;
-    let cnt = 1;
-    while (usedPropNamesCheck.has(fname.toLowerCase())) {
-      cnt++;
-      fname = `${def.name} ${cnt}`;
-    }
-    usedPropNamesCheck.add(fname.toLowerCase());
-    targetNonVariantOrder.push({ type: def.type, name: fname.toLowerCase() });
-  }
-
-  const isOrderAlreadyExact =
-    currentNonVariantOrder.length === targetNonVariantOrder.length &&
-    currentNonVariantOrder.every((item, idx) =>
-      item.type === targetNonVariantOrder[idx].type && item.name === targetNonVariantOrder[idx].name
-    );
-
-  // If the order in Figma's panel does NOT match the strict schema (Group 3 BOOLEAN -> Group 4 TEXT -> Group 5 INSTANCE_SWAP -> Group 6 SLOT),
-  // we must delete and re-add non-variant properties in fullSortedList order because Figma has no reorder API.
-  if (!isOrderAlreadyExact) {
-    for (const key of Object.keys(oldDefs)) {
-      const d = oldDefs[key];
-      if (d && d.type !== 'VARIANT' && (d.type as string) !== 'SLOT') {
-        try {
-          propertyHost.deleteComponentProperty(key);
-        } catch (delErr) {
-          console.warn(`[AutoProps] Could not delete property ${key} on ${propertyHost.name}:`, delErr);
+  const detachReferencesToKey = (propKeyToRemove: string) => {
+    const unbindInSubtree = (n: SceneNode) => {
+      if (!n || (n as any).removed) return;
+      try {
+        if ('componentPropertyReferences' in n && (n as any).componentPropertyReferences) {
+          const rawRefs = (n as any).componentPropertyReferences as Record<string, string>;
+          const keptRefs: Record<string, string> = {};
+          let changed = false;
+          for (const [field, val] of Object.entries(rawRefs)) {
+            if (val === propKeyToRemove) {
+              changed = true;
+            } else if (typeof val === 'string') {
+              keptRefs[field] = val;
+            }
+          }
+          if (changed) {
+            try {
+              (n as any).componentPropertyReferences = Object.keys(keptRefs).length > 0 ? keptRefs : null;
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+      if ('children' in n && Array.isArray((n as any).children)) {
+        for (const ch of (n as any).children) {
+          unbindInSubtree(ch as SceneNode);
         }
       }
+    };
+    for (const v of variants) {
+      unbindInSubtree(v);
     }
-    existingPropKeysByNameAndType.clear();
+  };
+
+  // PASS 1: Plan final deduplicated property names and match each target def to an existing
+  // property key in-place (Priority A: existing binding match; Priority B: exact type+name match).
+  interface PlannedPropertyOp {
+    def: TargetPropDef;
+    finalPropName: string;
+    matchedExistingKey: string | null;
   }
 
   const usedPropNames = new Set<string>();
-  const usedSlotKeys = new Set<string>();
-  const usedExistingKeys = new Set<string>();
+  const plannedReuseKeys = new Set<string>();
+  const plannedOps: PlannedPropertyOp[] = [];
+
+  const oldKeysByTypeAndLowerName = new Map<string, string[]>();
+  for (const key of Object.keys(oldDefs)) {
+    const d = oldDefs[key];
+    if (!d || d.type === 'VARIANT' || (d.type as string) === 'SLOT') continue;
+    const clean = key.split('#')[0].trim().toLowerCase();
+    const mapKey = `${d.type}:${clean}`;
+    if (!oldKeysByTypeAndLowerName.has(mapKey)) oldKeysByTypeAndLowerName.set(mapKey, []);
+    oldKeysByTypeAndLowerName.get(mapKey)!.push(key);
+  }
 
   for (const def of fullSortedList) {
     if (isIgnoredName(def.name)) continue;
@@ -592,26 +696,155 @@ export function cleanRebuildComponentProperties(
     if (isIgnoredName(finalPropName)) continue;
     usedPropNames.add(finalPropName.toLowerCase());
 
+    let matchedExistingKey: string | null = null;
+    if (def.type !== 'SLOT') {
+      // Priority A: Reuse an existing property of the same type already bound to these exact nodes
+      const bindingVoteCounts = new Map<string, number>();
+      for (const b of def.bindings) {
+        const boundKey = existingPropKeyByNodeRef.get(`${b.node.id}:${b.refType}`);
+        if (boundKey && !plannedReuseKeys.has(boundKey) && oldDefs[boundKey]?.type === def.type) {
+          bindingVoteCounts.set(boundKey, (bindingVoteCounts.get(boundKey) || 0) + 1);
+        }
+      }
+      let bestVoteKey: string | null = null;
+      let bestVoteCount = 0;
+      for (const [k, cnt] of bindingVoteCounts.entries()) {
+        const cleanMatches = k.split('#')[0].trim().toLowerCase() === finalPropName.toLowerCase();
+        const weighted = cnt * 10 + (cleanMatches ? 1 : 0);
+        if (weighted > bestVoteCount) {
+          bestVoteCount = weighted;
+          bestVoteKey = k;
+        }
+      }
+      if (bestVoteKey) {
+        matchedExistingKey = bestVoteKey;
+      }
+
+      // Priority B: Reuse an unused existing property with identical type and clean name
+      if (!matchedExistingKey) {
+        const candidates = oldKeysByTypeAndLowerName.get(`${def.type}:${finalPropName.toLowerCase()}`) || [];
+        const freeCandidate = candidates.find(k => !plannedReuseKeys.has(k));
+        if (freeCandidate) {
+          matchedExistingKey = freeCandidate;
+        }
+      }
+
+      if (matchedExistingKey) {
+        plannedReuseKeys.add(matchedExistingKey);
+      }
+    }
+
+    plannedOps.push({ def, finalPropName, matchedExistingKey });
+  }
+
+  // Check whether existing Figma panel order already aligns with plannedOps (Group 3 -> Group 4 -> Group 5 -> Group 6)
+  // so any new property (e.g. ShowSlot in Group 3) is placed with its group instead of appended at the very bottom.
+  const existingOrderedNonVariantKeys = Object.keys(oldDefs).filter(k => {
+    const d = oldDefs[k];
+    return Boolean(d && d.type !== 'VARIANT');
+  });
+  const plannedExistingSequence: string[] = [];
+  let sawNewOp = false;
+  let hasNewOpBeforeExisting = false;
+
+  for (const op of plannedOps) {
+    let resolvedKey = op.matchedExistingKey;
+    if (!resolvedKey && op.def.type === 'SLOT') {
+      const slotRef =
+        extractSlotPropertyRef(op.def.representativeNode, oldDefs) ||
+        op.def.bindings.map(b => extractSlotPropertyRef(b.node, oldDefs)).find(Boolean);
+      if (slotRef && oldDefs[slotRef.propKey] && (oldDefs[slotRef.propKey].type as string) === 'SLOT') {
+        resolvedKey = slotRef.propKey;
+      }
+    }
+    if (resolvedKey) {
+      if (sawNewOp) hasNewOpBeforeExisting = true;
+      plannedExistingSequence.push(resolvedKey);
+    } else {
+      sawNewOp = true;
+    }
+  }
+
+  const keptExistingKeysInOrder = existingOrderedNonVariantKeys.filter(k => plannedExistingSequence.includes(k));
+  const isExistingRelativeOrderMatching =
+    keptExistingKeysInOrder.length === plannedExistingSequence.length &&
+    keptExistingKeysInOrder.every((k, idx) => k === plannedExistingSequence[idx]);
+  const canReconcileInPlace = isExistingRelativeOrderMatching && !hasNewOpBeforeExisting;
+
+  // PASS 2: Delete obsolete/duplicate properties (or all non-VARIANT properties when reordering is required
+  // because Figma's addComponentProperty always appends to the bottom and has no reorder API).
+  if (!canReconcileInPlace) {
+    for (const key of Object.keys(oldDefs)) {
+      const d = oldDefs[key];
+      if (!d || d.type === 'VARIANT') continue;
+      detachReferencesToKey(key);
+      try {
+        propertyHost.deleteComponentProperty(key);
+        for (const op of plannedOps) {
+          if (op.matchedExistingKey === key) {
+            op.matchedExistingKey = null;
+          }
+        }
+      } catch (delErr) {
+        console.warn(`[AutoProps] Could not delete property ${key} during reorder on ${propertyHost.name}:`, delErr);
+      }
+    }
+  } else {
+    for (const key of Object.keys(oldDefs)) {
+      const d = oldDefs[key];
+      if (!d || d.type === 'VARIANT' || (d.type as string) === 'SLOT') continue;
+      if (!plannedReuseKeys.has(key)) {
+        detachReferencesToKey(key);
+        try {
+          propertyHost.deleteComponentProperty(key);
+        } catch (delErr) {
+          console.warn(`[AutoProps] Could not delete obsolete property ${key} on ${propertyHost.name}:`, delErr);
+        }
+      }
+    }
+  }
+
+  // PASS 3: Reconcile in-place (rename changed keys, add only missing keys, update bindings)
+  const usedSlotKeys = new Set<string>();
+  const usedKeys = new Set<string>();
+
+  for (const { def, finalPropName, matchedExistingKey } of plannedOps) {
     let newKey: string | null = null;
-    const existingMatchedKey = existingPropKeysByNameAndType.get(`${def.type}:${finalPropName.toLowerCase()}`);
+    let wasReusedExistingKey = false;
+    const fallbackTextDefault = getDefaultTextPropertyValue(finalPropName);
+    const targetTextValue =
+      def.type === 'TEXT'
+        ? (String(def.defaultValue || '').trim() ? String(def.defaultValue) : fallbackTextDefault)
+        : finalPropName;
 
     try {
-      if (existingMatchedKey && !usedExistingKeys.has(existingMatchedKey) && def.type !== 'SLOT') {
-        newKey = existingMatchedKey;
-        usedExistingKeys.add(existingMatchedKey);
+      if (matchedExistingKey && def.type !== 'SLOT') {
+        newKey = matchedExistingKey;
+        wasReusedExistingKey = true;
+        const currentClean = matchedExistingKey.split('#')[0].trim();
+        if (currentClean !== finalPropName && propertyHost.editComponentProperty) {
+          try {
+            newKey = propertyHost.editComponentProperty(matchedExistingKey, { name: finalPropName }) || matchedExistingKey;
+          } catch (renErr) {
+            console.warn(`[AutoProps] Could not rename property "${matchedExistingKey}" -> "${finalPropName}":`, renErr);
+          }
+        }
         if (def.type === 'TEXT' && propertyHost.editComponentProperty) {
           const curDef = safeGetComponentPropertyDefinitions(propertyHost)[newKey];
-          if (curDef && String(curDef.defaultValue) !== finalPropName) {
+          if (curDef && !String(curDef.defaultValue || '').trim()) {
             try {
-              propertyHost.editComponentProperty(newKey, { defaultValue: finalPropName });
+              propertyHost.editComponentProperty(newKey, { defaultValue: targetTextValue });
             } catch (_) {}
           }
         }
+        usedKeys.add(newKey);
       } else if (def.type === 'BOOLEAN') {
         newKey = propertyHost.addComponentProperty(finalPropName, 'BOOLEAN', Boolean(def.defaultValue));
+        usedKeys.add(newKey);
         booleanPropsCount++;
       } else if (def.type === 'TEXT') {
-        newKey = propertyHost.addComponentProperty(finalPropName, 'TEXT', finalPropName);
+        newKey = propertyHost.addComponentProperty(finalPropName, 'TEXT', targetTextValue);
+        usedKeys.add(newKey);
         textPropsCount++;
       } else if (def.type === 'INSTANCE_SWAP') {
         newKey = propertyHost.addComponentProperty(
@@ -620,17 +853,49 @@ export function cleanRebuildComponentProperties(
           String(def.defaultValue),
           def.preferredValues ? { preferredValues: def.preferredValues } : undefined
         );
+        usedKeys.add(newKey);
         instanceSwapPropsCount++;
       } else if (def.type === 'SLOT') {
+        const hasNativeSlotNode = def.bindings.some(b => (b.node as any).type === 'SLOT');
+        if (!hasNativeSlotNode) continue;
+
         const currentDefs = safeGetComponentPropertyDefinitions(propertyHost);
-        // 1. Check for exact matching slot property by name that hasn't been used yet
-        let matchedKey = Object.keys(currentDefs).find(k => {
-          if (usedSlotKeys.has(k)) return false;
-          const d = currentDefs[k];
-          if (!d || (d.type as string) !== 'SLOT') return false;
-          const clean = k.split('#')[0].trim().toLowerCase();
-          return clean === finalPropName.toLowerCase();
-        });
+        // 0. Prefer the SLOT property key ALREADY referenced by the representative (or any) native SlotNode
+        let matchedKey: string | undefined = undefined;
+        let discoveredSlotField: string | undefined = undefined;
+
+        const repRef = extractSlotPropertyRef(def.representativeNode, currentDefs);
+        if (repRef && !usedSlotKeys.has(repRef.propKey) && currentDefs[repRef.propKey] && (currentDefs[repRef.propKey].type as string) === 'SLOT') {
+          matchedKey = repRef.propKey;
+          discoveredSlotField = repRef.field;
+        }
+
+        if (!matchedKey) {
+          for (const b of def.bindings) {
+            const refInfo = extractSlotPropertyRef(b.node, currentDefs);
+            if (
+              refInfo &&
+              !usedSlotKeys.has(refInfo.propKey) &&
+              currentDefs[refInfo.propKey] &&
+              (currentDefs[refInfo.propKey].type as string) === 'SLOT'
+            ) {
+              matchedKey = refInfo.propKey;
+              discoveredSlotField = refInfo.field;
+              break;
+            }
+          }
+        }
+
+        // 1. Check for exact matching unbound slot property by name
+        if (!matchedKey) {
+          matchedKey = Object.keys(currentDefs).find(k => {
+            if (usedSlotKeys.has(k)) return false;
+            const d = currentDefs[k];
+            if (!d || (d.type as string) !== 'SLOT') return false;
+            const clean = k.split('#')[0].trim().toLowerCase();
+            return clean === finalPropName.toLowerCase();
+          });
+        }
 
         // 2. Fallback to any unused slot property
         if (!matchedKey) {
@@ -639,14 +904,15 @@ export function cleanRebuildComponentProperties(
             const d = currentDefs[k];
             return d && (d.type as string) === 'SLOT';
           });
-          if (matchedKey && propertyHost.editComponentProperty) {
-            try {
-              propertyHost.editComponentProperty(matchedKey, { name: finalPropName });
-            } catch (_) {}
-          }
         }
 
         if (matchedKey) {
+          const currentClean = matchedKey.split('#')[0].trim();
+          if (currentClean !== finalPropName && propertyHost.editComponentProperty) {
+            try {
+              matchedKey = propertyHost.editComponentProperty(matchedKey, { name: finalPropName }) || matchedKey;
+            } catch (_) {}
+          }
           newKey = matchedKey;
         } else {
           try {
@@ -662,7 +928,8 @@ export function cleanRebuildComponentProperties(
 
         if (newKey) {
           usedSlotKeys.add(newKey);
-          usedExistingKeys.add(newKey);
+          usedKeys.add(newKey);
+          (def as any)._slotField = discoveredSlotField;
         }
       }
     } catch (addErr) {
@@ -674,28 +941,30 @@ export function cleanRebuildComponentProperties(
         try {
           if (binding.refType === 'characters' && binding.node.type === 'TEXT') {
             const textNode = binding.node as TextNode;
-            if (textNode.characters !== finalPropName) {
-              syncSetCharacters(textNode, finalPropName);
+            const alreadyBoundToThisKey =
+              (textNode.componentPropertyReferences as any)?.characters === newKey ||
+              (wasReusedExistingKey && (textNode.componentPropertyReferences as any)?.characters === matchedExistingKey);
+            if (!alreadyBoundToThisKey && textNode.characters !== targetTextValue) {
+              syncSetCharacters(textNode, targetTextValue);
             }
           }
           if (binding.refType === 'slot') {
             sanitizeSlotFrame(binding.node, binding.node.parent);
-            const currentSlotRef = (binding.node as any).componentPropertyReferences?.slot || (binding.node as any).componentPropertyReferences?.mainComponent;
-            if (currentSlotRef !== newKey) {
-              try {
-                (binding.node as any).componentPropertyReferences = {
-                  ...((binding.node as any).componentPropertyReferences || {}),
-                  slot: newKey
-                };
-              } catch (err1) {
-                try {
-                  (binding.node as any).componentPropertyReferences = {
-                    ...((binding.node as any).componentPropertyReferences || {}),
-                    mainComponent: newKey
-                  };
-                } catch (err2) {
-                  console.warn(`[AutoProps] Could not set slot reference on ${binding.node.name}:`, err2);
-                }
+            const currentDefs = safeGetComponentPropertyDefinitions(propertyHost);
+            const boundOk = bindSlotPropertyRef(
+              binding.node,
+              newKey,
+              (def as any)._slotField,
+              currentDefs
+            );
+            if (!boundOk) {
+              // Preserve the node's own active SLOT property if Figma disallowed rebinding across variants
+              const fallbackRef = extractSlotPropertyRef(binding.node, currentDefs);
+              if (fallbackRef && currentDefs[fallbackRef.propKey] && (currentDefs[fallbackRef.propKey].type as string) === 'SLOT') {
+                usedSlotKeys.add(fallbackRef.propKey);
+                usedKeys.add(fallbackRef.propKey);
+              } else {
+                console.warn(`[AutoProps] Could not bind slot reference on ${binding.node.name} to ${newKey}`);
               }
             }
           } else {
@@ -716,8 +985,20 @@ export function cleanRebuildComponentProperties(
     }
   }
 
-  // Delete only obsolete/disallowed properties that are no longer in the target set
+  // Final cleanup: delete any remaining obsolete or duplicate property key not in usedKeys / usedSlotKeys.
+  // Before deleting any SLOT property, verify no live SlotNode in any variant still references it!
   const postDefs = safeGetComponentPropertyDefinitions(propertyHost);
+  for (const variant of variants) {
+    for (const liveSlot of findDirectSlotContainers(variant)) {
+      if ((liveSlot as any).type === 'SLOT') {
+        const liveRef = extractSlotPropertyRef(liveSlot, postDefs);
+        if (liveRef) {
+          usedSlotKeys.add(liveRef.propKey);
+          usedKeys.add(liveRef.propKey);
+        }
+      }
+    }
+  }
   for (const k of Object.keys(postDefs)) {
     const d = postDefs[k];
     if (!d || d.type === 'VARIANT') continue;
@@ -729,14 +1010,12 @@ export function cleanRebuildComponentProperties(
           console.warn(`[AutoProps] Could not delete redundant slot property ${k} on ${propertyHost.name}:`, delSlotErr);
         }
       }
-    } else if (!usedExistingKeys.has(k)) {
-      const clean = k.split('#')[0].trim().toLowerCase();
-      if (!usedPropNames.has(clean)) {
-        try {
-          propertyHost.deleteComponentProperty(k);
-        } catch (delErr) {
-          console.warn(`[AutoProps] Could not delete obsolete property ${k} on ${propertyHost.name}:`, delErr);
-        }
+    } else if (!usedKeys.has(k)) {
+      detachReferencesToKey(k);
+      try {
+        propertyHost.deleteComponentProperty(k);
+      } catch (delErr) {
+        console.warn(`[AutoProps] Could not delete obsolete property ${k} on ${propertyHost.name}:`, delErr);
       }
     }
   }

@@ -1156,6 +1156,55 @@
       outline: none;
     }
 
+    .layout-size-card {
+      background: #171717;
+      border: 1px solid #2d2d2d;
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 8px;
+      transition: border-color 0.15s;
+    }
+
+    .layout-size-card:hover {
+      border-color: #3d3d3d;
+    }
+
+    .layout-size-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .layout-size-group-select {
+      background: #222;
+      border: 1px solid #383838;
+      color: #eee;
+      padding: 5px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      width: 110px;
+      flex-shrink: 0;
+    }
+
+    .layout-size-modes-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    .layout-size-modes-grid .field-stack {
+      min-width: 0;
+    }
+
+    .layout-size-modes-grid input {
+      width: 100%;
+      box-sizing: border-box;
+      padding-right: 20px;
+      font-size: 11px;
+    }
+
     /* --- MODERN FIGMA COLOR PICKER MODAL --- */
     #picker-modal {
       display: none;
@@ -1547,11 +1596,14 @@
 </head>
 
 <body>
-  <!-- Sticky Top Bar (identical to Components Setup) -->
+  <!-- Sticky Top Bar (identical 3-tab switcher) -->
   <div class="launcher-top-bar">
     <div class="mode-switcher-segmented">
-      <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'components' } }, '*')">
-        <span>⚡</span> Components Setup
+      <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'master' } }, '*')">
+        <span>⚡</span> Master Setup
+      </button>
+      <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'utilities' } }, '*')">
+        <span>🧰</span> Figma Utilities
       </button>
       <button type="button" class="mode-switcher-btn active">
         <span>🎨</span> DS Generator
@@ -1900,7 +1952,7 @@
       </div>
       <div id="fixed-container" class="ds-colors-bento-grid">
         <div class="row color-bento-card" data-role="primary">
-          <div class="color-swatch" data-color="#6750A4" style="background-color: #6750a4" title="Kliknij, aby wybrać kolor"></div>
+          <div class="color-swatch" data-color="#6750A4" style="background-color: #6750a4" title="Click to choose color"></div>
           <div class="color-meta-col">
             <div class="color-top-row">
               <span class="color-role-label">PRIMARY</span>
@@ -1911,7 +1963,7 @@
         </div>
 
         <div class="row color-bento-card" data-role="secondary">
-          <div class="color-swatch" data-color="#625B71" style="background-color: #625b71" title="Kliknij, aby wybrać kolor"></div>
+          <div class="color-swatch" data-color="#625B71" style="background-color: #625b71" title="Click to choose color"></div>
           <div class="color-meta-col">
             <div class="color-top-row">
               <span class="color-role-label">SECONDARY</span>
@@ -1922,7 +1974,7 @@
         </div>
 
         <div class="row color-bento-card" data-role="tertiary">
-          <div class="color-swatch" data-color="#7D5260" style="background-color: #7d5260" title="Kliknij, aby wybrać kolor"></div>
+          <div class="color-swatch" data-color="#7D5260" style="background-color: #7d5260" title="Click to choose color"></div>
           <div class="color-meta-col">
             <div class="color-top-row">
               <span class="color-role-label">TERTIARY</span>
@@ -1933,7 +1985,7 @@
         </div>
 
         <div class="row color-bento-card" data-role="neutral">
-          <div class="color-swatch" data-color="#767680" style="background-color: #767680" title="Kliknij, aby wybrać kolor"></div>
+          <div class="color-swatch" data-color="#767680" style="background-color: #767680" title="Click to choose color"></div>
           <div class="color-meta-col">
             <div class="color-top-row">
               <span class="color-role-label">NEUTRAL</span>
@@ -1971,9 +2023,9 @@
     <div id="bridge-status-bar">
       <div style="display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden;">
         <span id="bridge-dot"></span>
-        <span id="bridge-text">Mostek: sprawdzanie localhost:3050...</span>
+        <span id="bridge-text">Bridge: checking localhost:3050...</span>
       </div>
-      <button type="button" id="bridge-refresh-btn" title="Sprawdź połączenie z lokalnym mostkiem">Sprawdź</button>
+      <button type="button" id="bridge-refresh-btn" title="Check local bridge connection">Check</button>
     </div>
   </div>
 
@@ -2182,8 +2234,24 @@
           </div>
         </div>
         <div style="font-size: 10px; color: #777; margin-top: 4px; line-height: 1.4;">
-          Marginesy dla breakpointów: wpisz customowe wartości dla LG i 2XL lub pozostaw puste, aby obliczyć je proporcjonalnie ze wzoru na podstawie XL.
+          Breakpoint margins: enter custom values for LG and 2XL or leave empty to compute proportionally from XL.
         </div>
+      </div>
+
+      <div class="separator"></div>
+
+      <div class="modal-section-header">
+        <span style="font-weight: 600; font-size: 13px; color: #eee; text-transform: uppercase; letter-spacing: 0.5px;">Custom Min/Max Width &amp; Height</span>
+        <button type="button" id="add-layout-size-btn" class="small-btn">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          Add Size
+        </button>
+      </div>
+      <div style="font-size: 10px; color: #777; margin-top: -6px; margin-bottom: 10px; line-height: 1.4;">
+        Add custom variables to the Layout collection (e.g. MaxWidth/Card, MinHeight/Modal) or override defaults (Screen, Content, Element). Empty fields (Auto) inherit the adjacent value, and MaxWidth/MinWidth are clamped to MaxWidth/Content.
+      </div>
+      <div id="custom-layout-sizes-container" class="custom-colors-container">
+        <!-- Rendered dynamically -->
       </div>
 
       <div class="separator"></div>
@@ -2787,6 +2855,150 @@
     }
 
     renderAllCustomColors();
+
+    // Custom Layout Min/Max Width & Height Management
+    let customLayoutSizesList = [];
+
+    function createCustomLayoutSizeCardElement(item, index) {
+      item.group = item.group || 'MaxWidth';
+      item.name = item.name || '';
+
+      const card = document.createElement('div');
+      card.className = 'layout-size-card';
+      card.dataset.index = index;
+
+      const header = document.createElement('div');
+      header.className = 'layout-size-header';
+
+      const groupSelect = document.createElement('select');
+      groupSelect.className = 'layout-size-group-select';
+      groupSelect.innerHTML = [
+        '<option value="MaxWidth">MaxWidth</option>',
+        '<option value="MinWidth">MinWidth</option>',
+        '<option value="MaxHeight">MaxHeight</option>',
+        '<option value="MinHeight">MinHeight</option>'
+      ].join('');
+      groupSelect.value = item.group;
+      groupSelect.addEventListener('change', () => {
+        item.group = groupSelect.value;
+      });
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.className = 'custom-color-name-input';
+      nameInput.placeholder = 'Name (e.g. Card, Modal, Content)';
+      nameInput.value = item.name || '';
+      nameInput.addEventListener('input', () => {
+        item.name = nameInput.value.trim();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'icon-btn-del';
+      delBtn.innerHTML = '✕';
+      delBtn.title = 'Remove size rule';
+      delBtn.addEventListener('click', () => {
+        customLayoutSizesList.splice(index, 1);
+        renderAllCustomLayoutSizes();
+      });
+
+      header.appendChild(groupSelect);
+      header.appendChild(nameInput);
+      header.appendChild(delBtn);
+      card.appendChild(header);
+
+      const grid = document.createElement('div');
+      grid.className = 'layout-size-modes-grid';
+
+      const modes = [
+        { key: 'sm', label: 'SM' },
+        { key: 'md', label: 'MD' },
+        { key: 'lg', label: 'LG' },
+        { key: 'xl', label: 'XL' },
+        { key: 'xxl', label: '2XL' }
+      ];
+
+      modes.forEach(({ key, label }) => {
+        const stack = document.createElement('div');
+        stack.className = 'field-stack';
+
+        const subLbl = document.createElement('span');
+        subLbl.className = 'field-sublabel';
+        subLbl.innerText = label;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'input-with-unit';
+
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.min = '0';
+        inp.step = '1';
+        inp.placeholder = 'Auto';
+        inp.value = (item[key] !== undefined && item[key] !== null && item[key] !== '') ? String(item[key]) : '';
+
+        const updateModeVal = () => {
+          const raw = inp.value.trim();
+          if (raw === '') {
+            item[key] = null;
+          } else {
+            const parsed = parseFloat(raw);
+            item[key] = (!isNaN(parsed) && parsed >= 0) ? parsed : null;
+          }
+        };
+        inp.addEventListener('input', updateModeVal);
+        inp.addEventListener('change', updateModeVal);
+
+        const unit = document.createElement('span');
+        unit.className = 'unit-tag';
+        unit.innerText = 'px';
+
+        wrap.appendChild(inp);
+        wrap.appendChild(unit);
+        stack.appendChild(subLbl);
+        stack.appendChild(wrap);
+        grid.appendChild(stack);
+      });
+
+      card.appendChild(grid);
+      return card;
+    }
+
+    function renderAllCustomLayoutSizes() {
+      const container = document.getElementById('custom-layout-sizes-container');
+      if (!container) return;
+      container.innerHTML = '';
+
+      if (customLayoutSizesList.length === 0) {
+        const emptyHint = document.createElement('div');
+        emptyHint.style.cssText = 'font-size: 11px; color: #777; font-style: italic; padding: 4px 0 10px 0;';
+        emptyHint.innerText = 'No custom Min/Max sizes yet. Click "+ Add Size" to add or override responsive dimensions.';
+        container.appendChild(emptyHint);
+        return;
+      }
+
+      customLayoutSizesList.forEach((item, idx) => {
+        container.appendChild(createCustomLayoutSizeCardElement(item, idx));
+      });
+    }
+
+    const addLayoutSizeBtn = document.getElementById('add-layout-size-btn');
+    if (addLayoutSizeBtn) {
+      addLayoutSizeBtn.addEventListener('click', () => {
+        const newIdx = customLayoutSizesList.length + 1;
+        customLayoutSizesList.push({
+          group: 'MaxWidth',
+          name: `Custom${newIdx}`,
+          sm: null,
+          md: null,
+          lg: null,
+          xl: null,
+          xxl: null
+        });
+        renderAllCustomLayoutSizes();
+      });
+    }
+
+    renderAllCustomLayoutSizes();
 
     // ==========================================
     // MODERN FIGMA COLOR PICKER SYSTEM
@@ -3444,6 +3656,18 @@
       const val2xl = document.getElementById("layout-margin-2xl").value.trim();
       const layoutMargin2xl = val2xl !== "" ? Math.max(0, parseInt(val2xl, 10) || 0) : null;
 
+      const customLayoutSizesPayload = customLayoutSizesList
+        .map(cs => ({
+          group: cs.group || 'MaxWidth',
+          name: (cs.name || '').trim(),
+          sm: cs.sm !== undefined && cs.sm !== null && cs.sm !== '' ? Number(cs.sm) : null,
+          md: cs.md !== undefined && cs.md !== null && cs.md !== '' ? Number(cs.md) : null,
+          lg: cs.lg !== undefined && cs.lg !== null && cs.lg !== '' ? Number(cs.lg) : null,
+          xl: cs.xl !== undefined && cs.xl !== null && cs.xl !== '' ? Number(cs.xl) : null,
+          xxl: cs.xxl !== undefined && cs.xxl !== null && cs.xxl !== '' ? Number(cs.xxl) : null
+        }))
+        .filter(cs => cs.name && [cs.sm, cs.md, cs.lg, cs.xl, cs.xxl].some(v => typeof v === 'number' && !isNaN(v)));
+
       const customColorsPayload = customColorsList.map(cc => ({
         name: (cc.name || 'custom').trim(),
         color: cc.color || '#6750A4'
@@ -3510,6 +3734,7 @@
             layoutMarginLg,
             layoutMargin2xl,
             smPhoneModel,
+            customLayoutSizes: customLayoutSizesPayload,
             customColors: customColorsPayload,
             customGradients: customGradientsPayload,
             includeMaterialIcons,
@@ -3934,6 +4159,13 @@
         if (msg.smPhoneModel && document.getElementById("sm-phone-model")) {
           document.getElementById("sm-phone-model").value = msg.smPhoneModel;
         }
+
+        if (msg.customLayoutSizes && Array.isArray(msg.customLayoutSizes)) {
+          customLayoutSizesList = msg.customLayoutSizes;
+        } else {
+          customLayoutSizesList = [];
+        }
+        renderAllCustomLayoutSizes();
 
         if (msg.includeMaterialIcons !== undefined) {
           const incEl = document.getElementById("include-material-icons");

@@ -190,7 +190,7 @@ export async function sendSelectionToUI(forceTextLayers: boolean = false) {
 }
 
 
-export async function sendInitialData() {
+export async function sendInitialData(activeTab: 'master' | 'utilities' = 'master') {
   const provider = (await figma.clientStorage.getAsync('ai_provider')) || 'groq';
   const groqApiKey = (await figma.clientStorage.getAsync('groq_api_key')) || '';
   let groqModel = (await figma.clientStorage.getAsync('groq_model')) || '';
@@ -207,9 +207,12 @@ export async function sendInitialData() {
   const promptTone = (await figma.clientStorage.getAsync('gemini_prompt_tone')) || 'balanced';
   const organizeLayoutModeRaw = await figma.clientStorage.getAsync('organize_layout_mode');
   const organizeLayoutMode = organizeLayoutModeRaw === 'rows' ? 'rows' : 'columns';
+  const componentSetLayoutModeRaw = await figma.clientStorage.getAsync('component_set_layout_mode');
+  const componentSetLayoutMode = componentSetLayoutModeRaw === 'HORIZONTAL' ? 'HORIZONTAL' : 'VERTICAL';
 
   const payload: Record<string, any> = {
     type: 'init-data',
+    activeTab,
     provider,
     groqApiKey,
     groqModel,
@@ -217,6 +220,7 @@ export async function sendInitialData() {
     selectedModel,
     promptTone,
     organizeLayoutMode,
+    componentSetLayoutMode,
     selection: await getSelectionData(),
   };
   if (isRetextifierDrawerOpen) {

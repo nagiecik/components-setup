@@ -1,18 +1,28 @@
+export type AuthorNamingIntent = 'preserve' | 'upgrade' | 'default';
+
 export interface AiLayerScanItem {
   id: string;
   name: string;
   type: 'FRAME' | 'GROUP' | 'TEXT';
+  authorIntent?: AuthorNamingIntent;
+  lockedName?: string;
   layoutMode?: 'HORIZONTAL' | 'VERTICAL' | 'NONE';
   layoutWrap?: 'WRAP' | 'NO_WRAP';
+  primaryAxisAlignItems?: string;
+  counterAxisAlignItems?: string;
   paddingTop?: number;
   paddingBottom?: number;
   paddingLeft?: number;
   paddingRight?: number;
   itemSpacing?: number;
   clipsContent?: boolean;
+  hasVisualSurface?: boolean;
   isSlot?: boolean;
   parentPath: string;
+  ancestorPath?: string[];
   depth: number;
+  positionInParent?: 'only' | 'first' | 'middle' | 'last';
+  siblingCount?: number;
   childrenSummary?: Array<{
     type: string;
     name: string;
@@ -21,6 +31,7 @@ export interface AiLayerScanItem {
     fontStyle?: string;
     mainComponentName?: string;
     parentComponentName?: string;
+    componentBaseName?: string;
   }>;
   peerIds: string[];
   width?: number;
@@ -46,4 +57,3 @@ export interface AiLayerScanItem {
   isDirectRootChild?: boolean;
   hasContentAncestor?: boolean;
 }
-

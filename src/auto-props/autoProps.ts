@@ -5,15 +5,23 @@ import { cleanRebuildComponentProperties } from '../properties/rebuilder';
 import {
   applySlotMetricsAndVariables,
   consolidateRepeatingInstancesIntoSlot,
+  createNativeSlotNode,
   findDirectSlotContainers,
+  findOwningComponent,
   getInstanceFamilyKey,
   isInsideSlot,
   isSlotContainer,
   sanitizeSlotFrame,
-  unwrapRedundantSlotWrappers
+  unwrapRedundantSlotWrappers,
+  upgradeFrameToNativeSlot
 } from '../slots/slots';
 import { areFramesMatchingItems, getStructuralSignature, getVisualSignature } from '../utils/geometry';
-import { setupComponentSetOnlyHorizontal } from '../components/setup';
+import {
+  ComponentSetLayoutMode,
+  getComponentSetLayoutMode,
+  setupComponentSetOnlyHorizontal,
+  setupComponentSetSync
+} from '../components/setup';
 import { toPascalCase } from '../utils/strings';
 import { getVisualSortScore } from '../utils/sorting';
 import {
@@ -24,11 +32,19 @@ import {
   getContainingVariantOrRoot,
   isIconInstanceNode
 } from '../properties/collectors';
-import { preloadBoundVariablesForRoots } from '../variables/variables';
+import { getAllRelevantVariablesForComponentSet, preloadBoundVariablesForRoots } from '../variables/variables';
 import { reorderComponentSetVariants } from '../components/canvas';
 import { lastAiRenamerRootIds } from '../renamer/scanner';
 import { loadFontsForTextNode } from '../utils/fonts';
-import { isIgnoredName, isSystemOrIgnoredNode, isSystemOrIgnoredNodeAsync, isSystemOrIgnoredPropName, purgeIgnoredPropertiesAndReferences, safeGetComponentPropertyDefinitions } from '../utils/nodes';
+import {
+  isIgnoredName,
+  isSystemOrIgnoredNode,
+  isSystemOrIgnoredNodeAsync,
+  isSystemOrIgnoredPropName,
+  purgeIgnoredPropertiesAndReferences,
+  purgeIgnoredPropertiesAndReferencesSync,
+  safeGetComponentPropertyDefinitions
+} from '../utils/nodes';
 
 export function findRepeatingFrameRuns(parent: FrameNode | ComponentNode): FrameNode[][] {
   const runs: FrameNode[][] = [];
@@ -67,11 +83,11 @@ export function findRepeatingFrameRuns(parent: FrameNode | ComponentNode): Frame
   return runs;
 }
 
-export async function applyNestedInstancesExposure(
+export function applyNestedInstancesExposureSync(
   propertyHost: ComponentNode | ComponentSetNode,
   variants: (ComponentNode | FrameNode)[],
   options?: AutoPropsOptions
-): Promise<number> {
+): number {
   let exposedCount = 0;
   if (!propertyHost || variants.length === 0) return 0;
 
@@ -184,6 +200,14 @@ export async function applyNestedInstancesExposure(
   return exposedCount;
 }
 
+export async function applyNestedInstancesExposure(
+  propertyHost: ComponentNode | ComponentSetNode,
+  variants: (ComponentNode | FrameNode)[],
+  options?: AutoPropsOptions
+): Promise<number> {
+  return applyNestedInstancesExposureSync(propertyHost, variants, options);
+}
+
 function resolveClusterVariantNames(clusterEntries: Array<{ sig: string; nodes: FrameNode[]; count: number }>): string[] {
   const STATE_KEYWORDS = [
     'active', 'selected', 'completed', 'current', 'disabled', 'inactive', 'hover', 'focus', 'pressed', 'default', 'error', 'warning', 'success', 'done', 'pending'
@@ -252,11 +276,12 @@ function resolveClusterVariantNames(clusterEntries: Array<{ sig: string; nodes: 
   return variantNames;
 }
 
-export async function autoCreateTextPropsAndExtractItemsSync(
+export function autoCreateTextPropsAndExtractItemsAtomic(
   roots: (ComponentSetNode | ComponentNode | FrameNode)[],
   preloadedVars?: Map<string, Variable>,
-  options?: AutoPropsOptions
-): Promise<{
+  options?: AutoPropsOptions,
+  preloadedRelevantVars: ResolvedVariable[] = []
+): {
   extractedItemsCount: number;
   textPropsCount: number;
   instanceSwapPropsCount: number;
@@ -265,13 +290,17 @@ export async function autoCreateTextPropsAndExtractItemsSync(
   nestedInstancesCount: number;
   createdItemSets: ComponentSetNode[];
   masterNodes: (ComponentNode | ComponentSetNode)[];
-}> {
+} {
   let extractedItemsCount = 0;
   let textPropsCount = 0;
   let instanceSwapPropsCount = 0;
   let booleanPropsCount = 0;
   let slotsCreatedCount = 0;
   let nestedInstancesCount = 0;
+  const preferredSetLayoutMode: ComponentSetLayoutMode =
+    options?.componentSetLayoutMode === 'HORIZONTAL' || options?.componentSetLayoutMode === 'VERTICAL'
+      ? options.componentSetLayoutMode
+      : 'VERTICAL';
 
   if (roots.length === 0) {
     return {
@@ -367,7 +396,7 @@ export async function autoCreateTextPropsAndExtractItemsSync(
         comp.name = 'State=Default';
         const compSet = figma.combineAsVariants([comp], parent as BaseNode & ChildrenMixin);
         compSet.name = originalName;
-        await setupComponentSetOnlyHorizontal([compSet]);
+        setupComponentSetSync([compSet], preferredSetLayoutMode, preloadedRelevantVars, { silent: true });
 
         propertyHost = compSet;
         compSetParent = compSet;
@@ -381,7 +410,7 @@ export async function autoCreateTextPropsAndExtractItemsSync(
     if (propertyHost) {
       allMasterNodes.add(propertyHost);
       try {
-        await purgeIgnoredPropertiesAndReferences(propertyHost);
+        purgeIgnoredPropertiesAndReferencesSync(propertyHost);
       } catch (_) {}
     }
 
@@ -459,11 +488,12 @@ export async function autoCreateTextPropsAndExtractItemsSync(
 
               if (clusters.size <= 1) {
                 // Przypadek A: Wszystkie Itemy mają ten sam wygląd (clusters.size === 1)
-                const cloned = templateNode.clone();
-                figma.currentPage.appendChild(cloned);
-                cloned.x = placeX;
-                cloned.y = placeY;
-                const singleComp = figma.createComponentFromNode(cloned);
+                const singleComp = convertFrameToComponentAtomic(
+                  templateNode,
+                  'clone-to-page',
+                  preloadedVars,
+                  { x: placeX, y: placeY }
+                );
                 singleComp.name = 'State=Default';
 
                 const itemSet = figma.combineAsVariants([singleComp], figma.currentPage);
@@ -471,12 +501,12 @@ export async function autoCreateTextPropsAndExtractItemsSync(
                 itemSet.x = placeX;
                 itemSet.y = placeY;
 
-                await setupComponentSetOnlyHorizontal([itemSet]);
+                setupComponentSetSync([itemSet], preferredSetLayoutMode, preloadedRelevantVars, { silent: true });
                 const itemRebuild = cleanRebuildComponentProperties(itemSet, [singleComp], options);
                 textPropsCount += itemRebuild.textPropsCount;
                 instanceSwapPropsCount += itemRebuild.instanceSwapPropsCount;
                 booleanPropsCount += itemRebuild.booleanPropsCount;
-                const exposedNested = await applyNestedInstancesExposure(itemSet, [singleComp], options);
+                const exposedNested = applyNestedInstancesExposureSync(itemSet, [singleComp], options);
                 nestedInstancesCount += exposedNested;
                 extractedItemsCount++;
                 allCreatedItemSets.push(itemSet);
@@ -519,11 +549,12 @@ export async function autoCreateTextPropsAndExtractItemsSync(
                 for (let i = 0; i < clusterEntries.length; i++) {
                   const entry = clusterEntries[i];
                   const repNode = entry.nodes[0];
-                  const cloned = repNode.clone();
-                  figma.currentPage.appendChild(cloned);
-                  cloned.x = placeX + i * 120;
-                  cloned.y = placeY;
-                  const comp = figma.createComponentFromNode(cloned);
+                  const comp = convertFrameToComponentAtomic(
+                    repNode,
+                    'clone-to-page',
+                    preloadedVars,
+                    { x: placeX + i * 120, y: placeY }
+                  );
                   comp.name = variantNames[i];
                   createdItemComponents.push(comp);
                   clusterToVariantComp.set(entry.sig, comp);
@@ -541,12 +572,12 @@ export async function autoCreateTextPropsAndExtractItemsSync(
                 itemSet.x = placeX;
                 itemSet.y = placeY;
 
-                await setupComponentSetOnlyHorizontal([itemSet]);
+                setupComponentSetSync([itemSet], preferredSetLayoutMode, preloadedRelevantVars, { silent: true });
                 const itemRebuild = cleanRebuildComponentProperties(itemSet, createdItemComponents, options);
                 textPropsCount += itemRebuild.textPropsCount;
                 instanceSwapPropsCount += itemRebuild.instanceSwapPropsCount;
                 booleanPropsCount += itemRebuild.booleanPropsCount;
-                const exposedNested = await applyNestedInstancesExposure(itemSet, createdItemComponents, options);
+                const exposedNested = applyNestedInstancesExposureSync(itemSet, createdItemComponents, options);
                 nestedInstancesCount += exposedNested;
                 extractedItemsCount += createdItemComponents.length;
                 allCreatedItemSets.push(itemSet);
@@ -574,15 +605,13 @@ export async function autoCreateTextPropsAndExtractItemsSync(
               for (const fn of repeatingNodes) {
                 const sig = getVisualSignature(fn);
                 if (!cachedItem.clusterToVariantComp.has(sig)) {
-                  const cloned = fn.clone();
-                  figma.currentPage.appendChild(cloned);
-                  const comp = figma.createComponentFromNode(cloned);
+                  const comp = convertFrameToComponentAtomic(fn, 'clone-to-page', preloadedVars);
                   let vNum = cachedItem.createdItemComponents.length + 1;
                   comp.name = `State=Variant${vNum}`;
                   cachedItem.itemSet.appendChild(comp);
                   cachedItem.createdItemComponents.push(comp);
                   cachedItem.clusterToVariantComp.set(sig, comp);
-                  await setupComponentSetOnlyHorizontal([cachedItem.itemSet]);
+                  setupComponentSetSync([cachedItem.itemSet], preferredSetLayoutMode, preloadedRelevantVars, { silent: true });
                   cleanRebuildComponentProperties(cachedItem.itemSet, cachedItem.createdItemComponents, options);
                   extractedItemsCount++;
                 }
@@ -647,57 +676,77 @@ export async function autoCreateTextPropsAndExtractItemsSync(
               oldContainer.remove();
             }
 
-            // 4. Automatyczne zamknięcie instancji w Slot
-            if (runParent && 'children' in runParent) {
+            // 4. Automatyczne zamknięcie instancji w natywny Slot (SlotNode)
+            if (runParent && 'children' in runParent && newlyCreatedInstances.length > 0) {
+              const owningComp = findOwningComponent(runParent);
               const nonItemChildren = runParent.children.filter(
                 c => !newlyCreatedInstances.includes(c as InstanceNode)
               );
 
-              if (nonItemChildren.length === 0) {
+              if (nonItemChildren.length === 0 && runParent.type === 'FRAME') {
                 runParent.name = 'Slot';
-                sanitizeSlotFrame(runParent, runParent.parent);
-                applySlotMetricsAndVariables(runParent, runParent.parent, preloadedVars);
+                const upgradedSlot = upgradeFrameToNativeSlot(runParent as FrameNode, owningComp, preloadedVars);
                 slotsCreatedCount++;
-                for (const ch of runParent.children) {
-                  if ('componentPropertyReferences' in ch) {
-                    try { (ch as any).componentPropertyReferences = null; } catch (_) {}
-                  }
-                  if (ch.type === 'INSTANCE') {
-                    try { (ch as InstanceNode).isExposedInstance = false; } catch (_) {}
+                if (upgradedSlot && 'children' in upgradedSlot && Array.isArray(upgradedSlot.children)) {
+                  for (const ch of upgradedSlot.children) {
+                    if ('componentPropertyReferences' in ch) {
+                      try { (ch as any).componentPropertyReferences = null; } catch (_) {}
+                    }
+                    if (ch.type === 'INSTANCE') {
+                      try { (ch as InstanceNode).isExposedInstance = false; } catch (_) {}
+                    }
                   }
                 }
-              } else if (newlyCreatedInstances.length > 0) {
+              } else {
                 const firstChild = newlyCreatedInstances[0];
                 const firstIdx = runParent.children.indexOf(firstChild);
-                const slotFrame = figma.createFrame();
-                slotFrame.name = 'Slot';
+                const slotNode = createNativeSlotNode(owningComp);
+                slotNode.name = 'Slot';
                 const parentMode = 'layoutMode' in runParent ? (runParent as any).layoutMode : 'HORIZONTAL';
-                slotFrame.layoutMode = parentMode === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL';
-                if ('itemSpacing' in runParent && typeof (runParent as any).itemSpacing === 'number') {
-                  slotFrame.itemSpacing = (runParent as any).itemSpacing;
+                let effectiveMode: 'HORIZONTAL' | 'VERTICAL' = parentMode === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL';
+                if (newlyCreatedInstances.length >= 2) {
+                  const dy = Math.abs(newlyCreatedInstances[1].y - newlyCreatedInstances[0].y);
+                  const dx = Math.abs(newlyCreatedInstances[1].x - newlyCreatedInstances[0].x);
+                  if (dy > dx) effectiveMode = 'VERTICAL';
+                  else if (dx > dy) effectiveMode = 'HORIZONTAL';
                 }
-                slotFrame.paddingLeft = 0;
-                slotFrame.paddingRight = 0;
-                slotFrame.paddingTop = 0;
-                slotFrame.paddingBottom = 0;
-                slotFrame.fills = [];
-                slotFrame.strokes = [];
+                try { slotNode.layoutMode = effectiveMode; } catch (_) {}
+                if ('itemSpacing' in runParent && typeof (runParent as any).itemSpacing === 'number') {
+                  try { slotNode.itemSpacing = (runParent as any).itemSpacing; } catch (_) {}
+                }
+                try {
+                  slotNode.paddingLeft = 0;
+                  slotNode.paddingRight = 0;
+                  slotNode.paddingTop = 0;
+                  slotNode.paddingBottom = 0;
+                  slotNode.fills = [];
+                  slotNode.strokes = [];
+                } catch (_) {}
 
                 if (firstIdx !== -1) {
-                  runParent.insertChild(firstIdx, slotFrame);
+                  runParent.insertChild(firstIdx, slotNode);
                 } else {
-                  runParent.appendChild(slotFrame);
+                  runParent.appendChild(slotNode);
                 }
 
+                try {
+                  if ((runParent as any).layoutSizingHorizontal === 'HUG') {
+                    slotNode.layoutSizingHorizontal = 'HUG';
+                  } else {
+                    slotNode.layoutSizingHorizontal = 'FILL';
+                  }
+                } catch (_) {}
+                try { slotNode.layoutSizingVertical = 'HUG'; } catch (_) {}
+
                 for (const inst of newlyCreatedInstances) {
-                  slotFrame.appendChild(inst);
+                  slotNode.appendChild(inst);
                   if ('componentPropertyReferences' in inst) {
                     try { (inst as any).componentPropertyReferences = null; } catch (_) {}
                   }
                   try { inst.isExposedInstance = false; } catch (_) {}
                 }
-                sanitizeSlotFrame(slotFrame, runParent);
-                applySlotMetricsAndVariables(slotFrame, runParent, preloadedVars);
+                sanitizeSlotFrame(slotNode, runParent);
+                applySlotMetricsAndVariables(slotNode, runParent, preloadedVars);
                 slotsCreatedCount++;
               }
             }
@@ -720,7 +769,7 @@ export async function autoCreateTextPropsAndExtractItemsSync(
         comp.name = 'State=Default';
         const compSet = figma.combineAsVariants([comp], parent as BaseNode & ChildrenMixin);
         compSet.name = origName;
-        await setupComponentSetOnlyHorizontal([compSet]);
+        setupComponentSetSync([compSet], preferredSetLayoutMode, preloadedRelevantVars, { silent: true });
         propertyHost = compSet;
         variants = [comp];
         allMasterNodes.add(compSet);
@@ -758,11 +807,11 @@ export async function autoCreateTextPropsAndExtractItemsSync(
       instanceSwapPropsCount += rebuildRes.instanceSwapPropsCount;
       booleanPropsCount += rebuildRes.booleanPropsCount;
 
-      const exposedNested = await applyNestedInstancesExposure(propertyHost, variants, options);
+      const exposedNested = applyNestedInstancesExposureSync(propertyHost, variants, options);
       nestedInstancesCount += exposedNested;
 
       try {
-        await purgeIgnoredPropertiesAndReferences(propertyHost);
+        purgeIgnoredPropertiesAndReferencesSync(propertyHost);
       } catch (_) {}
     }
   }
@@ -777,6 +826,32 @@ export async function autoCreateTextPropsAndExtractItemsSync(
     createdItemSets: allCreatedItemSets,
     masterNodes: Array.from(allMasterNodes)
   };
+}
+
+export async function autoCreateTextPropsAndExtractItemsSync(
+  roots: (ComponentSetNode | ComponentNode | FrameNode)[],
+  preloadedVars?: Map<string, Variable>,
+  options?: AutoPropsOptions
+): Promise<{
+  extractedItemsCount: number;
+  textPropsCount: number;
+  instanceSwapPropsCount: number;
+  booleanPropsCount: number;
+  slotsCreatedCount: number;
+  nestedInstancesCount: number;
+  createdItemSets: ComponentSetNode[];
+  masterNodes: (ComponentNode | ComponentSetNode)[];
+}> {
+  const preferredSetLayoutMode: ComponentSetLayoutMode =
+    options?.componentSetLayoutMode === 'HORIZONTAL' || options?.componentSetLayoutMode === 'VERTICAL'
+      ? options.componentSetLayoutMode
+      : await getComponentSetLayoutMode();
+  const preloadedRelevantVars = await getAllRelevantVariablesForComponentSet();
+  const mergedOptions: AutoPropsOptions = {
+    ...(options || {}),
+    componentSetLayoutMode: preferredSetLayoutMode
+  };
+  return autoCreateTextPropsAndExtractItemsAtomic(roots, preloadedVars, mergedOptions, preloadedRelevantVars);
 }
 
 export async function autoCreateTextPropsAndExtractItems(

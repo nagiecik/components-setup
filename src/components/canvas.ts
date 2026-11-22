@@ -135,23 +135,30 @@ export async function organizeElementsOnCanvas(
         await figma.loadAllPagesAsync();
       }
       const screensPage = getOrCreateTargetPage('screens');
-      if (typeof screensPage.loadAsync === 'function') {
-        await screensPage.loadAsync();
-      }
-
-      for (const screenNode of screenNodes) {
-        try {
-          screensPage.appendChild(screenNode);
-          movedScreenNodes.push(screenNode);
-        } catch (err) {
-          console.warn(`Could not move "${screenNode.name}" to "${screensPage.name}":`, err);
+      if (!screensPage) {
+        figma.notify(
+          'Figma Starter plan 3-page limit — cannot create "🔷 Screens" page.',
+          { error: true }
+        );
+      } else {
+        if (typeof screensPage.loadAsync === 'function') {
+          await screensPage.loadAsync();
         }
-      }
 
-      if (movedScreenNodes.length > 0) {
-        const movedSet = new Set(movedScreenNodes);
-        nodes = nodes.filter((n) => !movedSet.has(n));
-        await organizeElementsOnCanvas(true, screensPage, resolvedLayoutMode);
+        for (const screenNode of screenNodes) {
+          try {
+            screensPage.appendChild(screenNode);
+            movedScreenNodes.push(screenNode);
+          } catch (err) {
+            console.warn(`Could not move "${screenNode.name}" to "${screensPage.name}":`, err);
+          }
+        }
+
+        if (movedScreenNodes.length > 0) {
+          const movedSet = new Set(movedScreenNodes);
+          nodes = nodes.filter((n) => !movedSet.has(n));
+          await organizeElementsOnCanvas(true, screensPage, resolvedLayoutMode);
+        }
       }
     }
   }
@@ -311,10 +318,10 @@ export function isScreenLibraryNode(node: BaseNode): boolean {
     return false;
   }
   const trimmed = (node.name || '').trim();
-  return /^screen(?=$|[^a-z])/i.test(trimmed);
+  return /(?:^|[^a-z])screens?(?=$|[^a-z])/i.test(trimmed) || /[a-z]Screens?(?=$|[^a-z])/.test(trimmed);
 }
 
-export function getOrCreateTargetPage(pageType: 'components' | 'screens' = 'components'): PageNode {
+export function findExistingTargetPage(pageType: 'components' | 'screens' = 'components'): PageNode | null {
   const isScreens = pageType === 'screens';
   const TARGET_PAGE_NAME = isScreens ? '    🔷 Screens' : '    🔷 Components';
 
@@ -350,12 +357,28 @@ export function getOrCreateTargetPage(pageType: 'components' | 'screens' = 'comp
     });
   }
 
-  // 5. Create new page if not found
+  return targetPage || null;
+}
+
+export function getOrCreateTargetPage(pageType: 'components' | 'screens' = 'components'): PageNode | null {
+  const isScreens = pageType === 'screens';
+  const TARGET_PAGE_NAME = isScreens ? '    🔷 Screens' : '    🔷 Components';
+
+  let targetPage = findExistingTargetPage(pageType);
+
+  // 5. Create new page if not found (handle Figma Starter plan 3-page limit gracefully)
   if (!targetPage) {
-    targetPage = figma.createPage();
-    targetPage.name = TARGET_PAGE_NAME;
+    try {
+      targetPage = figma.createPage();
+      targetPage.name = TARGET_PAGE_NAME;
+    } catch (err) {
+      console.warn(`[Canvas] Could not create target page "${TARGET_PAGE_NAME}":`, err);
+      return null;
+    }
   } else if (targetPage.name !== TARGET_PAGE_NAME) {
-    targetPage.name = TARGET_PAGE_NAME;
+    try {
+      targetPage.name = TARGET_PAGE_NAME;
+    } catch (_) {}
   }
 
   return targetPage;
@@ -416,6 +439,13 @@ export async function moveSelectedToComponentsPage(layoutMode?: OrganizeLayoutMo
   const screensTargetPage = hasScreenNodes ? getOrCreateTargetPage('screens') : null;
   const componentsTargetPage = hasComponentNodes ? getOrCreateTargetPage('components') : null;
 
+  if ((hasScreenNodes && !screensTargetPage) || (hasComponentNodes && !componentsTargetPage)) {
+    figma.notify(
+      'Cannot create target page (Figma Starter plan 3-page limit). Rename an existing page to "Components" or "Screens".',
+      { error: true }
+    );
+  }
+
   if (screensTargetPage && typeof screensTargetPage.loadAsync === 'function') {
     await screensTargetPage.loadAsync();
   }
@@ -442,7 +472,8 @@ export async function moveSelectedToComponentsPage(layoutMode?: OrganizeLayoutMo
 
   for (const node of allNodesToMove) {
     const isScreen = isScreenLibraryNode(node);
-    const targetPage = isScreen ? screensTargetPage! : componentsTargetPage!;
+    const targetPage = isScreen ? screensTargetPage : componentsTargetPage;
+    if (!targetPage) continue;
     const nodePage = getEnclosingPage(node);
 
     if (nodePage && nodePage.id === targetPage.id) {
@@ -457,7 +488,10 @@ export async function moveSelectedToComponentsPage(layoutMode?: OrganizeLayoutMo
   }
 
   if (transfers.length === 0) {
-    const focusPage = screensTargetPage && !componentsTargetPage ? screensTargetPage : componentsTargetPage!;
+    const focusPage = screensTargetPage && !componentsTargetPage ? screensTargetPage : componentsTargetPage;
+    if (!focusPage) {
+      return;
+    }
     const pageLabel = isLibraryScreensPage(focusPage) ? '"    🔷 Screens"' : 'components';
     figma.notify(`Selected element(s) are already on the ${pageLabel} page! ℹ️`);
     figma.currentPage = focusPage;

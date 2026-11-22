@@ -1,7 +1,10 @@
 import { safeGetComponentPropertyDefinitions, suppressSelectionEvents, yieldToMain } from '../utils/nodes';
+import { ResolvedVariable } from '../types/variables';
 import {
   resolveComponentSetConflicts,
+  resolveComponentSetConflictsSync,
   sanitizeComponentProperties,
+  sanitizeComponentPropertiesSync,
   sanitizeInstanceProperties
 } from '../properties/sanitizer';
 import { sanitizeLayerNames } from '../renamer/frameClassifier';
@@ -89,11 +92,10 @@ export async function setupComponentSets(nodes: readonly ComponentSetNode[]) {
         console.warn('stripForeignVariablesFromNode error:', e);
       }
 
+      let appliedStandardLayout = false;
       try {
-        node.layoutMode = 'VERTICAL';
-        node.layoutWrap = 'NO_WRAP';
-        node.primaryAxisSizingMode = 'AUTO';
-        node.counterAxisSizingMode = 'AUTO';
+        appliedStandardLayout = preserveGridOrApplyComponentSetLayout(node, 'VERTICAL');
+        enforceHugHeightOnComponentSet(node);
       } catch (layoutErr: any) {
         console.warn(`Could not set layoutMode on "${node.name}":`, layoutErr);
         errors.push(`${node.name} [layoutMode] -> ${layoutErr?.message || layoutErr}`);
@@ -112,8 +114,10 @@ export async function setupComponentSets(nodes: readonly ComponentSetNode[]) {
         }
       };
 
-      safeBind('itemSpacing', varGap);
-      safeBind('counterAxisSpacing', varGap);
+      if (appliedStandardLayout) {
+        safeBind('itemSpacing', varGap);
+        safeBind('counterAxisSpacing', varGap);
+      }
       safeBind('paddingTop', varPadding);
       safeBind('paddingBottom', varPadding);
       safeBind('paddingLeft', varPadding);
@@ -172,8 +176,12 @@ export async function setupComponentSets(nodes: readonly ComponentSetNode[]) {
           if (varNone) {
             try {
               if (child.layoutMode !== 'NONE') {
-                await bindOrReplaceField(child, 'itemSpacing', varNone, varCollectionCache);
-                await bindOrReplaceField(child, 'counterAxisSpacing', varNone, varCollectionCache);
+                if (child.primaryAxisAlignItems !== 'SPACE_BETWEEN') {
+                  await bindOrReplaceField(child, 'itemSpacing', varNone, varCollectionCache);
+                }
+                if ((child as any).counterAxisAlignContent !== 'SPACE_BETWEEN') {
+                  await bindOrReplaceField(child, 'counterAxisSpacing', varNone, varCollectionCache);
+                }
                 if (child.paddingTop === 0) await bindOrReplaceField(child, 'paddingTop', varNone, varCollectionCache);
                 if (child.paddingBottom === 0) await bindOrReplaceField(child, 'paddingBottom', varNone, varCollectionCache);
                 if (child.paddingLeft === 0) await bindOrReplaceField(child, 'paddingLeft', varNone, varCollectionCache);
@@ -493,8 +501,12 @@ export async function applyVariantMetrics(selection: readonly SceneNode[]) {
         }
         if (varNone) {
           if ('layoutMode' in node && node.layoutMode !== 'NONE') {
-            await bindOrReplaceField(node, 'itemSpacing', varNone, varCollectionCache);
-            await bindOrReplaceField(node, 'counterAxisSpacing', varNone, varCollectionCache);
+            if (node.primaryAxisAlignItems !== 'SPACE_BETWEEN') {
+              await bindOrReplaceField(node, 'itemSpacing', varNone, varCollectionCache);
+            }
+            if ((node as any).counterAxisAlignContent !== 'SPACE_BETWEEN') {
+              await bindOrReplaceField(node, 'counterAxisSpacing', varNone, varCollectionCache);
+            }
             if (node.paddingTop === 0) await bindOrReplaceField(node, 'paddingTop', varNone, varCollectionCache);
             if (node.paddingBottom === 0) await bindOrReplaceField(node, 'paddingBottom', varNone, varCollectionCache);
             if (node.paddingLeft === 0) await bindOrReplaceField(node, 'paddingLeft', varNone, varCollectionCache);
@@ -513,8 +525,12 @@ export async function applyVariantMetrics(selection: readonly SceneNode[]) {
       try {
         if ('layoutMode' in node && node.layoutMode !== 'NONE') {
           if (varNone) {
-            await bindOrReplaceField(node, 'itemSpacing', varNone, varCollectionCache);
-            await bindOrReplaceField(node, 'counterAxisSpacing', varNone, varCollectionCache);
+            if ((node as FrameNode).primaryAxisAlignItems !== 'SPACE_BETWEEN') {
+              await bindOrReplaceField(node, 'itemSpacing', varNone, varCollectionCache);
+            }
+            if ((node as any).counterAxisAlignContent !== 'SPACE_BETWEEN') {
+              await bindOrReplaceField(node, 'counterAxisSpacing', varNone, varCollectionCache);
+            }
             await bindOrReplaceField(node, 'paddingTop', varNone, varCollectionCache);
             await bindOrReplaceField(node, 'paddingBottom', varNone, varCollectionCache);
             await bindOrReplaceField(node, 'paddingLeft', varNone, varCollectionCache);
@@ -906,10 +922,116 @@ export async function runRenamePascalCaseLogic() {
   figma.notify('Renamed layers, frames, sections & variant properties to PascalCase! 🔤');
 }
 
-export async function setupComponentSetOnlyHorizontal(nodes: readonly ComponentSetNode[]) {
-  await ensureTemporaryMetricsCollection();
-  const allVars = await getAllRelevantVariablesForComponentSet();
+export type ComponentSetLayoutMode = 'VERTICAL' | 'HORIZONTAL';
 
+const COMPONENT_SET_LAYOUT_STORAGE_KEY = 'component_set_layout_mode';
+
+export async function getComponentSetLayoutMode(): Promise<ComponentSetLayoutMode> {
+  try {
+    const saved = await figma.clientStorage.getAsync(COMPONENT_SET_LAYOUT_STORAGE_KEY);
+    if (saved === 'HORIZONTAL' || saved === 'VERTICAL') {
+      return saved;
+    }
+  } catch (e) {}
+  return 'VERTICAL';
+}
+
+export async function setComponentSetLayoutMode(mode: ComponentSetLayoutMode): Promise<void> {
+  try {
+    await figma.clientStorage.setAsync(COMPONENT_SET_LAYOUT_STORAGE_KEY, mode);
+  } catch (e) {
+    console.warn('Failed to save component set layout mode:', e);
+  }
+}
+
+/**
+ * Applies Auto Layout direction and hug sizing to a ComponentSet unless it already
+ * uses Figma CSS Grid layout (`layoutMode === 'GRID'`), which must be preserved as-is.
+ */
+function preserveGridOrApplyComponentSetLayout(
+  cs: ComponentSetNode,
+  targetLayoutMode: ComponentSetLayoutMode
+): boolean {
+  if ((cs.layoutMode as string) === 'GRID') {
+    return false;
+  }
+  cs.layoutMode = targetLayoutMode;
+  cs.layoutWrap = 'NO_WRAP';
+  cs.primaryAxisSizingMode = 'AUTO';
+  cs.counterAxisSizingMode = 'AUTO';
+  return true;
+}
+
+/**
+ * Ensures a ComponentSet uses Height = Hug contents, and its child variant ComponentNodes
+ * always use Height = Hug contents + Fixed width (never FILL). If a variant has a maxWidth
+ * variable bound, its plain numeric width is set to match that resolved maxWidth value.
+ */
+export function enforceHugHeightOnComponentSet(cs: ComponentSetNode): void {
+  try {
+    if ('layoutAlign' in cs && (cs as any).layoutAlign === 'STRETCH') {
+      (cs as any).layoutAlign = 'INHERIT';
+    }
+    if ('layoutGrow' in cs && (cs as any).layoutGrow === 1) {
+      (cs as any).layoutGrow = 0;
+    }
+    if (cs.layoutMode === 'VERTICAL' || cs.layoutMode === 'HORIZONTAL') {
+      cs.primaryAxisSizingMode = 'AUTO';
+      cs.counterAxisSizingMode = 'AUTO';
+      try { (cs as any).layoutSizingVertical = 'HUG'; } catch (_) {}
+    }
+  } catch (_) {}
+
+  for (const child of cs.children) {
+    if (child.type !== 'COMPONENT') continue;
+    try {
+      if (child.layoutMode === 'NONE') {
+        child.layoutMode = 'HORIZONTAL';
+      }
+      if ('layoutAlign' in child && (child as any).layoutAlign === 'STRETCH') {
+        try { (child as any).layoutAlign = 'INHERIT'; } catch (_) {}
+      }
+      if ('layoutGrow' in child && (child as any).layoutGrow === 1) {
+        try { (child as any).layoutGrow = 0; } catch (_) {}
+      }
+
+      if (child.layoutMode === 'VERTICAL') {
+        child.primaryAxisSizingMode = 'AUTO';
+        child.counterAxisSizingMode = 'FIXED';
+      } else if (child.layoutMode === 'HORIZONTAL') {
+        child.primaryAxisSizingMode = 'FIXED';
+        child.counterAxisSizingMode = 'AUTO';
+      }
+
+      // Ensure plain fixed width (no FILL, no bound variable on width)
+      try {
+        if ((child as any).boundVariables?.width && typeof child.setBoundVariable === 'function') {
+          child.setBoundVariable('width', null);
+        }
+      } catch (_) {}
+      try { (child as any).layoutSizingHorizontal = 'FIXED'; } catch (_) {}
+
+      const hasMaxWidthVar = Boolean((child as any).boundVariables?.maxWidth);
+      if (hasMaxWidthVar && typeof child.maxWidth === 'number' && child.maxWidth > 0) {
+        try {
+          child.resizeWithoutConstraints(child.maxWidth, Math.max(1, child.height));
+        } catch (_) {
+          try { child.resize(child.maxWidth, Math.max(1, child.height)); } catch (__) {}
+        }
+        try { (child as any).layoutSizingHorizontal = 'FIXED'; } catch (_) {}
+      }
+
+      try { (child as any).layoutSizingVertical = 'HUG'; } catch (_) {}
+    } catch (_) {}
+  }
+}
+
+export function setupComponentSetSync(
+  nodes: readonly ComponentSetNode[],
+  layoutMode: ComponentSetLayoutMode = 'HORIZONTAL',
+  allVars: ResolvedVariable[] = [],
+  opts?: { silent?: boolean }
+): number {
   const varGap = findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
   const varPadding = findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
   const varRadius = findVariableWithPriority(allVars, 'Radius/Container/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/base', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/base', 'Metrics');
@@ -937,10 +1059,8 @@ export async function setupComponentSetOnlyHorizontal(nodes: readonly ComponentS
   let totalSuccess = 0;
   for (const node of nodes) {
     try {
-      node.layoutMode = 'HORIZONTAL';
-      node.layoutWrap = 'NO_WRAP';
-      node.primaryAxisSizingMode = 'AUTO';
-      node.counterAxisSizingMode = 'AUTO';
+      const appliedStandardLayout = preserveGridOrApplyComponentSetLayout(node, layoutMode);
+      enforceHugHeightOnComponentSet(node);
       node.fills = [];
 
       const safeBind = (prop: any, variable: Variable | undefined) => {
@@ -952,8 +1072,10 @@ export async function setupComponentSetOnlyHorizontal(nodes: readonly ComponentS
         }
       };
 
-      safeBind('itemSpacing', varGap);
-      safeBind('counterAxisSpacing', varGap);
+      if (appliedStandardLayout) {
+        safeBind('itemSpacing', varGap);
+        safeBind('counterAxisSpacing', varGap);
+      }
       safeBind('paddingTop', varPadding);
       safeBind('paddingBottom', varPadding);
       safeBind('paddingLeft', varPadding);
@@ -1001,16 +1123,28 @@ export async function setupComponentSetOnlyHorizontal(nodes: readonly ComponentS
     }
   }
 
-  if (totalSuccess > 0) {
-    figma.notify(`Skonfigurowano ${totalSuccess} Component Set${totalSuccess > 1 ? 'ów' : ''} (Horizontal Auto Layout & tokeny)! ⚡`);
+  if (!opts?.silent && totalSuccess > 0) {
+    const layoutLabel = layoutMode === 'HORIZONTAL' ? 'Horizontal' : 'Vertical';
+    figma.notify(`Configured ${totalSuccess} Component Set${totalSuccess > 1 ? 's' : ''} (${layoutLabel} Auto Layout & tokens)! ⚡`);
     sendSelectionToUI();
   }
+
+  return totalSuccess;
 }
 
-export async function runSetupComponentSetHorizontalLogic() {
+export async function setupComponentSetOnlyHorizontal(
+  nodes: readonly ComponentSetNode[],
+  layoutMode: ComponentSetLayoutMode = 'HORIZONTAL'
+) {
+  await ensureTemporaryMetricsCollection();
+  const allVars = await getAllRelevantVariablesForComponentSet();
+  setupComponentSetSync(nodes, layoutMode, allVars);
+}
+
+export async function runSetupComponentSetHorizontalLogic(layoutMode?: ComponentSetLayoutMode) {
   const selection = figma.currentPage.selection;
   if (!selection || selection.length === 0) {
-    figma.notify('Zaznacz Component Set na canvasie.', { error: true });
+    figma.notify('Select a Component Set on the canvas.', { error: true });
     return;
   }
 
@@ -1032,22 +1166,24 @@ export async function runSetupComponentSetHorizontalLogic() {
 
   const allSets = Array.from(compSets);
   if (allSets.length === 0) {
-    figma.notify('Nie znaleziono Component Set w zaznaczeniu.', { error: true });
+    figma.notify('No Component Set found in selection.', { error: true });
     return;
   }
 
-  await setupComponentSetOnlyHorizontal(allSets);
+  await setupComponentSetOnlyHorizontal(allSets, layoutMode || 'HORIZONTAL');
 }
 
 /**
- * Fast container & Component Set wrapper preparation for Master Component Pipeline (Phase 1).
- * Avoids redundant deep tree walks since runSmartTokenAutoBinder handles inner nodes in a single pass.
+ * Synchronous container & Component Set wrapper preparation for Atomic Master Component Pipeline.
+ * Expects allVars to be preloaded in Phase 0 so the entire pipeline commits as a single Undo step.
  */
-export async function prepareContainersForMasterPipeline(selection: readonly SceneNode[]): Promise<SceneNode[]> {
+export function prepareContainersForMasterPipelineSync(
+  selection: readonly SceneNode[],
+  resolvedSetLayoutMode: ComponentSetLayoutMode,
+  allVars: ResolvedVariable[],
+  preloadedVars?: Map<string, Variable>
+): SceneNode[] {
   if (!selection || selection.length === 0) return [];
-
-  await ensureTemporaryMetricsCollection();
-  const allVars = await getAllRelevantVariablesForComponentSet();
 
   const varGap = findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
   const varPadding = findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
@@ -1066,7 +1202,7 @@ export async function prepareContainersForMasterPipeline(selection: readonly Sce
 
   for (const frame of standaloneFrames) {
     try {
-      const comp = convertFrameToComponentAtomic(frame, 'replace-in-parent');
+      const comp = convertFrameToComponentAtomic(frame, 'replace-in-parent', preloadedVars);
       standaloneComponents.push(comp);
     } catch (e) {
       console.warn('Could not convert standalone frame to component in setup:', e);
@@ -1142,16 +1278,13 @@ export async function prepareContainersForMasterPipeline(selection: readonly Sce
 
   for (const cs of allComponentSets) {
     try {
-      await resolveComponentSetConflicts(cs);
+      resolveComponentSetConflictsSync(cs);
     } catch (e) {}
     try {
-      await sanitizeComponentProperties(cs);
+      sanitizeComponentPropertiesSync(cs);
     } catch (e) {}
     try {
-      cs.layoutMode = 'VERTICAL';
-      cs.layoutWrap = 'NO_WRAP';
-      cs.primaryAxisSizingMode = 'AUTO';
-      cs.counterAxisSizingMode = 'AUTO';
+      const appliedStandardLayout = preserveGridOrApplyComponentSetLayout(cs, resolvedSetLayoutMode);
       cs.fills = [];
 
       const safeBind = (prop: any, variable: Variable | undefined) => {
@@ -1159,8 +1292,10 @@ export async function prepareContainersForMasterPipeline(selection: readonly Sce
         try { cs.setBoundVariable(prop, variable); } catch (e) {}
       };
 
-      safeBind('itemSpacing', varGap);
-      safeBind('counterAxisSpacing', varGap);
+      if (appliedStandardLayout) {
+        safeBind('itemSpacing', varGap);
+        safeBind('counterAxisSpacing', varGap);
+      }
       safeBind('paddingTop', varPadding);
       safeBind('paddingBottom', varPadding);
       safeBind('paddingLeft', varPadding);
@@ -1205,6 +1340,7 @@ export async function prepareContainersForMasterPipeline(selection: readonly Sce
           }
         }
       }
+      enforceHugHeightOnComponentSet(cs);
     } catch (e) {}
   }
 
@@ -1213,6 +1349,21 @@ export async function prepareContainersForMasterPipeline(selection: readonly Sce
   }
 
   return [...figma.currentPage.selection];
+}
+
+export async function prepareContainersForMasterPipeline(
+  selection: readonly SceneNode[],
+  componentSetLayoutMode?: ComponentSetLayoutMode
+): Promise<SceneNode[]> {
+  if (!selection || selection.length === 0) return [];
+  const resolvedSetLayoutMode: ComponentSetLayoutMode =
+    componentSetLayoutMode === 'HORIZONTAL' || componentSetLayoutMode === 'VERTICAL'
+      ? componentSetLayoutMode
+      : await getComponentSetLayoutMode();
+
+  await ensureTemporaryMetricsCollection();
+  const allVars = await getAllRelevantVariablesForComponentSet();
+  return prepareContainersForMasterPipelineSync(selection, resolvedSetLayoutMode, allVars);
 }
 
 

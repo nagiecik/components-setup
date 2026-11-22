@@ -1049,7 +1049,30 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
 
     await collectNodes(targetRoots);
 
-    const { checkVariableStatus, libraryInfoByKey } = await createAuditVariableContext(allNodes);
+    const { checkVariableStatus, libraryInfoByKey, trustedLibraryKeys } = await createAuditVariableContext(allNodes);
+
+    // Load synced Design System text style keys and check if file defines canonical DS text styles
+    const trustedDsTextStyleKeys = new Set<string>();
+    let hasCanonicalLocalDsTextStyles = false;
+    try {
+      const localTextStyles = await figma.getLocalTextStylesAsync();
+      hasCanonicalLocalDsTextStyles = localTextStyles.some((s) =>
+        /^(?:default\/|display\/|heading\/|_stylized\/)/i.test((s.name || '').trim()) &&
+        !/(?:^|\/)icon\//i.test((s.name || '').trim())
+      );
+    } catch (_) {}
+    try {
+      const cachedCatalog = (await figma.clientStorage.getAsync('ds_library_text_styles')) as
+        | Array<{ key?: string }>
+        | undefined;
+      if (Array.isArray(cachedCatalog)) {
+        for (const item of cachedCatalog) {
+          if (item && typeof item.key === 'string' && item.key.length > 0) {
+            trustedDsTextStyleKeys.add(item.key);
+          }
+        }
+      }
+    } catch (_) {}
     const appleSubtreeNodeIds = new Set<string>();
     const appleCaches = createAppleDetectionCaches();
     for (const node of allNodes) {
@@ -2110,6 +2133,106 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
           }
 
           // 4f. SCAN ALL REMAINING BOUND VARIABLES ON NODE (Fills, Strokes, Effects, Opacity, Props)
+          const inspectPinnedTextStyle = async (textStyle: TextStyle, styleId: string): Promise<boolean> => {
+            const isRemote = Boolean((textStyle as any).remote);
+            const styleKey = (textStyle as any).key as string | undefined;
+            if (!isRemote) {
+              const isCanonicalLocal = /^(?:default\/|display\/|heading\/|_stylized\/)/i.test((textStyle.name || '').trim());
+              if (hasCanonicalLocalDsTextStyles && !isCanonicalLocal) {
+                const legacyKey = 'local:Legacy Text Styles';
+                if (!trustedLibraryKeys.has(legacyKey) && !markReported(node.id, `style-foreign:${styleId}`)) {
+                  issues.push({
+                    id: `issue_${++issueCounter}`,
+                    nodeId: node.id,
+                    nodeName: nodeName,
+                    layerType: nodeType,
+                    layerTypeName: layerTypeName,
+                    category: 'color',
+                    categoryLabel: 'Text Style',
+                    property: 'textStyleId',
+                    propertyLabel: 'Text Style',
+                    issueType: 'foreign',
+                    value: textStyle.name,
+                    formattedValue: `${textStyle.name} [Local: Legacy Style]`,
+                    varId: styleId,
+                    varName: textStyle.name,
+                    foreignSource: 'local-other',
+                    foreignLibraryKey: legacyKey,
+                    libraryName: 'Legacy Text Styles',
+                    suggestion: `Non-DS local Text Style ("${textStyle.name}") — replace with a canonical Design System Text Style`,
+                  });
+                }
+                return false;
+              }
+              await auditStyleBoundVariables((textStyle as any).boundVariables, textStyle.name);
+              return true;
+            }
+
+            // Remote Text Style: check if it belongs to the active DS library cache
+            if (styleKey && trustedDsTextStyleKeys.has(styleKey)) {
+              await auditStyleBoundVariables((textStyle as any).boundVariables, textStyle.name);
+              return false;
+            }
+
+            // Check bound variables on the remote style to infer source library / check trustedLibraryKeys
+            let inferredForeignLibName: string | undefined;
+            let inferredForeignLibKey: string | undefined;
+            let inferredForeignSource: 'remote' | 'remote-unlinked' | 'local-other' = 'remote';
+            let allBoundVarsTrusted = false;
+
+            const styleBv = (textStyle as any).boundVariables;
+            if (styleBv && typeof styleBv === 'object') {
+              let sawAnyVar = false;
+              let sawForeignVar = false;
+              for (const bVal of Object.values(styleBv)) {
+                const entries = Array.isArray(bVal) ? bVal : [bVal];
+                for (const item of entries) {
+                  if (item && typeof item === 'object' && (item as any).type === 'VARIABLE_ALIAS' && (item as any).id) {
+                    sawAnyVar = true;
+                    const vStatus = await checkVariableStatus((item as any).id, node);
+                    if (vStatus.isForeign) {
+                      sawForeignVar = true;
+                      inferredForeignLibName = vStatus.libraryName || vStatus.collectionName;
+                      inferredForeignLibKey = vStatus.foreignLibraryKey;
+                      inferredForeignSource = vStatus.foreignSource || 'remote';
+                    }
+                  }
+                }
+              }
+              if (sawAnyVar && !sawForeignVar) {
+                allBoundVarsTrusted = true;
+              }
+            }
+
+            const effectiveLibKey = inferredForeignLibKey || 'remote:External Text Styles';
+            const effectiveLibName = inferredForeignLibName || 'External Library';
+            if (!allBoundVarsTrusted && !trustedLibraryKeys.has(effectiveLibKey)) {
+              if (!markReported(node.id, `style-foreign:${styleId}`)) {
+                issues.push({
+                  id: `issue_${++issueCounter}`,
+                  nodeId: node.id,
+                  nodeName: nodeName,
+                  layerType: nodeType,
+                  layerTypeName: layerTypeName,
+                  category: 'color',
+                  categoryLabel: 'Text Style',
+                  property: 'textStyleId',
+                  propertyLabel: 'Text Style',
+                  issueType: 'foreign',
+                  value: textStyle.name,
+                  formattedValue: `${textStyle.name} [${effectiveLibName}]`,
+                  varId: styleId,
+                  varName: textStyle.name,
+                  foreignSource: inferredForeignSource,
+                  foreignLibraryKey: effectiveLibKey,
+                  libraryName: effectiveLibName,
+                  suggestion: `External library Text Style ("${textStyle.name}") — replace with a Design System Text Style`,
+                });
+              }
+            }
+            return false;
+          };
+
           let hasLocalValidTextStyle = false;
           if (!isAppleNode && node.type === 'TEXT') {
             const textStyleId = (node as any).textStyleId;
@@ -2117,8 +2240,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
               try {
                 const textStyle = await figma.getStyleByIdAsync(textStyleId);
                 if (textStyle) {
-                  hasLocalValidTextStyle = !(textStyle as any).remote;
-                  await auditStyleBoundVariables((textStyle as any).boundVariables, textStyle.name);
+                  hasLocalValidTextStyle = await inspectPinnedTextStyle(textStyle as TextStyle, textStyleId);
                 } else if (!markReported(node.id, `style:${textStyleId}`)) {
                   issues.push({
                     id: `issue_${++issueCounter}`,
@@ -2127,7 +2249,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                     layerType: nodeType,
                     layerTypeName: layerTypeName,
                     category: 'color',
-                    categoryLabel: 'Color',
+                    categoryLabel: 'Text Style',
                     property: 'textStyleId',
                     propertyLabel: 'Text Style',
                     issueType: 'missing',
@@ -2147,8 +2269,25 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                     checkedStyleIds.add(seg.textStyleId);
                     const segStyle = await figma.getStyleByIdAsync(seg.textStyleId);
                     if (segStyle) {
-                      if (!(segStyle as any).remote) hasLocalValidTextStyle = true;
-                      await auditStyleBoundVariables((segStyle as any).boundVariables, segStyle.name);
+                      if (await inspectPinnedTextStyle(segStyle as TextStyle, seg.textStyleId)) {
+                        hasLocalValidTextStyle = true;
+                      }
+                    } else if (!markReported(node.id, `style:${seg.textStyleId}`)) {
+                      issues.push({
+                        id: `issue_${++issueCounter}`,
+                        nodeId: node.id,
+                        nodeName: nodeName,
+                        layerType: nodeType,
+                        layerTypeName: layerTypeName,
+                        category: 'color',
+                        categoryLabel: 'Text Style',
+                        property: 'textStyleId',
+                        propertyLabel: 'Text Style',
+                        issueType: 'missing',
+                        value: '#888888',
+                        formattedValue: `Missing Style (${seg.textStyleId})`,
+                        suggestion: 'Reassign to a valid Text Style or Variable',
+                      });
                     }
                   }
                 }

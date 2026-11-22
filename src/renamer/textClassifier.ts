@@ -1,66 +1,35 @@
-import {
-  isGenericLayerName,
-  sanitizePascalCase,
-  toPascalCase
-} from '../utils/strings';
-import { isSystemOrIgnoredNode } from '../utils/nodes';
+import { sanitizePascalCase } from '../utils/strings';
 import { CACHED_VARIABLES_MAP, CACHED_STYLE_ID_TO_LABEL_MAP } from '../variables/autoBinder';
+import {
+  KNOWN_SEMANTIC_TEXT_LOOKUP,
+  KNOWN_SEMANTIC_TEXT_ROLES,
+  classifyTextAuthorIntent,
+  isCleanCustomIdentifier,
+  isNameDerivedFromCharacters,
+  isVagueTextWorkingName,
+  normalizeForComparison
+} from './namingRules';
 
-const VALID_TEXT_ROLES: string[] = [
-  'Title', 'Subtitle', 'Heading', 'Subheading', 'Headline', 'Display',
-  'Eyebrow', 'Overline', 'Description', 'Body', 'BodyText', 'Label',
-  'Value', 'Placeholder', 'Caption', 'MetaText', 'Timestamp', 'HelperText',
-  'ErrorMessage', 'ButtonText', 'BadgeText', 'Prefix', 'Suffix', 'Unit',
-  'Shortcut', 'Counter', 'CharacterCount', 'RequiredIndicator', 'OptionalTag',
-  'SectionTitle', 'StatusText', 'Icon', 'LeadingIcon', 'TrailingIcon'
-];
+export { normalizeForComparison, isNameDerivedFromCharacters };
 
-export const ALLOWED_TEXT_ROLES = new Set(VALID_TEXT_ROLES.map(r => r.toLowerCase()));
+export const ALLOWED_TEXT_ROLES = new Set(KNOWN_SEMANTIC_TEXT_ROLES.map(r => r.toLowerCase()));
 
 export function isAllowedTextRole(name: string): boolean {
   if (!name) return false;
-  return ALLOWED_TEXT_ROLES.has(name.trim().toLowerCase());
-}
-
-export function getExistingSemanticRole(name: string, characters: string): string | null {
-  if (!name) return null;
   const trimmed = name.trim();
-  const lower = trimmed.toLowerCase();
-  const match = VALID_TEXT_ROLES.find(r => r.toLowerCase() === lower);
-  if (!match) return null;
-
-  const chars = (characters || '').trim().toLowerCase();
-  if (chars.length > 30 && chars.startsWith(lower)) {
-    return null;
-  }
-  return match;
+  if (isVagueTextWorkingName(trimmed)) return false;
+  if (KNOWN_SEMANTIC_TEXT_LOOKUP.has(normalizeForComparison(trimmed))) return true;
+  return isCleanCustomIdentifier(trimmed);
 }
 
-export function normalizeForComparison(str: string): string {
-  if (!str) return '';
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/ł/g, 'l')
-    .replace(/Ł/g, 'l')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
-}
-
-export function isNameDerivedFromCharacters(nodeName: string, characters: string): boolean {
-  if (!nodeName || !characters) return false;
-  if (isAllowedTextRole(nodeName)) {
-    return false;
-  }
-  const normName = normalizeForComparison(nodeName);
-  const normChars = normalizeForComparison(characters);
-  if (!normName || !normChars) return false;
-
-  if (normName === normChars) return true;
-  if (normName.length >= 3 && normChars.startsWith(normName)) return true;
-  if (normChars.length >= 3 && normName.startsWith(normChars)) return true;
-
-  return false;
+/**
+ * Priority 1 Author Intent Lock for TEXT layers.
+ * Returns normalized PascalCase role when the author explicitly assigned a semantic/domain name
+ * (e.g. "Number", "StepNumber", "Price", "MonthlyTotal", "Title", "Label").
+ */
+export function getExistingSemanticRole(name: string, characters: string): string | null {
+  const result = classifyTextAuthorIntent(name, characters);
+  return result.intent === 'preserve' ? result.normalizedName : null;
 }
 
 export function isTimeOrDatePattern(text: string): boolean {
@@ -75,6 +44,23 @@ export function isTimeOrDatePattern(text: string): boolean {
   if (/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b/i.test(t)) return true;
   if (/\b(logowanie|zalogowano|logowani[ae]|login|last login|updated|zaktualizowano|utworzono|created|timestamp|data|godzina)\b/i.test(t)) return true;
   return false;
+}
+
+export function isPricePattern(text: string): boolean {
+  if (!text) return false;
+  const trimmed = text.trim();
+  if (trimmed.length > 24) return false;
+  return /^([+-]?\s*(?:[$€£¥]|pln|usd|eur|gbp|chf)\s*\d[\d\s.,]*|\d[\d\s.,]*\s*(?:z[łl]|pln|usd|eur|gbp|chf|[$€£¥])(?:\s*\/\s*[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ.]+)?)$/i.test(trimmed);
+}
+
+export function isPercentagePattern(text: string): boolean {
+  if (!text) return false;
+  return /^[+-]?\s*\d+(?:[.,]\d+)?\s*%$/.test(text.trim());
+}
+
+export function isStandaloneNumberPattern(text: string): boolean {
+  if (!text) return false;
+  return /^#?\d{1,4}\.?$/.test(text.trim());
 }
 
 export function isKeyValueStructure(text: string): boolean {
@@ -106,11 +92,20 @@ export function getDeterministicTextFallback(item: {
   if (isTimeOrDatePattern(chars)) {
     return 'Timestamp';
   }
+  if (isPricePattern(chars)) {
+    return 'Price';
+  }
+  if (isPercentagePattern(chars)) {
+    return 'Percentage';
+  }
   if (style.includes('display') || style.includes('headline') || numSize >= 20) {
     return 'Heading';
   }
   if (style.includes('title') || (numSize >= 16 && (weight.includes('bold') || weight.includes('medium') || weight.includes('semibold')))) {
     return 'Title';
+  }
+  if (style.includes('overline') || style.includes('eyebrow')) {
+    return 'Overline';
   }
   if (style.includes('caption') || numSize <= 12 || isMutedColorOrStyle(fill, style)) {
     return 'Caption';
@@ -132,6 +127,7 @@ export function guardContainerTextSiblingsDeduplication(
     fontStyle: string;
     textStyleName: string;
     isMuted?: boolean;
+    locked?: boolean;
   }>
 ): void {
   const byName = new Map<string, typeof items>();
@@ -144,7 +140,11 @@ export function guardContainerTextSiblingsDeduplication(
   for (const [nameLower, dupes] of byName.entries()) {
     if (dupes.length < 2) continue;
 
+    // Never mutate Priority-1 author-locked siblings; keep locked ones first so only unlocked ones disambiguate
     dupes.sort((a, b) => {
+      const aLocked = a.locked ? 1 : 0;
+      const bLocked = b.locked ? 1 : 0;
+      if (bLocked !== aLocked) return bLocked - aLocked;
       if (b.fontSize !== a.fontSize) return b.fontSize - a.fontSize;
       const bWeight = /bold|black|heavy|medium|semibold/i.test(b.fontStyle) ? 1 : 0;
       const aWeight = /bold|black|heavy|medium|semibold/i.test(a.fontStyle) ? 1 : 0;
@@ -154,24 +154,60 @@ export function guardContainerTextSiblingsDeduplication(
       return bTitle - aTitle;
     });
 
+    const assignIfUnlocked = (idx: number, nextName: string) => {
+      if (dupes[idx] && !dupes[idx].locked) {
+        dupes[idx].name = nextName;
+      }
+    };
+
     if (nameLower === 'caption') {
-      dupes[0].name = dupes[0].textStyleName.toLowerCase().includes('title')
-        ? 'Title'
-        : (dupes[0].fontSize >= 16 ? 'Title' : 'Value');
-      dupes[1].name = 'Caption';
-      if (dupes.length > 2) dupes[2].name = 'MetaText';
+      assignIfUnlocked(
+        0,
+        dupes[0].textStyleName.toLowerCase().includes('title')
+          ? 'Title'
+          : (dupes[0].fontSize >= 16 ? 'Title' : 'Value')
+      );
+      assignIfUnlocked(1, 'Caption');
+      if (dupes.length > 2) assignIfUnlocked(2, 'MetaText');
     } else if (nameLower === 'title') {
-      dupes[0].name = 'Title';
-      dupes[1].name = dupes[1].textStyleName.toLowerCase().includes('body') ? 'Description' : 'Subtitle';
-      if (dupes.length > 2) dupes[2].name = 'Caption';
+      assignIfUnlocked(0, 'Title');
+      assignIfUnlocked(1, dupes[1].textStyleName.toLowerCase().includes('body') ? 'Description' : 'Subtitle');
+      if (dupes.length > 2) assignIfUnlocked(2, 'Caption');
+    } else if (nameLower === 'heading') {
+      assignIfUnlocked(0, 'Heading');
+      assignIfUnlocked(1, 'Subheading');
+      if (dupes.length > 2) assignIfUnlocked(2, 'Description');
+    } else if (nameLower === 'description' || nameLower === 'bodytext') {
+      assignIfUnlocked(0, 'Description');
+      assignIfUnlocked(1, dupes[1].isMuted ? 'Caption' : 'MetaText');
+      if (dupes.length > 2) assignIfUnlocked(2, 'Footnote');
     } else if (nameLower === 'label') {
-      dupes[0].name = 'Label';
-      dupes[1].name = 'Value';
+      assignIfUnlocked(0, 'Label');
+      assignIfUnlocked(1, 'Value');
+      if (dupes.length > 2) assignIfUnlocked(2, 'Caption');
     } else if (nameLower === 'value') {
-      dupes[0].name = 'Value';
-      dupes[1].name = 'Caption';
+      assignIfUnlocked(0, 'Value');
+      assignIfUnlocked(1, 'Caption');
+      if (dupes.length > 2) assignIfUnlocked(2, 'MetaText');
+    } else if (nameLower === 'price') {
+      assignIfUnlocked(0, 'Price');
+      assignIfUnlocked(1, 'OldPrice');
+      if (dupes.length > 2) assignIfUnlocked(2, 'Discount');
+    } else if (nameLower === 'metatext') {
+      assignIfUnlocked(0, 'MetaText');
+      assignIfUnlocked(1, 'Caption');
     }
   }
+}
+
+export interface TextSiblingSnapshot {
+  name: string;
+  characters: string;
+  fontSize: number;
+  fontStyle: string;
+  textStyleName: string;
+  isMuted: boolean;
+  isLocked?: boolean;
 }
 
 export function classifyTextLayerSemantic(item: {
@@ -186,14 +222,7 @@ export function classifyTextLayerSemantic(item: {
   parentLayoutMode?: 'HORIZONTAL' | 'VERTICAL' | 'NONE';
   siblingIndex?: number;
   totalSiblingTexts?: number;
-  siblingTexts?: Array<{
-    name: string;
-    characters: string;
-    fontSize: number;
-    fontStyle: string;
-    textStyleName: string;
-    isMuted: boolean;
-  }>;
+  siblingTexts?: TextSiblingSnapshot[];
   componentPropertyName?: string;
   rootComponentName?: string;
   isLooseText?: boolean;
@@ -202,12 +231,17 @@ export function classifyTextLayerSemantic(item: {
   nextSiblingType?: string;
   indexInParent?: number;
 }): string {
-  // PRIORYTET 0: Detekcja ikon tekstowych (Material Symbols / Icon Styles)
+  // PRIORITY 0: Icon font detection (Material Symbols / Icon text styles)
   const styleName = (item.textStyleName || '').toLowerCase();
-  const fontFamily = (item.fontFamily || (item as any).fontFamily || '').toLowerCase();
+  const fontFamily = (item.fontFamily || '').toLowerCase();
   const siblingIndex = typeof item.siblingIndex === 'number' ? item.siblingIndex : 0;
   const totalSiblings = typeof item.totalSiblingTexts === 'number' ? item.totalSiblingTexts : 1;
-  const isIcon = styleName.startsWith('icon/') || styleName.includes('/icon/') || fontFamily.includes('material symbols') || /material symbols/i.test(styleName);
+  const isIcon =
+    styleName.startsWith('icon/') ||
+    styleName.includes('/icon/') ||
+    fontFamily.includes('material symbols') ||
+    /material symbols/i.test(styleName);
+
   if (isIcon) {
     if (totalSiblings > 1) {
       if (siblingIndex === 0) return 'LeadingIcon';
@@ -216,7 +250,7 @@ export function classifyTextLayerSemantic(item: {
     return 'Icon';
   }
 
-  // PRIORYTET 1: Poszanowanie istniejacej, semantycznej nazwy roboczej (Existing Semantic Name Lock)
+  // PRIORITY 1: Author Semantic Intent Lock (e.g. "Number", "StepNumber", "Price", "MonthlyTotal", "Title")
   if (item.currentName) {
     const existingRole = getExistingSemanticRole(item.currentName, item.characters || '');
     if (existingRole) {
@@ -225,9 +259,9 @@ export function classifyTextLayerSemantic(item: {
   }
   if (item.componentPropertyName) {
     const propPascal = sanitizePascalCase(item.componentPropertyName);
-    const existingRole = getExistingSemanticRole(propPascal, item.characters || '');
-    if (existingRole) {
-      return existingRole;
+    const propRole = getExistingSemanticRole(propPascal, item.characters || '');
+    if (propRole) {
+      return propRole;
     }
   }
 
@@ -247,15 +281,20 @@ export function classifyTextLayerSemantic(item: {
 
   const isMuted = isMutedColorOrStyle(fillName, styleName);
   const isSmall = fontSize <= 12 || /small|caption|footnote/i.test(styleName);
-  const isUnderComponent = prevType === 'INSTANCE' || prevType === 'FRAME' ||
-                           (indexInParent > 0 && (Boolean(item.hasInstanceSibling) || item.parentLayoutMode === 'VERTICAL'));
-  const isAboveComponent = indexInParent === 0 && (nextType === 'INSTANCE' || nextType === 'FRAME' || Boolean(item.hasInstanceSibling));
+  const isUnderComponent =
+    prevType === 'INSTANCE' ||
+    prevType === 'FRAME' ||
+    (indexInParent > 0 && (Boolean(item.hasInstanceSibling) || item.parentLayoutMode === 'VERTICAL'));
+  const isAboveComponent =
+    indexInParent === 0 &&
+    (nextType === 'INSTANCE' || nextType === 'FRAME' || Boolean(item.hasInstanceSibling));
 
   const isDisplayOrHeadline = styleName.includes('display') || styleName.includes('headline');
   const isTitleStyle = styleName.includes('title');
   const isBodyStyle = styleName.includes('body');
   const isLabelStyle = styleName.includes('label');
 
+  // PRIORITY 2: High-confidence semantic content & structural patterns
   if (/^\d+\s*[\/|\\]\s*\d+$/.test(chars) || parentLower.includes('counter') || (parentLower.includes('footer') && /^\d+/.test(chars))) {
     return 'CharacterCount';
   }
@@ -276,6 +315,21 @@ export function classifyTextLayerSemantic(item: {
   if (chars === '*' || charsLower === '(opcjonalne)' || charsLower === 'opcjonalne' || charsLower === '(optional)' || charsLower === 'optional') {
     return chars === '*' ? 'RequiredIndicator' : 'OptionalTag';
   }
+  if (isPricePattern(chars)) {
+    return 'Price';
+  }
+  if (isPercentagePattern(chars)) {
+    return 'Percentage';
+  }
+  if (isStandaloneNumberPattern(chars)) {
+    if (parentLower.includes('step') || rootLower.includes('step')) return 'StepNumber';
+    if (parentLower.includes('badge') || parentLower.includes('number') || parentLower.includes('count') || parentLower.includes('indicator')) {
+      return 'Number';
+    }
+    if (totalSiblings === 1 && fontSize <= 18) {
+      return 'Number';
+    }
+  }
   if (rootLower.includes('button') || rootLower.includes('btn') || parentLower.includes('button') || parentLower.includes('btn')) {
     return 'ButtonText';
   }
@@ -294,36 +348,56 @@ export function classifyTextLayerSemantic(item: {
     return 'Value';
   }
 
-  // PRIORYTET 3: Relacyjna hierarchia wewnatrz jednego kontenera (TextStack / ColumnStack / RowStack)
-  if (totalSiblings >= 2 && item.siblingTexts && item.siblingTexts.length >= 2) {
-    const siblings = item.siblingTexts;
-    if (siblings.length === 2) {
-      const top = siblings[0];
-      const bot = siblings[1];
-      const isTop = siblingIndex === 0;
+  // PRIORITY 3: Relational hierarchy among UN-LOCKED text siblings inside the same container.
+  // Excluding Priority-1 locked siblings ensures a locked "Number" never shifts "Title"+"Description" into a triplet!
+  if (item.siblingTexts && item.siblingTexts.length >= 2) {
+    const unlockedEntries: Array<{ origIndex: number; snap: TextSiblingSnapshot }> = [];
+    for (let i = 0; i < item.siblingTexts.length; i++) {
+      const s = item.siblingTexts[i];
+      const sLocked = typeof s.isLocked === 'boolean'
+        ? s.isLocked
+        : Boolean(getExistingSemanticRole(s.name, s.characters));
+      if (!sLocked || i === siblingIndex) {
+        unlockedEntries.push({ origIndex: i, snap: s });
+      }
+    }
 
-      // Rozwiazywanie par Case 1: Gorna mniejsza/lzejsza, Dolna wieksza/grubsza/Title
+    const relIdx = unlockedEntries.findIndex(e => e.origIndex === siblingIndex);
+    const unlockedCount = unlockedEntries.length;
+
+    if (relIdx !== -1 && unlockedCount === 2) {
+      const top = unlockedEntries[0].snap;
+      const bot = unlockedEntries[1].snap;
+      const isTop = relIdx === 0;
+
+      // Case 1: Upper smaller/lighter, Lower larger/heavier/Title
       if (top.fontSize < bot.fontSize || (!top.textStyleName.toLowerCase().includes('title') && bot.textStyleName.toLowerCase().includes('title'))) {
         if (isTop) {
-          return top.textStyleName.toLowerCase().includes('caption') ? 'Caption' : (top.textStyleName.toLowerCase().includes('label') ? 'Label' : 'Caption');
-        } else {
-          return 'Title';
+          if (top.textStyleName.toLowerCase().includes('overline') || top.textStyleName.toLowerCase().includes('eyebrow')) {
+            return 'Eyebrow';
+          }
+          return top.textStyleName.toLowerCase().includes('label') ? 'Label' : 'Caption';
         }
+        return 'Title';
       }
 
-      // Rozwiazywanie par Case 2: Gorna wieksza/Title, Dolna mniejsza/Body/Label
+      // Case 2: Upper larger/Title, Lower smaller/Body/Label
       if (top.fontSize > bot.fontSize || (top.textStyleName.toLowerCase().includes('title') && !bot.textStyleName.toLowerCase().includes('title'))) {
         if (isTop) {
-          return 'Title';
-        } else {
-          if (bot.textStyleName.toLowerCase().includes('body') || (bot.characters && bot.characters.length > 30)) {
-            return 'Description';
-          }
-          return bot.textStyleName.toLowerCase().includes('subtitle') ? 'Subtitle' : (bot.textStyleName.toLowerCase().includes('label') ? 'Subtitle' : 'Caption');
+          return top.textStyleName.toLowerCase().includes('display') || top.textStyleName.toLowerCase().includes('headline')
+            ? 'Heading'
+            : 'Title';
         }
+        if (bot.textStyleName.toLowerCase().includes('body') || (bot.characters && bot.characters.length > 30)) {
+          return 'Description';
+        }
+        if (bot.textStyleName.toLowerCase().includes('subtitle') || bot.textStyleName.toLowerCase().includes('label')) {
+          return 'Subtitle';
+        }
+        return bot.isMuted ? 'Caption' : 'Description';
       }
 
-      // Rozwiazywanie par Case 3: Ten sam rozmiar, inna waga/kolor
+      // Case 3: Same fontSize, different weight or emphasis
       if (top.fontSize === bot.fontSize) {
         const topIsHeavier = /bold|black|heavy|medium|semibold/i.test(top.fontStyle);
         const botIsHeavier = /bold|black|heavy|medium|semibold/i.test(bot.fontStyle);
@@ -342,45 +416,53 @@ export function classifyTextLayerSemantic(item: {
       }
     }
 
-    // Rozwiazywanie trojek: Eyebrow / Title / Description
-    if (siblings.length === 3) {
-      if (siblingIndex === 0) return 'Eyebrow';
-      if (siblingIndex === 1) return 'Title';
+    if (relIdx !== -1 && unlockedCount === 3) {
+      if (relIdx === 0) return 'Eyebrow';
+      if (relIdx === 1) return 'Title';
       return 'Description';
     }
   }
 
-  // PRIORYTET 2: Bezposrednie mapowanie z przypisanego Text Style (gdy brak relacji w parze)
+  // PRIORITY 4: Direct mapping from assigned Text Style
   if (isDisplayOrHeadline) {
     return 'Heading';
   }
   if (isTitleStyle) {
-    // Bezwzgledny zakaz nazywania warstwy ze stylem Title jako Caption lub MetaText!
-    return (siblingIndex > 0 && parentLower.includes('stack')) ? 'Subtitle' : 'Title';
+    return (siblingIndex > 0 && (parentLower.includes('stack') || parentLower.includes('heading') || parentLower.includes('header')))
+      ? 'Subtitle'
+      : 'Title';
   }
   if (isBodyStyle) {
-    return (parentLower.includes('title') || isUnderComponent) ? 'Description' : 'BodyText';
+    return (parentLower.includes('title') || parentLower.includes('header') || isUnderComponent) ? 'Description' : 'BodyText';
+  }
+  if (styleName.includes('overline') || styleName.includes('eyebrow')) {
+    return 'Overline';
   }
   if (isLabelStyle) {
     if (isAboveComponent || siblingIndex === 0) return 'Label';
     return isUnderComponent ? 'Caption' : 'Label';
   }
 
-  // Small, muted text (tylko jesli NIE styl Title ani Display!)
+  // PRIORITY 5: Positional, Component & Parent Context
   if (!isTitleStyle && !isDisplayOrHeadline) {
     if (isTimeOrDatePattern(chars)) {
       return 'Timestamp';
     }
     if (isUnderComponent) {
-      if (parentLower.includes('input') || parentLower.includes('field') || parentLower.includes('form') ||
-          rootLower.includes('input') || rootLower.includes('textarea') || /help|hint|opis|err/i.test(charsLower)) {
+      if (
+        parentLower.includes('input') ||
+        parentLower.includes('field') ||
+        parentLower.includes('form') ||
+        rootLower.includes('input') ||
+        rootLower.includes('textarea') ||
+        /help|hint|opis|err/i.test(charsLower)
+      ) {
         return 'HelperText';
       }
       return isSmall || isMuted ? 'Caption' : 'MetaText';
     }
   }
 
-  // Loose text above component / group
   if (isAboveComponent || (isLoose && indexInParent === 0 && item.parentLayoutMode === 'VERTICAL')) {
     if (fontSize >= 16) {
       return fontSize >= 20 ? 'SectionTitle' : 'Title';
@@ -391,12 +473,10 @@ export function classifyTextLayerSemantic(item: {
     return 'Label';
   }
 
-  // Timestamp
   if (isTimeOrDatePattern(chars)) {
     return 'Timestamp';
   }
 
-  // Input context
   if (rootLower.includes('input') || rootLower.includes('textarea') || rootLower.includes('select') || rootLower.includes('field') || rootLower.includes('combobox')) {
     if (parentLower.includes('label')) return 'Label';
     if (parentLower.includes('desc') || parentLower.includes('helper') || parentLower.includes('error') || parentLower.includes('hint')) return 'HelperText';
@@ -411,9 +491,9 @@ export function classifyTextLayerSemantic(item: {
     return 'HelperText';
   }
   if (rootLower.includes('badge') || rootLower.includes('tag') || rootLower.includes('chip') || parentLower.includes('badge') || parentLower.includes('tag') || parentLower.includes('chip')) {
-    return 'Label';
+    return 'BadgeText';
   }
-  if (parentLower.includes('titlerow') || parentLower.includes('headerrow') || parentLower.includes('headergroup') || parentLower.includes('titlegroup')) {
+  if (parentLower.includes('titlerow') || parentLower.includes('headerrow') || parentLower.includes('headergroup') || parentLower.includes('titlegroup') || parentLower === 'header') {
     return 'Title';
   }
 
@@ -423,14 +503,10 @@ export function classifyTextLayerSemantic(item: {
     return 'Description';
   }
   if (totalSiblings === 2) {
-    if (siblingIndex === 0) {
-      return 'Title';
-    } else {
-      return 'Description';
-    }
+    return siblingIndex === 0 ? 'Title' : 'Description';
   }
 
-  if (rootLower.includes('datapoint') || rootLower.includes('stat') || rootLower.includes('metric') || parentLower.includes('row') || parentLower.includes('item')) {
+  if (rootLower.includes('datapoint') || rootLower.includes('stat') || rootLower.includes('metric') || parentLower.includes('metric') || parentLower.includes('stat') || parentLower.includes('keyvalue')) {
     if (fontSize > 16 || weight.includes('bold') || weight.includes('medium') || /^\d+/.test(chars)) {
       return 'Value';
     }
@@ -509,7 +585,7 @@ export function getNodeFillTokenNameSync(node: TextNode): string {
   return '';
 }
 
-export function classifyTextNodeDirectly(txt: TextNode): string {
+export function classifyTextNodeDirectly(txt: TextNode, resolvedParentName?: string, rootComponentName?: string): string {
   let textStyleName = '';
   if (typeof txt.textStyleId === 'string' && txt.textStyleId) {
     textStyleName = CACHED_STYLE_ID_TO_LABEL_MAP.get(txt.textStyleId) || '';
@@ -524,7 +600,7 @@ export function classifyTextNodeDirectly(txt: TextNode): string {
   const fillTokenName = getNodeFillTokenNameSync(txt);
 
   const parent = txt.parent;
-  const parentName = parent ? (parent.name || '') : '';
+  const parentName = resolvedParentName || (parent ? (parent.name || '') : '');
   const parentLayoutMode = (parent && 'layoutMode' in parent) ? (parent.layoutMode as 'HORIZONTAL' | 'VERTICAL' | 'NONE') : 'NONE';
   const parentChildren = parent && 'children' in parent && Array.isArray(parent.children) ? parent.children : [];
   const indexInParent = parentChildren.indexOf(txt);
@@ -535,12 +611,12 @@ export function classifyTextNodeDirectly(txt: TextNode): string {
   const prevSiblingType = prevSibling ? prevSibling.type : '';
   const nextSiblingType = nextSibling ? nextSibling.type : '';
 
-  const textSiblings = parentChildren.filter(c => c.type === 'TEXT');
+  const textSiblings = parentChildren.filter(c => c.type === 'TEXT') as TextNode[];
   let siblingIndex = textSiblings.indexOf(txt);
   if (siblingIndex < 0) siblingIndex = 0;
   const totalSiblingTexts = textSiblings.length || 1;
 
-  const siblingTexts = textSiblings.map(s => {
+  const siblingTexts: TextSiblingSnapshot[] = textSiblings.map(s => {
     let sStyle = '';
     if (typeof s.textStyleId === 'string' && s.textStyleId) {
       sStyle = CACHED_STYLE_ID_TO_LABEL_MAP.get(s.textStyleId) || '';
@@ -561,7 +637,8 @@ export function classifyTextNodeDirectly(txt: TextNode): string {
       fontSize: typeof s.fontSize === 'number' ? s.fontSize : 14,
       fontStyle: sWeight,
       textStyleName: sStyle,
-      isMuted: isMutedColorOrStyle(sFill, sStyle)
+      isMuted: isMutedColorOrStyle(sFill, sStyle),
+      isLocked: Boolean(getExistingSemanticRole(s.name || '', s.characters || ''))
     };
   });
 
@@ -579,12 +656,16 @@ export function classifyTextNodeDirectly(txt: TextNode): string {
   const fontStyle = (txt.fontName && typeof txt.fontName === 'object' && 'style' in txt.fontName)
     ? (txt.fontName as FontName).style
     : '';
+  const fontFamily = (txt.fontName && typeof txt.fontName === 'object' && 'family' in txt.fontName)
+    ? (txt.fontName as FontName).family
+    : '';
 
   return classifyTextLayerSemantic({
     currentName: txt.name || '',
     characters: txt.characters || '',
     fontSize: typeof txt.fontSize === 'number' ? txt.fontSize : 14,
     fontStyle,
+    fontFamily,
     textStyleName,
     fillTokenName,
     parentName,
@@ -593,6 +674,7 @@ export function classifyTextNodeDirectly(txt: TextNode): string {
     totalSiblingTexts,
     siblingTexts,
     componentPropertyName,
+    rootComponentName: rootComponentName || '',
     isLooseText,
     hasInstanceSibling,
     prevSiblingType,
@@ -600,84 +682,3 @@ export function classifyTextNodeDirectly(txt: TextNode): string {
     indexInParent
   });
 }
-
-export async function sanitizeLayerNames(node: BaseNode, isPascalCaseOnly: boolean = false) {
-  if (!node) return;
-  if (isSystemOrIgnoredNode(node as any)) {
-    return;
-  }
-
-  // Skip instances of other components completely ("oprócz instancji komponentów")
-  if (node.type === 'INSTANCE') {
-    return;
-  }
-
-  if (node.type === 'TEXT') {
-    const txt = node as TextNode;
-    const rawName = (txt.name || '').trim();
-    const chars = txt.characters || '';
-
-    // PRIORYTET 1: Poszanowanie istniejącej, semantycznej nazwy roboczej
-    const existing = getExistingSemanticRole(rawName, chars);
-    if (existing) {
-      if (txt.name !== existing) txt.name = existing;
-      return;
-    }
-
-    // Requirement 1 & 4: Never concatenate raw characters into PascalCase.
-    // If name is derived from characters, is generic, > 20 chars, or not an allowed UI role:
-    if (isNameDerivedFromCharacters(rawName, chars) || rawName.length > 20 || isGenericLayerName(rawName) || !isAllowedTextRole(rawName)) {
-      const semantic = classifyTextNodeDirectly(txt);
-      if (txt.name !== semantic) {
-        txt.name = semantic;
-      }
-    } else {
-      const pascal = toPascalCase(rawName);
-      if (pascal && txt.name !== pascal) {
-        txt.name = pascal;
-      }
-    }
-    return;
-  }
-
-  if ('name' in node && typeof (node as any).name === 'string') {
-    const rawName = (node as any).name.trim();
-    if (rawName) {
-      const isVariantInSet = node.type === 'COMPONENT' && node.parent && node.parent.type === 'COMPONENT_SET';
-      if (isVariantInSet) {
-        // Sanitize variant property and value cases to PascalCase
-        const parts = rawName.split(',').map((part) => {
-          const eqIdx = part.indexOf('=');
-          if (eqIdx === -1) {
-            return toPascalCase(part.trim());
-          }
-          const k = part.substring(0, eqIdx).trim();
-          const v = part.substring(eqIdx + 1).trim();
-          const pascalK = /^property\s*\d+$/i.test(k) ? 'Type' : toPascalCase(k);
-          const pascalV = toPascalCase(v);
-          return pascalK ? `${pascalK}=${pascalV}` : `${k}=${pascalV}`;
-        });
-        const newName = parts.join(', ');
-        if ((node as any).name !== newName) {
-          (node as any).name = newName;
-        }
-      } else {
-        if (!isPascalCaseOnly && /^frame(\s*\d+)?$/i.test(rawName)) {
-          (node as any).name = 'Container';
-        } else {
-          const pascal = toPascalCase(rawName);
-          if (pascal && (node as any).name !== pascal) {
-            (node as any).name = pascal;
-          }
-        }
-      }
-    }
-  }
-
-  if ('children' in node && (node as any).children) {
-    for (const child of (node as any).children) {
-      await sanitizeLayerNames(child, isPascalCaseOnly);
-    }
-  }
-}
-

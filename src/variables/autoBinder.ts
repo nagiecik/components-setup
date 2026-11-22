@@ -46,6 +46,8 @@ export interface CachedTextStyle {
   weight: string;
   fontSize: number;
   lineHeightPx: number | null;
+  textDecoration?: TextDecoration;
+  modeSpecs?: Array<{ fontSize: number; lineHeightPx: number | null }>;
 }
 
 export interface IndexedTextStyle {
@@ -57,6 +59,8 @@ export interface IndexedTextStyle {
   weightStyle: string;
   fontSize: number;
   lineHeightPx: number | null;
+  textDecoration?: TextDecoration;
+  modeSpecs?: Array<{ fontSize: number; lineHeightPx: number | null }>;
   style?: TextStyle;
   isRemoteCached?: boolean;
 }
@@ -69,6 +73,7 @@ interface PrecomputedMetric {
   value: number;
   isLocal: boolean;
   collectionName: string;
+  libraryName: string;
   isMetricsCollection: boolean;
 }
 
@@ -153,6 +158,39 @@ export function normalizeFontWeight(styleName: string): string {
   return s;
 }
 
+export function weightToNumeric(normalizedWeight: string): number {
+  switch (normalizeFontWeight(normalizedWeight)) {
+    case 'thin': return 100;
+    case 'extralight': return 200;
+    case 'light': return 300;
+    case 'regular': return 400;
+    case 'medium': return 500;
+    case 'semibold': return 600;
+    case 'bold': return 700;
+    case 'extrabold': return 800;
+    case 'black': return 900;
+    default: return 400;
+  }
+}
+
+function isCanonicalDsStyleName(name: string): boolean {
+  return /^(?:default\/|display\/|heading\/|_stylized\/)/i.test((name || '').trim());
+}
+
+function isIconTextStyleName(name: string): boolean {
+  return /(?:^|\/)icon\//i.test((name || '').trim());
+}
+
+function inferStyleDecoration(styleName: string, explicitDec?: TextDecoration): TextDecoration {
+  if (explicitDec === 'UNDERLINE' || explicitDec === 'STRIKETHROUGH' || explicitDec === 'NONE') {
+    return explicitDec;
+  }
+  const lower = (styleName || '').toLowerCase();
+  if (lower.includes('underline')) return 'UNDERLINE';
+  if (lower.includes('strikethrough') || lower.includes('strike')) return 'STRIKETHROUGH';
+  return 'NONE';
+}
+
 export function calculateLineHeightPx(fontSize: number, lineHeight: LineHeight | undefined): number | null {
   if (!lineHeight) return null;
   if (lineHeight.unit === 'PIXELS') {
@@ -175,15 +213,17 @@ export async function extractStyleTypographyParams(
   weight: string;
   fontSize: number;
   lineHeightPx: number | null;
+  modeSpecs?: Array<{ fontSize: number; lineHeightPx: number | null }>;
 }> {
   let family = style.fontName?.family || '';
   let styleName = style.fontName?.style || '';
   let fontSize = style.fontSize;
   let lineHeightPx = calculateLineHeightPx(fontSize, style.lineHeight);
+  let modeSpecs: Array<{ fontSize: number; lineHeightPx: number | null }> | undefined = undefined;
 
   const boundVars = (style as any).boundVariables;
   if (boundVars) {
-    async function resolveRawVarValue(varId: string): Promise<any> {
+    async function resolveRawVarValue(varId: string, preferredModeId?: string): Promise<any> {
       let v = sessionAllVarsMap.get(varId);
       if (!v) {
         try {
@@ -194,7 +234,7 @@ export async function extractStyleTypographyParams(
       if (!v) return null;
 
       // Prefer native Figma engine consumer resolution (resolves cross-library aliases automatically)
-      if (consumerNode && typeof (v as any).resolveForConsumer === 'function') {
+      if (!preferredModeId && consumerNode && typeof (v as any).resolveForConsumer === 'function') {
         try {
           const res = (v as any).resolveForConsumer(consumerNode);
           if (res && res.value !== undefined && res.value !== null) {
@@ -203,7 +243,17 @@ export async function extractStyleTypographyParams(
         } catch (e) {}
       }
 
-      let val = Object.values(v.valuesByMode)[0];
+      let val = preferredModeId && v.valuesByMode[preferredModeId] !== undefined
+        ? v.valuesByMode[preferredModeId]
+        : Object.values(v.valuesByMode)[0];
+      if (!preferredModeId && v.variableCollectionId) {
+        try {
+          const col = sessionAllColsMap.get(v.variableCollectionId) || await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId);
+          if (col && col.defaultModeId && v.valuesByMode[col.defaultModeId] !== undefined) {
+            val = v.valuesByMode[col.defaultModeId];
+          }
+        } catch (_) {}
+      }
       if (val && typeof val === 'object' && (val as any).type === 'VARIABLE_ALIAS') {
         return resolveRawVarValue((val as any).id);
       }
@@ -221,15 +271,21 @@ export async function extractStyleTypographyParams(
       } catch (e) {}
     }
 
-    // Check fontStyle bound variable
+    // Check fontStyle or fontWeight bound variable
     const fontStyleVarId = boundVars.fontStyle?.id || boundVars.fontStyle;
-    if (fontStyleVarId && typeof fontStyleVarId === 'string') {
+    const fontWeightVarId = boundVars.fontWeight?.id || boundVars.fontWeight;
+    const activeWeightVarId =
+      (typeof fontStyleVarId === 'string' ? fontStyleVarId : undefined) ||
+      (typeof fontWeightVarId === 'string' ? fontWeightVarId : undefined);
+    if (activeWeightVarId) {
       try {
-        const val = await resolveRawVarValue(fontStyleVarId);
+        const val = await resolveRawVarValue(activeWeightVarId);
         if (typeof val === 'string' && val.trim().length > 0) {
           styleName = val.trim();
+        } else if (typeof val === 'number' && val > 0) {
+          styleName = String(Math.round(val));
         } else {
-          let v = sessionAllVarsMap.get(fontStyleVarId);
+          let v = sessionAllVarsMap.get(activeWeightVarId);
           if (v) {
             const vName = v.name.toLowerCase();
             if (vName.includes('base') || vName.includes('regular')) styleName = 'Regular';
@@ -262,6 +318,29 @@ export async function extractStyleTypographyParams(
           lineHeightPx = Math.round(val);
         }
       } catch (e) {}
+    }
+
+    // Collect all mode specs when caching library styles without a consumerNode (supports multi-mode Typography collections)
+    if (!consumerNode && typeof fontSizeVarId === 'string') {
+      try {
+        const fsVar = sessionAllVarsMap.get(fontSizeVarId) || await figma.variables.getVariableByIdAsync(fontSizeVarId);
+        if (fsVar && fsVar.valuesByMode && Object.keys(fsVar.valuesByMode).length > 1) {
+          const specs: Array<{ fontSize: number; lineHeightPx: number | null }> = [];
+          for (const mId of Object.keys(fsVar.valuesByMode)) {
+            const mFs = await resolveRawVarValue(fontSizeVarId, mId);
+            const mLh = typeof lineHeightVarId === 'string'
+              ? await resolveRawVarValue(lineHeightVarId, mId)
+              : lineHeightPx;
+            if (typeof mFs === 'number' && mFs > 0) {
+              specs.push({
+                fontSize: mFs,
+                lineHeightPx: typeof mLh === 'number' && mLh > 0 ? Math.round(mLh) : lineHeightPx,
+              });
+            }
+          }
+          if (specs.length > 0) modeSpecs = specs;
+        }
+      } catch (_) {}
     }
   }
 
@@ -298,6 +377,7 @@ export async function extractStyleTypographyParams(
     weight: normalizeFontWeight(styleName),
     fontSize,
     lineHeightPx,
+    modeSpecs,
   };
 }
 
@@ -319,6 +399,8 @@ export async function syncLibraryTextStylesToCache(): Promise<number> {
       weight: params.weight,
       fontSize: params.fontSize,
       lineHeightPx: params.lineHeightPx,
+      textDecoration: style.textDecoration || 'NONE',
+      modeSpecs: params.modeSpecs,
     });
   }
 
@@ -370,6 +452,8 @@ export async function getAllAvailableTextStyles(
         weightStyle: params.weight,
         fontSize: params.fontSize,
         lineHeightPx: params.lineHeightPx,
+        textDecoration: style.textDecoration || 'NONE',
+        modeSpecs: params.modeSpecs,
         style,
       });
     }
@@ -394,6 +478,8 @@ export async function getAllAvailableTextStyles(
           weightStyle: normalizeFontWeight(item.weight),
           fontSize: item.fontSize,
           lineHeightPx: item.lineHeightPx,
+          textDecoration: item.textDecoration,
+          modeSpecs: item.modeSpecs,
           isRemoteCached: true,
         });
       }
@@ -414,12 +500,20 @@ export function matchTextStyleForSpec(
   lineHeight: LineHeight | number | null | undefined,
   nodeName: string,
   indexedStyles: IndexedTextStyle[],
-  options: { mode: 'exact' | 'snap'; ignoreFontFamily?: boolean }
+  options: {
+    mode: 'exact' | 'snap';
+    ignoreFontFamily?: boolean;
+    allowFamilyFallback?: boolean;
+    textDecoration?: TextDecoration;
+  }
 ): IndexedTextStyle | null {
   if (!indexedStyles || indexedStyles.length === 0) return null;
 
   const targetFamily = (family || '').trim().toLowerCase();
+  const isIconFont = /material\s*(icons|symbols)/i.test(targetFamily);
   const targetWeight = normalizeFontWeight(styleName);
+  const targetWeightNum = weightToNumeric(targetWeight);
+  const targetDecoration: TextDecoration = options.textDecoration || 'NONE';
   let targetLineHeightPx: number | null = null;
 
   if (typeof lineHeight === 'number') {
@@ -428,43 +522,114 @@ export function matchTextStyleForSpec(
     targetLineHeightPx = calculateLineHeightPx(fontSize, lineHeight as LineHeight);
   }
 
-  // 1. Initial filter by family, weight, and size
-  const candidates = indexedStyles.filter((cand) => {
-    if (!options.ignoreFontFamily && cand.family && cand.family !== targetFamily) {
+  // 0. Exclude Icon styles for normal text & exclude legacy non-DS local styles when canonical DS styles exist
+  const hasCanonicalDsPool = indexedStyles.some(
+    (s) => !isIconTextStyleName(s.name) && isCanonicalDsStyleName(s.name)
+  );
+  let basePool = indexedStyles.filter((cand) => {
+    const isIconCand = isIconTextStyleName(cand.name);
+    if (isIconFont !== isIconCand) return false;
+    if (hasCanonicalDsPool && !isIconFont && !isCanonicalDsStyleName(cand.name)) {
       return false;
     }
-    if (cand.weightStyle !== targetWeight) {
-      return false;
-    }
-    if (Math.abs(cand.fontSize - fontSize) >= 0.5) {
-      return false;
-    }
+    const candDec = inferStyleDecoration(cand.name, cand.textDecoration);
+    if (candDec !== targetDecoration) return false;
     return true;
   });
 
+  if (basePool.length === 0) {
+    basePool = indexedStyles.filter((cand) => isIconTextStyleName(cand.name) === isIconFont);
+  }
+  if (basePool.length === 0) return null;
+
+  // 1. Filter by fontSize (checking modeSpecs for multi-mode variable styles)
+  const matchesFontSize = (cand: IndexedTextStyle, tol: number): boolean => {
+    if (Math.abs(cand.fontSize - fontSize) < tol) return true;
+    if (cand.modeSpecs && cand.modeSpecs.length > 0) {
+      return cand.modeSpecs.some((s) => Math.abs(s.fontSize - fontSize) < tol);
+    }
+    return false;
+  };
+
+  const getCandidateLineHeightPx = (cand: IndexedTextStyle): number | null => {
+    if (Math.abs(cand.fontSize - fontSize) < 0.5) return cand.lineHeightPx;
+    if (cand.modeSpecs && cand.modeSpecs.length > 0) {
+      const matchedSpec = cand.modeSpecs.find((s) => Math.abs(s.fontSize - fontSize) < 0.5);
+      if (matchedSpec) return matchedSpec.lineHeightPx;
+    }
+    return cand.lineHeightPx;
+  };
+
+  let sizeCandidates = basePool.filter((cand) => matchesFontSize(cand, 0.5));
+  if (sizeCandidates.length === 0 && options.mode === 'snap') {
+    sizeCandidates = basePool.filter((cand) => matchesFontSize(cand, 1.5));
+  }
+  if (sizeCandidates.length === 0) return null;
+
+  // 2. Filter by family (with automatic fallback in snap mode or when replacing a foreign style)
+  let familyCandidates = sizeCandidates;
+  if (!options.ignoreFontFamily) {
+    const strictFamily = sizeCandidates.filter((cand) => !cand.family || cand.family === targetFamily);
+    if (strictFamily.length > 0) {
+      familyCandidates = strictFamily;
+    } else if (!options.allowFamilyFallback && options.mode !== 'snap') {
+      return null;
+    }
+  }
+
+  // 3. Filter by weight: prefer exact weight, then closest numeric weight (e.g. SemiBold 600 -> Medium 500)
+  let candidates = familyCandidates.filter((cand) => weightToNumeric(cand.weightStyle) === targetWeightNum);
+  if (candidates.length === 0) {
+    let minWeightDiff = Infinity;
+    for (const cand of familyCandidates) {
+      const diff = Math.abs(weightToNumeric(cand.weightStyle) - targetWeightNum);
+      if (diff < minWeightDiff) minWeightDiff = diff;
+    }
+    if (minWeightDiff <= 200) {
+      candidates = familyCandidates.filter(
+        (cand) => Math.abs(weightToNumeric(cand.weightStyle) - targetWeightNum) === minWeightDiff
+      );
+      // On an equidistant SemiBold (600) tie between Medium (500) and Bold (700), prefer Medium (500)
+      if (targetWeightNum === 600 && candidates.length > 1) {
+        const mediumCands = candidates.filter((c) => weightToNumeric(c.weightStyle) === 500);
+        if (mediumCands.length > 0) {
+          candidates = mediumCands;
+        }
+      }
+    }
+  }
+
   if (candidates.length === 0) return null;
 
-  // 2. Exact match check on line-height
+  // 4. Exact match check on line-height
   let matchedCandidates = candidates.filter((cand) => {
+    const candLh = getCandidateLineHeightPx(cand);
     if (targetLineHeightPx === null) {
-      return cand.lineHeightPx === null;
+      return candLh === null;
     }
-    if (cand.lineHeightPx === null) {
+    if (candLh === null) {
       return false;
     }
-    return Math.abs(cand.lineHeightPx - targetLineHeightPx) <= 1;
+    return Math.abs(candLh - targetLineHeightPx) <= 1;
   });
 
   if (matchedCandidates.length === 0 && targetLineHeightPx === null) {
     matchedCandidates = [...candidates];
   }
 
-  // 3. Snap to nearest style
-  if (matchedCandidates.length === 0 && options.mode === 'snap' && targetLineHeightPx !== null) {
-    matchedCandidates = candidates.filter((cand) => {
-      if (cand.lineHeightPx === null) return false;
-      return Math.abs(cand.lineHeightPx - targetLineHeightPx) <= 2;
-    });
+  // 5. Snap to nearest style (tolerant line-height / nearest fallback)
+  if (matchedCandidates.length === 0 && (options.mode === 'snap' || options.allowFamilyFallback)) {
+    if (targetLineHeightPx !== null) {
+      matchedCandidates = candidates.filter((cand) => {
+        const candLh = getCandidateLineHeightPx(cand);
+        return candLh !== null && Math.abs(candLh - targetLineHeightPx) <= 4;
+      });
+      if (matchedCandidates.length === 0) {
+        matchedCandidates = [...candidates];
+      }
+    } else {
+      matchedCandidates = [...candidates];
+    }
   }
 
   if (matchedCandidates.length === 0) return null;
@@ -509,8 +674,10 @@ export function matchTextStyleForSpec(
   }
 
   matchedCandidates.sort((a, b) => {
-    const diffA = targetLineHeightPx !== null && a.lineHeightPx !== null ? Math.abs(a.lineHeightPx - targetLineHeightPx) : 0;
-    const diffB = targetLineHeightPx !== null && b.lineHeightPx !== null ? Math.abs(b.lineHeightPx - targetLineHeightPx) : 0;
+    const aLh = getCandidateLineHeightPx(a);
+    const bLh = getCandidateLineHeightPx(b);
+    const diffA = targetLineHeightPx !== null && aLh !== null ? Math.abs(aLh - targetLineHeightPx) : 0;
+    const diffB = targetLineHeightPx !== null && bLh !== null ? Math.abs(bLh - targetLineHeightPx) : 0;
     if (diffA !== diffB) return diffA - diffB;
 
     const scoreA = getSemanticScore(a);
@@ -519,6 +686,13 @@ export function matchTextStyleForSpec(
   });
 
   return matchedCandidates[0];
+}
+
+function isConstantMetric(item: PrecomputedMetric): boolean {
+  return (
+    /(?:^|\/)constants?(?:\/|$)/i.test(item.lowerName) ||
+    /^constants?$/i.test(item.collectionName.trim())
+  );
 }
 
 function checkScopeMatch(scopes: VariableScope[], allowedScopes: VariableScope[]): boolean {
@@ -690,6 +864,8 @@ export async function preloadAutoBinderCaches(
 
         const col = sessionAllColsMap.get(v.variableCollectionId);
         const colName = col ? col.name.trim() : '';
+        const libInfo = col && 'key' in col ? sessionLibraryInfoByKey.get((col as any).key) : undefined;
+        const libraryName = ((col as any)?.libraryName || libInfo?.libraryName || '').trim();
         const isMetricsCollection = /^(metrics|_metrics)$/i.test(colName);
         if (colName.startsWith('_') && !isMetricsCollection) return;
 
@@ -707,6 +883,7 @@ export async function preloadAutoBinderCaches(
               value: val,
               isLocal,
               collectionName: colName,
+              libraryName,
               isMetricsCollection,
             });
           }
@@ -732,7 +909,8 @@ export async function preloadAutoBinderCaches(
     sessionPrecomputedColors = colorsList;
   }
 
-  const availableTextStyles = await getAllAvailableTextStyles(forceRefresh, consumerNode);
+  // Always refresh text styles for the active consumerNode so mode-bound Typography variables resolve accurately
+  const availableTextStyles = await getAllAvailableTextStyles(true, consumerNode);
 
   return {
     precomputedMetrics: sessionPrecomputedMetrics,
@@ -741,30 +919,50 @@ export async function preloadAutoBinderCaches(
   };
 }
 
-export async function runSmartTokenAutoBinder(
-  nodes: readonly SceneNode[],
-  options: AutoBinderOptions = { mode: 'exact', notify: true }
-): Promise<{ metricsBound: number; colorsBound: number; textStylesBound: number }> {
-  if (!nodes || nodes.length === 0) {
-    if (options.notify !== false) {
-      figma.notify('Zaznacz obiekt lub komponent na canvasie, aby podpiąć zmienne.', { error: true });
-    }
-    return { metricsBound: 0, colorsBound: 0, textStylesBound: 0 };
-  }
+export interface AutoBinderAtomicPreload {
+  precomputedMetrics: PrecomputedMetric[];
+  precomputedColors: PrecomputedColor[];
+  availableTextStyles: IndexedTextStyle[];
+  resolvedStylesById: Map<string, TextStyle>;
+  existingNodeStylesById: Map<string, TextStyle | null>;
+  appleSubtreeByNodeId: Map<string, boolean>;
+}
 
-  // 1-3. Load & reuse session caches (Variables + Resolved Values + Available TextStyles)
-  const consumerNode = nodes[0];
-  const forceRefresh =
-    Boolean(options.forceRebind) ||
-    !sessionPrecomputedMetrics ||
-    sessionPrecomputedMetrics.length === 0;
-  const { precomputedMetrics, precomputedColors, availableTextStyles } = await preloadAutoBinderCaches(
-    forceRefresh,
-    consumerNode
+function isTrustedDsTextStyle(
+  styleId: string,
+  styleObj: TextStyle | null | undefined,
+  availableTextStyles: IndexedTextStyle[]
+): boolean {
+  if (!styleId) return false;
+  if (!styleObj) return false;
+  const hasCanonicalDsPool = availableTextStyles.some(
+    (s) => !isIconTextStyleName(s.name) && isCanonicalDsStyleName(s.name)
   );
-  const importedStylesCache = sessionImportedStylesCache;
+  if (!(styleObj as any).remote) {
+    if (hasCanonicalDsPool && !isCanonicalDsStyleName(styleObj.name)) {
+      return false;
+    }
+    return true;
+  }
+  const styleKey = (styleObj as any).key;
+  return availableTextStyles.some(
+    (s) => s.id === styleId || (styleKey && s.key === styleKey)
+  );
+}
 
-  // 4. Collect selection nodes (Single Tree Walk traversing into instances safely)
+function isInsideNestedInstance(node: SceneNode, rootSet: Set<BaseNode>): boolean {
+  let curr: BaseNode | null = node.parent;
+  while (curr && curr.type !== 'PAGE' && curr.type !== 'DOCUMENT') {
+    if (curr.type === 'INSTANCE' && !rootSet.has(curr)) {
+      return true;
+    }
+    if (rootSet.has(curr)) break;
+    curr = curr.parent;
+  }
+  return false;
+}
+
+function collectNodesForAutoBinder(roots: readonly SceneNode[]): SceneNode[] {
   const allNodesToProcess: SceneNode[] = [];
   const visitedNodeIds = new Set<string>();
 
@@ -773,7 +971,6 @@ export async function runSmartTokenAutoBinder(
     visitedNodeIds.add(node.id);
     allNodesToProcess.push(node);
 
-    // Skip leaf vector shapes (SVG icons) to avoid deep recursion on complex paths
     if (
       node.type === 'VECTOR' ||
       node.type === 'LINE' ||
@@ -791,9 +988,243 @@ export async function runSmartTokenAutoBinder(
     }
   }
 
-  for (const root of nodes) {
+  for (const root of roots) {
     collectNodes(root);
   }
+  return allNodesToProcess;
+}
+
+/**
+ * Read-only Phase 0 preloader for AutoBinder.
+ * Resolves all variable caches, Apple UI Kit checks, matching remote/local TextStyles,
+ * existing textStyle labels, and required fonts BEFORE any document mutation happens,
+ * allowing runSmartTokenAutoBinderSync to execute 100% synchronously in a single Undo step.
+ */
+export async function preloadForAtomicAutoBinder(
+  nodes: readonly SceneNode[],
+  options: AutoBinderOptions = { mode: 'exact', notify: true }
+): Promise<AutoBinderAtomicPreload> {
+  const consumerNode = nodes && nodes.length > 0 ? nodes[0] : undefined;
+  const forceRefresh =
+    Boolean(options.forceRebind) ||
+    !sessionPrecomputedMetrics ||
+    sessionPrecomputedMetrics.length === 0;
+  const { precomputedMetrics, precomputedColors, availableTextStyles } = await preloadAutoBinderCaches(
+    forceRefresh,
+    consumerNode
+  );
+
+  const resolvedStylesById = new Map<string, TextStyle>();
+  const existingNodeStylesById = new Map<string, TextStyle | null>();
+  const appleSubtreeByNodeId = new Map<string, boolean>();
+  if (!nodes || nodes.length === 0) {
+    return {
+      precomputedMetrics,
+      precomputedColors,
+      availableTextStyles,
+      resolvedStylesById,
+      existingNodeStylesById,
+      appleSubtreeByNodeId,
+    };
+  }
+
+  const rootSet = new Set<BaseNode>(nodes);
+  const allNodes = collectNodesForAutoBinder(nodes);
+  const smartAppleCaches = createAppleDetectionCaches();
+  const importedStylesCache = sessionImportedStylesCache;
+  const fontsToLoad = new Map<string, FontName>();
+  const stylesToResolve: IndexedTextStyle[] = [];
+  const seenStyleKeys = new Set<string>();
+  const existingStyleIdsToInspect = new Set<string>();
+  const textNodesToEvaluate: TextNode[] = [];
+
+  for (const node of allNodes) {
+    const isApple = await isInsideOfficialAppleSubtree(node, sessionLibraryInfoByKey, smartAppleCaches);
+    appleSubtreeByNodeId.set(node.id, isApple);
+
+    if (node.type === 'TEXT' && !isInsideNestedInstance(node, rootSet)) {
+      const textNode = node as TextNode;
+      textNodesToEvaluate.push(textNode);
+      if (typeof textNode.textStyleId === 'string' && textNode.textStyleId) {
+        existingStyleIdsToInspect.add(textNode.textStyleId);
+      } else if (textNode.textStyleId === figma.mixed && typeof textNode.getStyledTextSegments === 'function') {
+        try {
+          for (const seg of textNode.getStyledTextSegments(['textStyleId'])) {
+            if (typeof seg.textStyleId === 'string' && seg.textStyleId) {
+              existingStyleIdsToInspect.add(seg.textStyleId);
+            }
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
+  // First resolve existing pinned text styles on nodes so we know whether any pinned style is missing or foreign
+  await Promise.all(
+    Array.from(existingStyleIdsToInspect).map(async (sid) => {
+      try {
+        const st = (await figma.getStyleByIdAsync(sid)) as TextStyle | null;
+        existingNodeStylesById.set(sid, st || null);
+        if (st && !CACHED_STYLE_ID_TO_LABEL_MAP.has(sid)) {
+          CACHED_STYLE_ID_TO_LABEL_MAP.set(sid, st.description ? `${st.name} ${st.description}` : st.name);
+        }
+      } catch (_) {
+        existingNodeStylesById.set(sid, null);
+      }
+    })
+  );
+
+  const matchedTextNodesToLoadFonts: TextNode[] = [];
+  if (options.bindTokens !== false && options.bindTextStyles !== false) {
+    for (const textNode of textNodesToEvaluate) {
+      let hadMatch = false;
+      const queueMatched = (matched: IndexedTextStyle | null) => {
+        if (!matched) return;
+        hadMatch = true;
+        const k = matched.key || matched.id || matched.name;
+        if (!seenStyleKeys.has(k)) {
+          seenStyleKeys.add(k);
+          stylesToResolve.push(matched);
+        }
+      };
+
+      const needsRebindForStyle = (styleId: string | PluginAPI['mixed'] | undefined): boolean => {
+        if (options.forceRebind) return true;
+        if (typeof styleId !== 'string' || !styleId) return true;
+        return !isTrustedDsTextStyle(styleId, existingNodeStylesById.get(styleId), availableTextStyles);
+      };
+
+      if (
+        textNode.fontName !== figma.mixed &&
+        textNode.fontSize !== figma.mixed &&
+        textNode.lineHeight !== figma.mixed
+      ) {
+        if (needsRebindForStyle(textNode.textStyleId)) {
+          const fn = textNode.fontName as FontName;
+          const isReplacingExistingStyle = Boolean(typeof textNode.textStyleId === 'string' && textNode.textStyleId);
+          const textDec: TextDecoration =
+            textNode.textDecoration !== figma.mixed && textNode.textDecoration
+              ? (textNode.textDecoration as TextDecoration)
+              : 'NONE';
+          queueMatched(
+            matchTextStyleForSpec(
+              fn.family,
+              fn.style,
+              textNode.fontSize as number,
+              textNode.lineHeight as LineHeight,
+              textNode.name,
+              availableTextStyles,
+              { ...options, allowFamilyFallback: isReplacingExistingStyle, textDecoration: textDec }
+            )
+          );
+        }
+      } else if (typeof textNode.getStyledTextSegments === 'function') {
+        try {
+          const segments = textNode.getStyledTextSegments(['fontName', 'fontSize', 'lineHeight', 'textStyleId', 'textDecoration']);
+          for (const seg of segments) {
+            if (!needsRebindForStyle(seg.textStyleId)) continue;
+            if (!seg.fontName || typeof seg.fontSize !== 'number') continue;
+            const isReplacingExistingStyle = Boolean(typeof seg.textStyleId === 'string' && seg.textStyleId);
+            queueMatched(
+              matchTextStyleForSpec(
+                seg.fontName.family,
+                seg.fontName.style,
+                seg.fontSize,
+                seg.lineHeight,
+                textNode.name,
+                availableTextStyles,
+                { ...options, allowFamilyFallback: isReplacingExistingStyle, textDecoration: seg.textDecoration || 'NONE' }
+              )
+            );
+          }
+        } catch (_) {}
+      }
+
+      if (hadMatch) {
+        matchedTextNodesToLoadFonts.push(textNode);
+      }
+    }
+  }
+
+  await Promise.all([
+    ...matchedTextNodesToLoadFonts.map(async (tn) => {
+      try {
+        await loadFontsForTextNode(tn);
+      } catch (_) {}
+    }),
+    ...stylesToResolve.map(async (matched) => {
+      let styleObj: TextStyle | null = matched.style || null;
+      if (!styleObj && matched.id) {
+        try {
+          styleObj = (await figma.getStyleByIdAsync(matched.id)) as TextStyle | null;
+        } catch (_) {}
+      }
+      if (!styleObj && matched.key) {
+        if (importedStylesCache.has(matched.key)) {
+          styleObj = importedStylesCache.get(matched.key)!;
+        } else {
+          try {
+            styleObj = (await figma.importStyleByKeyAsync(matched.key)) as TextStyle | null;
+            if (styleObj) importedStylesCache.set(matched.key, styleObj);
+          } catch (_) {}
+        }
+      }
+      if (styleObj) {
+        matched.style = styleObj;
+        resolvedStylesById.set(styleObj.id, styleObj);
+        if (matched.id) resolvedStylesById.set(matched.id, styleObj);
+        const fullLabel = matched.description ? `${matched.name} ${matched.description}` : matched.name;
+        CACHED_STYLE_ID_TO_LABEL_MAP.set(styleObj.id, fullLabel);
+        if (styleObj.fontName && styleObj.fontName.family && styleObj.fontName.style) {
+          fontsToLoad.set(`${styleObj.fontName.family}::${styleObj.fontName.style}`, styleObj.fontName);
+        }
+      }
+    }),
+  ]);
+
+  if (fontsToLoad.size > 0) {
+    await Promise.all(
+      Array.from(fontsToLoad.values()).map(async (fn) => {
+        try {
+          await figma.loadFontAsync(fn);
+        } catch (_) {}
+      })
+    );
+  }
+
+  return {
+    precomputedMetrics,
+    precomputedColors,
+    availableTextStyles,
+    resolvedStylesById,
+    existingNodeStylesById,
+    appleSubtreeByNodeId,
+  };
+}
+
+export function runSmartTokenAutoBinderSync(
+  nodes: readonly SceneNode[],
+  options: AutoBinderOptions,
+  preloaded: AutoBinderAtomicPreload
+): { metricsBound: number; colorsBound: number; textStylesBound: number } {
+  if (!nodes || nodes.length === 0) {
+    if (options.notify !== false) {
+      figma.notify('Select an object or component on the canvas to bind variables.', { error: true });
+    }
+    return { metricsBound: 0, colorsBound: 0, textStylesBound: 0 };
+  }
+
+  const {
+    precomputedMetrics,
+    precomputedColors,
+    availableTextStyles,
+    resolvedStylesById,
+    existingNodeStylesById,
+    appleSubtreeByNodeId,
+  } = preloaded;
+  const importedStylesCache = sessionImportedStylesCache;
+  const rootSet = new Set<BaseNode>(nodes);
+  const allNodesToProcess = collectNodesForAutoBinder(nodes);
 
   let metricsBoundCount = 0;
   let colorsBoundCount = 0;
@@ -841,17 +1272,9 @@ export async function runSmartTokenAutoBinder(
     return null;
   }
 
-  // --- TRAVERSAL OF SELECTION WITH UI YIELD ---
-  let processedCount = 0;
-  const smartAppleCaches = createAppleDetectionCaches();
-
+  // --- SYNCHRONOUS ATOMIC TRAVERSAL (ZERO YIELDS / SINGLE UNDO STEP) ---
   for (const node of allNodesToProcess) {
-    processedCount++;
-    if (allNodesToProcess.length > 30 && processedCount % 25 === 0) {
-      await new Promise((r) => setTimeout(r, 0));
-    }
-
-    const isAppleNode = await isInsideOfficialAppleSubtree(node, sessionLibraryInfoByKey, smartAppleCaches);
+    const isAppleNode = Boolean(appleSubtreeByNodeId.get(node.id));
 
     // Inline Container Setup during Single Tree Walk when setupContainers === true
     if (options.setupContainers) {
@@ -904,12 +1327,31 @@ export async function runSmartTokenAutoBinder(
       prop: string,
       rawValue: number,
       allowedScopes: VariableScope[],
-      semanticField: 'paddingX' | 'paddingY' | 'gap' | 'radius' | 'stroke'
+      semanticField: 'paddingX' | 'paddingY' | 'gap' | 'radius' | 'stroke' | 'minmax'
     ) => {
       if (!options.forceRebind && boundVars[prop]) return;
       if (prop === 'cornerRadius' && !options.forceRebind && (boundVars.cornerRadius || boundVars.topLeftRadius)) return;
+      if (
+        prop === 'strokeWeight' &&
+        !options.forceRebind &&
+        (boundVars.strokeWeight ||
+          boundVars.strokeTopWeight ||
+          boundVars.strokeRightWeight ||
+          boundVars.strokeBottomWeight ||
+          boundVars.strokeLeftWeight)
+      ) {
+        return;
+      }
 
-      const candidates = precomputedMetrics.filter((m) => checkScopeMatch(m.scopes, allowedScopes));
+      const isMinMaxGroup = (m: PrecomputedMetric) => /(?:^|\/)min[-_]?max(?:\/|$)/i.test(m.lowerName);
+      const candidates =
+        semanticField === 'minmax'
+          ? precomputedMetrics.filter(
+              (m) => checkScopeMatch(m.scopes, allowedScopes) && isMinMaxGroup(m)
+            )
+          : precomputedMetrics.filter(
+              (m) => checkScopeMatch(m.scopes, allowedScopes) || isConstantMetric(m)
+            );
 
       let bestToken: PrecomputedMetric | null = null;
       let bestScore = -Infinity;
@@ -917,8 +1359,10 @@ export async function runSmartTokenAutoBinder(
 
       for (const item of candidates) {
         const vName = item.lowerName;
+        const isConst = isConstantMetric(item);
+        const scopeMatches = checkScopeMatch(item.scopes, allowedScopes);
 
-        if (rawValue > 0) {
+        if (rawValue > 0 && !isConst) {
           if (semanticField === 'paddingX' || semanticField === 'paddingY') {
             if (vName.includes('/gap/') || vName.startsWith('gap/') || vName.includes('gap')) continue;
           } else if (semanticField === 'gap') {
@@ -930,6 +1374,8 @@ export async function runSmartTokenAutoBinder(
             ) {
               continue;
             }
+          } else if (semanticField === 'stroke') {
+            if (vName.includes('gap') || vName.includes('padding') || vName.includes('radius')) continue;
           }
         }
 
@@ -941,7 +1387,10 @@ export async function runSmartTokenAutoBinder(
           if (diff > 6.5) continue;
         }
 
-        let score = 100 - diff * 15;
+        const isExact = diff <= 0.5;
+        let score = (isExact ? (isConst ? 1000 : 2000) : (isConst ? 100 : 400)) - diff * 15;
+        if (item.isMetricsCollection) score += 40;
+        if (scopeMatches) score += 20;
 
         if (rawValue === 0) {
           if (
@@ -1000,7 +1449,24 @@ export async function runSmartTokenAutoBinder(
             else if (vName.startsWith('radius/interactive/')) score += 10;
           }
         } else if (semanticField === 'stroke') {
-          if (vName.startsWith('border/') || vName.startsWith('constant/1')) score += 50;
+          if (
+            vName.startsWith('border/') ||
+            vName === 'constant/1' ||
+            vName.endsWith('/constant/1') ||
+            vName === 'constant/one' ||
+            vName.endsWith('/constant/one')
+          ) {
+            score += 1200;
+          }
+        } else if (semanticField === 'minmax') {
+          if (item.libraryName.toLowerCase().includes('ui kit system')) score += 120;
+          if (/^layout$/i.test(item.collectionName.trim())) score += 100;
+          if (vName.startsWith('minmax/') || vName.includes('/minmax/')) score += 60;
+          const propLower = prop.toLowerCase();
+          if (propLower.includes('width') && vName.includes('width')) score += 25;
+          if (propLower.includes('height') && vName.includes('height')) score += 25;
+          if (propLower.startsWith('min') && vName.includes('min')) score += 15;
+          if (propLower.startsWith('max') && vName.includes('max')) score += 15;
         }
 
         if (score > bestScore || (score === bestScore && diff < minDiff)) {
@@ -1022,6 +1488,22 @@ export async function runSmartTokenAutoBinder(
               (node as any).setBoundVariable('bottomLeftRadius', bestToken.variable);
               (node as any).setBoundVariable('bottomRightRadius', bestToken.variable);
               metricsBoundCount++;
+            } catch (err) {}
+          }
+        } else if (prop === 'strokeWeight') {
+          try {
+            (node as any).setBoundVariable('strokeWeight', bestToken.variable);
+            metricsBoundCount++;
+          } catch (e) {
+            try {
+              let boundAnySide = false;
+              for (const sideProp of ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'] as const) {
+                if (sideProp in node && typeof (node as any)[sideProp] === 'number' && (node as any)[sideProp] > 0) {
+                  (node as any).setBoundVariable(sideProp, bestToken.variable);
+                  boundAnySide = true;
+                }
+              }
+              if (boundAnySide) metricsBoundCount++;
             } catch (err) {}
           }
         } else {
@@ -1047,10 +1529,19 @@ export async function runSmartTokenAutoBinder(
       if (typeof autoNode.paddingBottom === 'number' && autoNode.paddingBottom >= 0) {
         bindNumericProperty('paddingBottom', autoNode.paddingBottom, ['GAP', 'WIDTH_HEIGHT'], 'paddingY');
       }
-      if (typeof autoNode.itemSpacing === 'number' && autoNode.itemSpacing >= 0) {
+      if (
+        autoNode.primaryAxisAlignItems !== 'SPACE_BETWEEN' &&
+        typeof autoNode.itemSpacing === 'number' &&
+        autoNode.itemSpacing >= 0
+      ) {
         bindNumericProperty('itemSpacing', autoNode.itemSpacing, ['GAP', 'WIDTH_HEIGHT'], 'gap');
       }
-      if (typeof autoNode.counterAxisSpacing === 'number' && autoNode.counterAxisSpacing >= 0) {
+      if (
+        (autoNode as any).counterAxisAlignContent !== 'SPACE_BETWEEN' &&
+        autoNode.layoutWrap === 'WRAP' &&
+        typeof autoNode.counterAxisSpacing === 'number' &&
+        autoNode.counterAxisSpacing >= 0
+      ) {
         bindNumericProperty('counterAxisSpacing', autoNode.counterAxisSpacing, ['GAP', 'WIDTH_HEIGHT'], 'gap');
       }
     }
@@ -1077,9 +1568,29 @@ export async function runSmartTokenAutoBinder(
     }
 
     if ('strokes' in node && Array.isArray((node as any).strokes) && (node as any).strokes.length > 0) {
-      const sNode = node as any;
-      if (typeof sNode.strokeWeight === 'number' && sNode.strokeWeight > 0) {
-        bindNumericProperty('strokeWeight', sNode.strokeWeight, ['STROKE_FLOAT'], 'stroke');
+      const hasVisibleStroke = (node as any).strokes.some((s: Paint) => s && s.visible !== false);
+      if (hasVisibleStroke) {
+        const sNode = node as any;
+        if (typeof sNode.strokeWeight === 'number' && sNode.strokeWeight > 0) {
+          bindNumericProperty('strokeWeight', sNode.strokeWeight, ['STROKE_FLOAT'], 'stroke');
+        } else {
+          for (const sideProp of ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'] as const) {
+            if (sideProp in sNode && typeof sNode[sideProp] === 'number' && sNode[sideProp] > 0) {
+              bindNumericProperty(sideProp, sNode[sideProp], ['STROKE_FLOAT'], 'stroke');
+            }
+          }
+        }
+      }
+    }
+
+    if (node.type !== 'COMPONENT_SET') {
+      for (const dimProp of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'] as const) {
+        if (dimProp in node) {
+          const dimVal = (node as any)[dimProp];
+          if (typeof dimVal === 'number' && dimVal > 0) {
+            bindNumericProperty(dimProp, dimVal, ['WIDTH_HEIGHT'], 'minmax');
+          }
+        }
       }
     }
     }
@@ -1141,10 +1652,12 @@ export async function runSmartTokenAutoBinder(
                 Math.pow(pa - resolved.a, 2)
             );
 
-            const maxDist = options.mode === 'exact' ? 0.015 : 0.08;
+            const maxDist = options.mode === 'exact' ? 0.015 : 0.22;
             if (dist > maxDist) continue;
 
             let tieScore = 0;
+            if (item.isSchemesCollection) tieScore += 30;
+            if (item.isLocal) tieScore += 15;
             const vName = item.lowerName;
 
             if (node.type === 'TEXT') {
@@ -1232,10 +1745,12 @@ export async function runSmartTokenAutoBinder(
                 Math.pow(pa - resolved.a, 2)
             );
 
-            const maxDist = options.mode === 'exact' ? 0.015 : 0.08;
+            const maxDist = options.mode === 'exact' ? 0.015 : 0.22;
             if (dist > maxDist) continue;
 
             let score = 0;
+            if (item.isSchemesCollection) score += 30;
+            if (item.isLocal) score += 15;
             const vName = item.lowerName;
             if (vName.includes('outline')) score += 30;
             if (vName.includes('border')) score += 20;
@@ -1265,48 +1780,34 @@ export async function runSmartTokenAutoBinder(
     }
     }
 
-    // --- C. BIND TEXT STYLES (ENTIRE STYLE ONLY - NO SINGLE-VARIABLE FALLBACK!) ---
-    if (shouldBindTextStyles && node.type === 'TEXT') {
+    // --- C. BIND TEXT STYLES (ENTIRE STYLE ONLY - SYNCHRONOUS, SKIPPING TEXT INSIDE NESTED INSTANCES) ---
+    if (shouldBindTextStyles && node.type === 'TEXT' && !isInsideNestedInstance(node, rootSet)) {
       const textNode = node as TextNode;
 
-      const applyMatchedStyle = async (matched: IndexedTextStyle, range?: { start: number; end: number }) => {
+      const applyMatchedStyleSync = (matched: IndexedTextStyle, range?: { start: number; end: number }): boolean => {
         let styleObj: TextStyle | null = matched.style || null;
 
         if (!styleObj && matched.id) {
-          try {
-            styleObj = (await figma.getStyleByIdAsync(matched.id)) as TextStyle | null;
-          } catch (e) {}
+          styleObj = resolvedStylesById.get(matched.id) || null;
+          if (!styleObj) {
+            try {
+              styleObj = figma.getStyleById(matched.id) as TextStyle | null;
+            } catch (_) {}
+          }
         }
 
-        if (!styleObj && matched.key) {
-          if (importedStylesCache.has(matched.key)) {
-            styleObj = importedStylesCache.get(matched.key)!;
-          } else {
-            try {
-              styleObj = (await figma.importStyleByKeyAsync(matched.key)) as TextStyle | null;
-              if (styleObj) importedStylesCache.set(matched.key, styleObj);
-            } catch (e) {
-              console.warn(`Could not import remote style by key ${matched.key}:`, e);
-            }
-          }
+        if (!styleObj && matched.key && importedStylesCache.has(matched.key)) {
+          styleObj = importedStylesCache.get(matched.key)!;
         }
 
         if (styleObj) {
           const fullLabel = matched.description ? `${matched.name} ${matched.description}` : matched.name;
           CACHED_STYLE_ID_TO_LABEL_MAP.set(styleObj.id, fullLabel);
           try {
-            await loadFontsForTextNode(textNode);
-          } catch (e) {}
-          try {
-            if (styleObj.fontName) {
-              await figma.loadFontAsync(styleObj.fontName);
-            }
-          } catch (e) {}
-          try {
             if (range) {
-              await textNode.setRangeTextStyleIdAsync(range.start, range.end, styleObj.id);
+              textNode.setRangeTextStyleId(range.start, range.end, styleObj.id);
             } else {
-              await textNode.setTextStyleIdAsync(styleObj.id);
+              textNode.textStyleId = styleObj.id;
             }
             return true;
           } catch (e) {
@@ -1314,6 +1815,12 @@ export async function runSmartTokenAutoBinder(
           }
         }
         return false;
+      };
+
+      const needsRebindForStyle = (styleId: string | PluginAPI['mixed'] | undefined): boolean => {
+        if (options.forceRebind) return true;
+        if (typeof styleId !== 'string' || !styleId) return true;
+        return !isTrustedDsTextStyle(styleId, existingNodeStylesById.get(styleId), availableTextStyles);
       };
 
       if (
@@ -1326,7 +1833,12 @@ export async function runSmartTokenAutoBinder(
         const nodeSize = textNode.fontSize as number;
         const nodeLh = textNode.lineHeight as LineHeight;
 
-        if (!currentStyleId || options.forceRebind) {
+        if (needsRebindForStyle(currentStyleId)) {
+          const isReplacingExistingStyle = Boolean(typeof currentStyleId === 'string' && currentStyleId);
+          const textDec: TextDecoration =
+            textNode.textDecoration !== figma.mixed && textNode.textDecoration
+              ? (textNode.textDecoration as TextDecoration)
+              : 'NONE';
           const matched = matchTextStyleForSpec(
             fontName.family,
             fontName.style,
@@ -1334,11 +1846,11 @@ export async function runSmartTokenAutoBinder(
             nodeLh,
             textNode.name,
             availableTextStyles,
-            options
+            { ...options, allowFamilyFallback: isReplacingExistingStyle, textDecoration: textDec }
           );
 
           if (matched) {
-            const ok = await applyMatchedStyle(matched);
+            const ok = applyMatchedStyleSync(matched);
             if (ok) textStylesBoundCount++;
           }
         }
@@ -1351,12 +1863,14 @@ export async function runSmartTokenAutoBinder(
               'fontSize',
               'lineHeight',
               'textStyleId',
+              'textDecoration',
             ]);
             let hasSegmentChange = false;
 
             for (const seg of segments) {
-              if (seg.textStyleId && !options.forceRebind) continue;
+              if (!needsRebindForStyle(seg.textStyleId)) continue;
               if (!seg.fontName || typeof seg.fontSize !== 'number') continue;
+              const isReplacingExistingStyle = Boolean(typeof seg.textStyleId === 'string' && seg.textStyleId);
 
               const matched = matchTextStyleForSpec(
                 seg.fontName.family,
@@ -1365,11 +1879,11 @@ export async function runSmartTokenAutoBinder(
                 seg.lineHeight,
                 textNode.name,
                 availableTextStyles,
-                options
+                { ...options, allowFamilyFallback: isReplacingExistingStyle, textDecoration: seg.textDecoration || 'NONE' }
               );
 
               if (matched) {
-                const ok = await applyMatchedStyle(matched, { start: seg.start, end: seg.end });
+                const ok = applyMatchedStyleSync(matched, { start: seg.start, end: seg.end });
                 if (ok) hasSegmentChange = true;
               }
             }
@@ -1388,7 +1902,7 @@ export async function runSmartTokenAutoBinder(
     if (options.bindTextStyles !== false && textNodes.length > 0 && textStylesBoundCount === 0) {
       if (availableTextStyles.length === 0) {
         figma.notify(
-          "Brak stylów tekstowych w pamięci. Otwórz plik biblioteki DS i kliknij '📥 Zapisz style z tego pliku DS'!",
+          "No text styles cached in memory. Open your DS library file and click '📥 Cache DS'!",
           { timeout: 4500 }
         );
       } else {
@@ -1401,17 +1915,17 @@ export async function runSmartTokenAutoBinder(
           specStr = `${fn.family} ${fn.style} ${sz}px/${lh ? `${lh}px` : 'Auto'}`;
         }
         figma.notify(
-          `Nie znaleziono stylu dla: ${specStr || 'warstwy tekstowej'} (W pamięci: ${availableTextStyles.length} stylów). Podpięto: ${metricsBoundCount} metryk, ${colorsBoundCount} kolorów.`,
+          `No matching style found for: ${specStr || 'text layer'} (${availableTextStyles.length} cached styles). Bound: ${metricsBoundCount} metrics, ${colorsBoundCount} colors.`,
           { timeout: 4500 }
         );
       }
     } else if (textStylesBoundCount > 0) {
       figma.notify(
-        `Podpięto: ${metricsBoundCount} metryk, ${colorsBoundCount} kolorów oraz ${textStylesBoundCount} stylów tekstowych!`
+        `Bound: ${metricsBoundCount} metrics, ${colorsBoundCount} colors, and ${textStylesBoundCount} Text Styles!`
       );
     } else {
       figma.notify(
-        `Podpięto ${metricsBoundCount} zmiennych metrycznych (metrics) i ${colorsBoundCount} zmiennych kolorów (schemes) zgodnie ze Scopes!`
+        `Bound ${metricsBoundCount} metrics variables and ${colorsBoundCount} Schemes color variables matching scopes!`
       );
     }
   }
@@ -1423,7 +1937,21 @@ export async function runSmartTokenAutoBinder(
   };
 }
 
-type MetricSemanticField = 'paddingX' | 'paddingY' | 'gap' | 'radius' | 'stroke' | 'size' | 'opacity' | 'typography';
+export async function runSmartTokenAutoBinder(
+  nodes: readonly SceneNode[],
+  options: AutoBinderOptions = { mode: 'exact', notify: true }
+): Promise<{ metricsBound: number; colorsBound: number; textStylesBound: number }> {
+  if (!nodes || nodes.length === 0) {
+    if (options.notify !== false) {
+      figma.notify('Select an object or component on the canvas to bind variables.', { error: true });
+    }
+    return { metricsBound: 0, colorsBound: 0, textStylesBound: 0 };
+  }
+  const preloaded = await preloadForAtomicAutoBinder(nodes, options);
+  return runSmartTokenAutoBinderSync(nodes, options, preloaded);
+}
+
+type MetricSemanticField = 'paddingX' | 'paddingY' | 'gap' | 'radius' | 'stroke' | 'size' | 'opacity' | 'typography' | 'minmax';
 
 function isNodeControlCandidate(node: SceneNode): boolean {
   const nameLower = (node.name || '').toLowerCase();
@@ -1484,8 +2012,9 @@ function findBestMetricToken(
   precomputedMetrics: PrecomputedMetric[]
 ): PrecomputedMetric | null {
   const candidates = precomputedMetrics.filter((m) => {
-    if (options.allowedIds && !options.allowedIds.has(m.variable.id)) return false;
-    return checkScopeMatch(m.scopes, allowedScopes);
+    const isConst = isConstantMetric(m);
+    if (options.allowedIds && !options.allowedIds.has(m.variable.id) && !isConst) return false;
+    return checkScopeMatch(m.scopes, allowedScopes) || isConst;
   });
 
   const hintLower = (options.hintName || '').toLowerCase();
@@ -1497,8 +2026,10 @@ function findBestMetricToken(
 
   for (const item of candidates) {
     const vName = item.lowerName;
+    const isConst = isConstantMetric(item);
+    const scopeMatches = checkScopeMatch(item.scopes, allowedScopes);
 
-    if (rawValue > 0) {
+    if (rawValue > 0 && !isConst) {
       if (semanticField === 'paddingX' || semanticField === 'paddingY') {
         if (vName.includes('/gap/') || vName.startsWith('gap/') || vName.includes('gap')) continue;
       } else if (semanticField === 'gap') {
@@ -1522,10 +2053,13 @@ function findBestMetricToken(
       continue;
     }
 
-    // Prioritize exact Metrics values, then closest scoped Metrics tokens
-    let score = diff <= 0.05 ? 1200 : diff <= 0.5 ? 900 - diff * 50 : 300 - diff * 25;
+    // Prioritize exact primary Metrics values, then exact Constants fallback, then closest snap
+    let score = isConst
+      ? (diff <= 0.05 ? 700 : diff <= 0.5 ? 550 - diff * 50 : 120 - diff * 25)
+      : (diff <= 0.05 ? 1200 : diff <= 0.5 ? 900 - diff * 50 : 300 - diff * 25);
     if (item.isMetricsCollection) score += 400;
     if (item.isLocal) score += 200;
+    if (scopeMatches) score += 30;
 
     if (rawValue === 0) {
       if (
@@ -1629,7 +2163,7 @@ function findBestColorToken(
     return c.scopes.includes('ALL_SCOPES') || c.scopes.includes('ALL_FILLS') || c.scopes.includes(requiredScope);
   });
 
-  const maxDist = options.mode === 'exact' ? 0.015 : 0.14;
+  const maxDist = options.mode === 'exact' ? 0.015 : 0.22;
   const hintLower = (options.hintName || '').toLowerCase();
 
   let bestToken: PrecomputedColor | null = null;
@@ -1687,7 +2221,7 @@ export async function runAuditAutoFix(
   const uniqueIds = Array.from(new Set((nodeIds || []).filter((id) => typeof id === 'string' && id.length > 0)));
   if (uniqueIds.length === 0) {
     if (options.notify !== false) {
-      figma.notify('Brak warstw do automatycznej naprawy w bieżącym widoku audytu.', { error: true });
+      figma.notify('No layers available to auto-fix in the current audit view.', { error: true });
     }
     return { detachedCount: 0, reboundCount: 0, boundCount: 0 };
   }
@@ -1704,13 +2238,13 @@ export async function runAuditAutoFix(
 
   if (targetNodes.length === 0) {
     if (options.notify !== false) {
-      figma.notify('Nie znaleziono docelowych warstw na płótnie.', { error: true });
+      figma.notify('Target layers not found on canvas.', { error: true });
     }
     return { detachedCount: 0, reboundCount: 0, boundCount: 0 };
   }
 
   const auditCtx = await createAuditVariableContext(targetNodes);
-  const { precomputedMetrics, precomputedColors } = await preloadAutoBinderCaches(true, targetNodes[0]);
+  const { precomputedMetrics, precomputedColors, availableTextStyles } = await preloadAutoBinderCaches(true, targetNodes[0]);
 
   // Keep only variables from allowed local collections or trusted external libraries
   const allowedIds = new Set<string>();
@@ -1867,11 +2401,20 @@ export async function runAuditAutoFix(
       }
     }
 
-    // 3. Stroke Weight
+    // 3. Stroke Weight (uniform and per-side individual strokes)
     if (node.type !== 'COMPONENT_SET' && 'strokes' in node && Array.isArray((node as any).strokes) && (node as any).strokes.length > 0) {
-      const sNode = node as any;
-      if (typeof sNode.strokeWeight === 'number' && sNode.strokeWeight > 0) {
-        await processNumericField('strokeWeight', sNode.strokeWeight, ['STROKE_FLOAT'], 'stroke', 'stroke');
+      const hasVisibleStroke = (node as any).strokes.some((s: Paint) => s && s.visible !== false);
+      if (hasVisibleStroke) {
+        const sNode = node as any;
+        if (typeof sNode.strokeWeight === 'number' && sNode.strokeWeight > 0) {
+          await processNumericField('strokeWeight', sNode.strokeWeight, ['STROKE_FLOAT'], 'stroke', 'stroke');
+        } else {
+          for (const sideProp of ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'] as const) {
+            if (sideProp in sNode && typeof sNode[sideProp] === 'number' && sNode[sideProp] > 0) {
+              await processNumericField(sideProp, sNode[sideProp], ['STROKE_FLOAT'], 'stroke', 'stroke');
+            }
+          }
+        }
       }
     }
 
@@ -1979,6 +2522,69 @@ export async function runAuditAutoFix(
           : 'SHAPE_FILL';
       await processColorPaints('fills', 'fillStyleId', fillScope);
       await processColorPaints('strokes', 'strokeStyleId', 'STROKE_COLOR');
+
+      // Foreign or Missing Text Style Auto-Fix
+      if (node.type === 'TEXT' && !isIgnoredProp('color', 'textStyleId')) {
+        const textNode = node as TextNode;
+        const textStyleId = textNode.textStyleId;
+        if (typeof textStyleId === 'string' && textStyleId.length > 0) {
+          let existingStyle: TextStyle | null = null;
+          try {
+            existingStyle = (await figma.getStyleByIdAsync(textStyleId)) as TextStyle | null;
+          } catch (_) {}
+          const isMissingStyle = !existingStyle;
+          const isForeignStyle = Boolean(
+            existingStyle && !isTrustedDsTextStyle(textStyleId, existingStyle, availableTextStyles)
+          );
+          if ((isMissingStyle || isForeignStyle) && matchesFilter('color', isMissingStyle ? 'missing' : 'foreign')) {
+            try { await loadFontsForTextNode(textNode); } catch (_) {}
+            let reboundStyle = false;
+            if (
+              textNode.fontName !== figma.mixed &&
+              textNode.fontSize !== figma.mixed &&
+              textNode.lineHeight !== figma.mixed
+            ) {
+              const fn = textNode.fontName as FontName;
+              const textDec: TextDecoration =
+                textNode.textDecoration !== figma.mixed && textNode.textDecoration
+                  ? (textNode.textDecoration as TextDecoration)
+                  : 'NONE';
+              const matched = matchTextStyleForSpec(
+                fn.family,
+                fn.style,
+                textNode.fontSize as number,
+                textNode.lineHeight as LineHeight,
+                textNode.name,
+                availableTextStyles,
+                { mode: options.mode, ignoreFontFamily: true, allowFamilyFallback: true, textDecoration: textDec }
+              );
+              if (matched) {
+                let styleObj: TextStyle | null = matched.style || null;
+                if (!styleObj && matched.id) {
+                  try { styleObj = (await figma.getStyleByIdAsync(matched.id)) as TextStyle | null; } catch (_) {}
+                }
+                if (!styleObj && matched.key) {
+                  try { styleObj = (await figma.importStyleByKeyAsync(matched.key)) as TextStyle | null; } catch (_) {}
+                }
+                if (styleObj) {
+                  try {
+                    if (styleObj.fontName) await figma.loadFontAsync(styleObj.fontName);
+                    await textNode.setTextStyleIdAsync(styleObj.id);
+                    reboundCount++;
+                    reboundStyle = true;
+                  } catch (_) {}
+                }
+              }
+            }
+            if (!reboundStyle && detachUnmatched) {
+              try {
+                await textNode.setTextStyleIdAsync('');
+                detachedCount++;
+              } catch (_) {}
+            }
+          }
+        }
+      }
 
       // Shadow effect colors
       if (!isIgnoredProp('color', 'effects') && 'effects' in node && Array.isArray((node as any).effects)) {
@@ -2107,10 +2713,10 @@ export async function runAuditAutoFix(
   if (options.notify !== false) {
     const totalAssigned = reboundCount + boundCount;
     if (totalAssigned === 0 && detachedCount === 0) {
-      figma.notify('Brak pasujących zmiennych w kolekcji Metrics/Schemes do przepisania w ramach obecnego filtra.');
+      figma.notify('No matching Metrics/Schemes variables found to rebind under the current filter.');
     } else {
       figma.notify(
-        `Audyt Auto-Fix: odpięto ${detachedCount}, podmieniono ${reboundCount}, dopięto ${boundCount} zmiennych (Metrics/Schemes wg Scopes). ✨`
+        `Audit Auto-Fix: detached ${detachedCount}, rebound ${reboundCount}, bound ${boundCount} variables (Metrics/Schemes by Scopes). ✨`
       );
     }
   }

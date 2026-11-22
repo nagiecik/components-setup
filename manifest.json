@@ -9,8 +9,12 @@
   },
   "menu": [
     {
-      "name": "Components Setup",
-      "command": "components"
+      "name": "Master Setup",
+      "command": "master"
+    },
+    {
+      "name": "Figma Utilities",
+      "command": "utilities"
     },
     {
       "name": "Design System Generator",

@@ -1,7 +1,12 @@
 import { toCamelCase, toPascalCase } from '../utils/strings';
 import { cleanRebuildComponentProperties } from './rebuilder';
 import { reorderComponentSetVariants } from '../components/canvas';
-import { purgeIgnoredPropertiesAndReferences, safeGetComponentPropertyDefinitions, yieldToMain } from '../utils/nodes';
+import {
+  purgeIgnoredPropertiesAndReferences,
+  purgeIgnoredPropertiesAndReferencesSync,
+  safeGetComponentPropertyDefinitions,
+  yieldToMain
+} from '../utils/nodes';
 
 export function collectComponentTargets(nodes: readonly BaseNode[]): Set<ComponentNode | ComponentSetNode> {
   const targets = new Set<ComponentNode | ComponentSetNode>();
@@ -75,7 +80,7 @@ export function collectComponentTargets(nodes: readonly BaseNode[]): Set<Compone
   return targets;
 }
 
-export async function resolveComponentSetConflicts(compSet: ComponentSetNode): Promise<number> {
+export function resolveComponentSetConflictsSync(compSet: ComponentSetNode): number {
   if (!compSet || compSet.type !== 'COMPONENT_SET') return 0;
   const variants = compSet.children.filter((c): c is ComponentNode => c.type === 'COMPONENT');
   if (variants.length <= 1) {
@@ -238,6 +243,198 @@ export async function resolveComponentSetConflicts(compSet: ComponentSetNode): P
   return resolvedCount;
 }
 
+export async function resolveComponentSetConflicts(compSet: ComponentSetNode): Promise<number> {
+  return resolveComponentSetConflictsSync(compSet);
+}
+
+function sanitizeSingleComponentTargetSync(target: ComponentNode | ComponentSetNode): number {
+  let totalRenamed = 0;
+  try {
+    // 1. If it's a ComponentSetNode, resolve conflicts and sanitize variant keys and values in all child variant names to PascalCase
+    if (target.type === 'COMPONENT_SET') {
+      const compSet = target as ComponentSetNode;
+      try {
+        resolveComponentSetConflictsSync(compSet);
+      } catch (errConflicts) {
+        console.warn('resolveComponentSetConflictsSync error:', errConflicts);
+      }
+
+      const seenNames = new Set<string>();
+
+      for (const child of compSet.children) {
+        if (child.type === 'COMPONENT' && child.name) {
+          const parts = child.name.split(',').map((part) => {
+            const eqIdx = part.indexOf('=');
+            if (eqIdx === -1) {
+              return toPascalCase(part.trim());
+            }
+            const k = part.substring(0, eqIdx).trim();
+            const v = part.substring(eqIdx + 1).trim();
+            const pascalK = /^property\s*\d+$/i.test(k) ? 'Type' : toPascalCase(k);
+            const pascalV = toPascalCase(v);
+            return pascalK ? `${pascalK}=${pascalV}` : `${k}=${pascalV}`;
+          });
+          let newName = parts.join(', ');
+
+          if (seenNames.has(newName.toLowerCase())) {
+            let counter = 2;
+            let candidate = `${newName} ${counter}`;
+            while (seenNames.has(candidate.toLowerCase())) {
+              counter++;
+              candidate = `${newName} ${counter}`;
+            }
+            newName = candidate;
+          }
+          seenNames.add(newName.toLowerCase());
+
+          if (child.name !== newName) {
+            try {
+              child.name = newName;
+              totalRenamed++;
+            } catch (errChildName) {
+              console.warn(`Could not set child name to "${newName}":`, errChildName);
+            }
+          }
+        }
+      }
+
+      try {
+        reorderComponentSetVariants(compSet);
+      } catch (errReorder) {
+        console.warn('reorderComponentSetVariants error:', errReorder);
+      }
+    }
+
+    // 2. Edit component property definitions on ComponentSetNode or standalone ComponentNode (VARIANT and TEXT properties)
+    if (typeof (target as any).editComponentProperty === 'function') {
+      if (target.type === 'COMPONENT' && target.parent && target.parent.type === 'COMPONENT_SET') {
+        return totalRenamed;
+      }
+
+      let changed = true;
+      let iterations = 0;
+      while (changed && iterations < 30) {
+        changed = false;
+        iterations++;
+        let defs: ComponentPropertyDefinitions = {};
+        try {
+          defs = safeGetComponentPropertyDefinitions(target);
+        } catch (_) {
+          break;
+        }
+        if (!defs || Object.keys(defs).length === 0) break;
+
+        for (const propKey of Object.keys(defs)) {
+          const def = defs[propKey];
+          const rawName = propKey.split('#')[0].trim();
+          const pascalName = /^property\s*\d+$/i.test(rawName) ? 'Type' : toPascalCase(rawName);
+          const needsNameChange = pascalName && pascalName !== rawName;
+          let needsValueChange = false;
+          let pascalDefaultValue: string | undefined = undefined;
+
+          if (def.type === 'VARIANT' && typeof def.defaultValue === 'string') {
+            const val = toPascalCase(def.defaultValue);
+            if (val && val !== def.defaultValue) {
+              needsValueChange = true;
+              pascalDefaultValue = val;
+            }
+          } else if (def.type === 'TEXT') {
+            const targetTextVal = pascalName || rawName;
+            if (targetTextVal && def.defaultValue !== targetTextVal) {
+              needsValueChange = true;
+              pascalDefaultValue = targetTextVal;
+            }
+          }
+
+          if (needsNameChange || needsValueChange) {
+            const updatePayload: { name?: string; defaultValue?: string } = {};
+            if (needsNameChange) updatePayload.name = pascalName;
+            if (needsValueChange && pascalDefaultValue) updatePayload.defaultValue = pascalDefaultValue;
+
+            let success = false;
+            try {
+              (target as any).editComponentProperty(propKey, updatePayload);
+              success = true;
+            } catch (err1) {
+              try {
+                (target as any).editComponentProperty(rawName, updatePayload);
+                success = true;
+              } catch (err2) {
+                if (needsValueChange && updatePayload.defaultValue) {
+                  try {
+                    (target as any).editComponentProperty(propKey, { defaultValue: updatePayload.defaultValue });
+                    success = true;
+                  } catch (errVal1) {
+                    try {
+                      (target as any).editComponentProperty(rawName, { defaultValue: updatePayload.defaultValue });
+                      success = true;
+                    } catch (errVal2) {}
+                  }
+                }
+                if (!success && needsNameChange && updatePayload.name) {
+                  try {
+                    (target as any).editComponentProperty(propKey, { name: updatePayload.name });
+                    success = true;
+                  } catch (err3) {
+                    try {
+                      (target as any).editComponentProperty(rawName, { name: updatePayload.name });
+                      success = true;
+                    } catch (err4) {
+                      console.warn(`Could not rename component property "${propKey}" on "${target.name}":`, err4);
+                    }
+                  }
+                }
+              }
+            }
+            if (success) {
+              totalRenamed++;
+              changed = true;
+              break;
+            }
+          }
+        }
+      }
+
+      // 3. Enforce canonical schema ordering of EXISTING non-variant properties ONLY (do NOT create new properties)
+      try {
+        purgeIgnoredPropertiesAndReferencesSync(target);
+        const finalDefs = safeGetComponentPropertyDefinitions(target);
+        const nonVariantKeys = Object.keys(finalDefs).filter(k => finalDefs[k] && finalDefs[k].type !== 'VARIANT');
+        if (nonVariantKeys.length > 1) {
+          const variants = target.type === 'COMPONENT_SET'
+            ? (target as ComponentSetNode).children.filter((c): c is ComponentNode => c.type === 'COMPONENT')
+            : [target as ComponentNode];
+          cleanRebuildComponentProperties(target, variants, {
+            enableText: false,
+            enableInstanceSwap: false,
+            enableBoolean: false,
+            enableSlotExtract: true,
+            enableNestedInstances: false
+          });
+        }
+      } catch (errSortProps) {
+        console.warn(`Could not sort component properties on "${target.name}":`, errSortProps);
+      }
+    }
+  } catch (errTarget) {
+    console.warn(`Error sanitizing component properties for target "${target.name}":`, errTarget);
+  }
+  return totalRenamed;
+}
+
+export function sanitizeComponentPropertiesSync(root: BaseNode | readonly BaseNode[]): number {
+  if (!root) return 0;
+  const nodes = Array.isArray(root) ? root : [root];
+  const targets = collectComponentTargets(nodes);
+
+  let totalRenamed = 0;
+  for (const target of targets) {
+    if (!target) continue;
+    totalRenamed += sanitizeSingleComponentTargetSync(target);
+  }
+  return totalRenamed;
+}
+
 export async function sanitizeComponentProperties(root: BaseNode | readonly BaseNode[]): Promise<number> {
   if (!root) return 0;
   const nodes = Array.isArray(root) ? root : [root];
@@ -251,182 +448,7 @@ export async function sanitizeComponentProperties(root: BaseNode | readonly Base
       await yieldToMain();
     }
     targetIdx++;
-
-    try {
-      // 1. If it's a ComponentSetNode, resolve conflicts and sanitize variant keys and values in all child variant names to PascalCase
-      if (target.type === 'COMPONENT_SET') {
-        const compSet = target as ComponentSetNode;
-        try {
-          await resolveComponentSetConflicts(compSet);
-        } catch (errConflicts) {
-          console.warn('resolveComponentSetConflicts error:', errConflicts);
-        }
-
-        const seenNames = new Set<string>();
-
-        for (const child of compSet.children) {
-          if (child.type === 'COMPONENT' && child.name) {
-            const parts = child.name.split(',').map((part) => {
-              const eqIdx = part.indexOf('=');
-              if (eqIdx === -1) {
-                return toPascalCase(part.trim());
-              }
-              const k = part.substring(0, eqIdx).trim();
-              const v = part.substring(eqIdx + 1).trim();
-              const pascalK = /^property\s*\d+$/i.test(k) ? 'Type' : toPascalCase(k);
-              const pascalV = toPascalCase(v);
-              return pascalK ? `${pascalK}=${pascalV}` : `${k}=${pascalV}`;
-            });
-            let newName = parts.join(', ');
-
-            // Ensure no duplicate names are generated during PascalCase conversion
-            if (seenNames.has(newName.toLowerCase())) {
-              let counter = 2;
-              let candidate = `${newName} ${counter}`;
-              while (seenNames.has(candidate.toLowerCase())) {
-                counter++;
-                candidate = `${newName} ${counter}`;
-              }
-              newName = candidate;
-            }
-            seenNames.add(newName.toLowerCase());
-
-            if (child.name !== newName) {
-              try {
-                child.name = newName;
-                totalRenamed++;
-              } catch (errChildName) {
-                console.warn(`Could not set child name to "${newName}":`, errChildName);
-              }
-            }
-          }
-        }
-
-        try {
-          reorderComponentSetVariants(compSet);
-        } catch (errReorder) {
-          console.warn('reorderComponentSetVariants error:', errReorder);
-        }
-      }
-
-      // 2. Edit component property definitions on ComponentSetNode or standalone ComponentNode (VARIANT and TEXT properties)
-      if (typeof (target as any).editComponentProperty === 'function') {
-        // If it's a variant child of a set, don't edit directly - parent set owns the definitions
-        if (target.type === 'COMPONENT' && target.parent && target.parent.type === 'COMPONENT_SET') {
-          continue;
-        }
-
-        let changed = true;
-        let iterations = 0;
-        while (changed && iterations < 30) {
-          changed = false;
-          iterations++;
-          let defs: ComponentPropertyDefinitions = {};
-          try {
-            defs = safeGetComponentPropertyDefinitions(target);
-          } catch (_) {
-            break;
-          }
-          if (!defs || Object.keys(defs).length === 0) break;
-
-          for (const propKey of Object.keys(defs)) {
-            const def = defs[propKey];
-            const rawName = propKey.split('#')[0].trim();
-            const pascalName = /^property\s*\d+$/i.test(rawName) ? 'Type' : toPascalCase(rawName);
-            const needsNameChange = pascalName && pascalName !== rawName;
-            let needsValueChange = false;
-            let pascalDefaultValue: string | undefined = undefined;
-
-            // Convert VARIANT property values to PascalCase and set TEXT property defaultValue to match its property name
-            if (def.type === 'VARIANT' && typeof def.defaultValue === 'string') {
-              const val = toPascalCase(def.defaultValue);
-              if (val && val !== def.defaultValue) {
-                needsValueChange = true;
-                pascalDefaultValue = val;
-              }
-            } else if (def.type === 'TEXT') {
-              const targetTextVal = pascalName || rawName;
-              if (targetTextVal && def.defaultValue !== targetTextVal) {
-                needsValueChange = true;
-                pascalDefaultValue = targetTextVal;
-              }
-            }
-
-            if (needsNameChange || needsValueChange) {
-              const updatePayload: { name?: string; defaultValue?: string } = {};
-              if (needsNameChange) updatePayload.name = pascalName;
-              if (needsValueChange && pascalDefaultValue) updatePayload.defaultValue = pascalDefaultValue;
-
-              let success = false;
-              try {
-                (target as any).editComponentProperty(propKey, updatePayload);
-                success = true;
-              } catch (err1) {
-                try {
-                  (target as any).editComponentProperty(rawName, updatePayload);
-                  success = true;
-                } catch (err2) {
-                  // Try setting defaultValue only if payload had both
-                  if (needsValueChange && updatePayload.defaultValue) {
-                    try {
-                      (target as any).editComponentProperty(propKey, { defaultValue: updatePayload.defaultValue });
-                      success = true;
-                    } catch (errVal1) {
-                      try {
-                        (target as any).editComponentProperty(rawName, { defaultValue: updatePayload.defaultValue });
-                        success = true;
-                      } catch (errVal2) {}
-                    }
-                  }
-                  if (!success && needsNameChange && updatePayload.name) {
-                    try {
-                      (target as any).editComponentProperty(propKey, { name: updatePayload.name });
-                      success = true;
-                    } catch (err3) {
-                      try {
-                        (target as any).editComponentProperty(rawName, { name: updatePayload.name });
-                        success = true;
-                      } catch (err4) {
-                        console.warn(`Could not rename component property "${propKey}" on "${target.name}":`, err4);
-                      }
-                    }
-                  }
-                }
-              }
-              if (success) {
-                totalRenamed++;
-                changed = true;
-                break; // Break and re-fetch defs from target to prevent working with stale keys
-              }
-            }
-          }
-        }
-
-        // 3. Enforce canonical schema ordering of EXISTING non-variant properties ONLY (do NOT create new properties):
-        // Group 3 (BOOLEAN Show*) -> Group 4 (TEXT) -> Group 5 (INSTANCE_SWAP) -> Group 6 (SLOT)
-        try {
-          await purgeIgnoredPropertiesAndReferences(target);
-          const finalDefs = safeGetComponentPropertyDefinitions(target);
-          const nonVariantKeys = Object.keys(finalDefs).filter(k => finalDefs[k] && finalDefs[k].type !== 'VARIANT');
-          if (nonVariantKeys.length > 1) {
-            const variants = target.type === 'COMPONENT_SET'
-              ? (target as ComponentSetNode).children.filter((c): c is ComponentNode => c.type === 'COMPONENT')
-              : [target as ComponentNode];
-            cleanRebuildComponentProperties(target, variants, {
-              enableText: false,
-              enableInstanceSwap: false,
-              enableBoolean: false,
-              enableSlotExtract: true,
-              enableNestedInstances: false
-            });
-          }
-        } catch (errSortProps) {
-          console.warn(`Could not sort component properties on "${target.name}":`, errSortProps);
-        }
-      }
-    } catch (errTarget) {
-      console.warn(`Error sanitizing component properties for target "${target.name}":`, errTarget);
-    }
+    totalRenamed += sanitizeSingleComponentTargetSync(target);
   }
 
   return totalRenamed;

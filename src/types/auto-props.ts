@@ -16,6 +16,7 @@ export interface AutoPropsOptions {
   enableSlotExtract?: boolean;
   enableTextVisibility?: boolean;
   enableNestedInstances?: boolean;
+  componentSetLayoutMode?: 'VERTICAL' | 'HORIZONTAL';
   disabledInstanceSwapNames?: string[];
   disabledTextNames?: string[];
   instanceSwapDecisions?: Record<string, boolean>;

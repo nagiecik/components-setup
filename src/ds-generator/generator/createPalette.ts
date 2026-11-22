@@ -68,6 +68,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       layoutMarginLg,
       layoutMargin2xl,
       smPhoneModel,
+      customLayoutSizes,
       customGradients,
       customColors,
       includeMaterialIcons: msgIncludeMaterialIcons,
@@ -195,6 +196,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       await figma.clientStorage.setAsync('pluginLayoutMarginLg', layoutMarginLg);
       await figma.clientStorage.setAsync('pluginLayoutMargin2xl', layoutMargin2xl);
       await figma.clientStorage.setAsync('pluginSmPhoneModel', smPhoneModel || '393x852');
+      await figma.clientStorage.setAsync('pluginCustomLayoutSizes', Array.isArray(customLayoutSizes) ? customLayoutSizes : []);
       await figma.clientStorage.setAsync('pluginCustomGradients', customGradients || []);
       // Do not persist custom colors globally across files; remove any legacy entry.
       try {
@@ -1964,12 +1966,14 @@ export async function handleCreatePalette(msg: any): Promise<void> {
 
       let constantNoneVar = null;
       let constantOneVar = null;
+      const metricsVarsByName = new Map<string, any>();
 
       for (const item of semanticMetrics) {
         const pascalName = toPascalCase(item.name);
         const oldNames = item.oldName ? (Array.isArray(item.oldName) ? [...item.oldName, item.name] : [item.oldName, item.name]) : [item.name];
         let semVar = ensureVariable(pascalName, metricsCol, "FLOAT", varLookupMap, oldNames);
 
+        metricsVarsByName.set(pascalName, semVar);
         if (pascalName === 'Constant/None' || item.name === 'constant/none') constantNoneVar = semVar;
         if (pascalName === 'Constant/1' || item.name === 'constant/1' || item.name === 'constant/one') constantOneVar = semVar;
 
@@ -3446,14 +3450,139 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       const smContentWidth = smWidth - 2 * smMargin;
 
       const layoutConfigs = [
-        { name: '2XL', oldName: '2xl', platform: 'Desktop', range: '>= 1920', count: 16, margin: m_2xl, gutter: 16, maxWidth: 1920, maxHeight: 1080, maxElementWidth: 640 },
-        { name: 'XL', oldName: 'xl', platform: 'Desktop', range: '1536 - 1919', count: 16, margin: m_xl, gutter: 16, maxWidth: 1536, maxHeight: 960, maxElementWidth: 640 },
-        { name: 'LG', oldName: 'lg', platform: 'Desktop', range: '801 - 1535', count: 12, margin: m_lg, gutter: 16, maxWidth: 1366, maxHeight: 768, maxElementWidth: 560 },
-        { name: 'MD', oldName: 'md', platform: 'Tablet', range: `${smWidth + 1} - 800`, count: 8, margin: 32, gutter: 16, maxWidth: 800, maxHeight: 1280, maxElementWidth: 480 },
-        { name: 'SM', oldName: 'sm', platform: 'Mobile', range: `<= ${smWidth}`, count: 4, margin: smMargin, gutter: 16, maxWidth: smWidth, maxHeight: smHeight, maxElementWidth: smContentWidth }
+        { name: '2XL', oldName: '2xl', key: 'xxl' as const, platform: 'Desktop', range: '>= 1920', count: 16, margin: m_2xl, gutter: 16, maxWidth: 1920, maxHeight: 1080, maxElementWidth: 640 },
+        { name: 'XL', oldName: 'xl', key: 'xl' as const, platform: 'Desktop', range: '1536 - 1919', count: 16, margin: m_xl, gutter: 16, maxWidth: 1536, maxHeight: 960, maxElementWidth: 640 },
+        { name: 'LG', oldName: 'lg', key: 'lg' as const, platform: 'Desktop', range: '801 - 1535', count: 12, margin: m_lg, gutter: 16, maxWidth: 1366, maxHeight: 768, maxElementWidth: 560 },
+        { name: 'MD', oldName: 'md', key: 'md' as const, platform: 'Tablet', range: `${smWidth + 1} - 800`, count: 8, margin: 32, gutter: 16, maxWidth: 800, maxHeight: 1280, maxElementWidth: 480 },
+        { name: 'SM', oldName: 'sm', key: 'sm' as const, platform: 'Mobile', range: `<= ${smWidth}`, count: 4, margin: smMargin, gutter: 16, maxWidth: smWidth, maxHeight: smHeight, maxElementWidth: smContentWidth }
       ];
 
+      // Parse user-defined custom MaxWidth / MinWidth / MaxHeight / MinHeight rules from Advanced Options
+      type CustomSizeModeKey = 'sm' | 'md' | 'lg' | 'xl' | 'xxl';
+      interface NormalizedCustomLayoutSize {
+        varName: string;
+        group: 'MaxWidth' | 'MinWidth' | 'MaxHeight' | 'MinHeight';
+        rawValues: Partial<Record<CustomSizeModeKey, number>>;
+      }
+      const validCustomSizeGroups = new Map<string, 'MaxWidth' | 'MinWidth' | 'MaxHeight' | 'MinHeight'>([
+        ['maxwidth', 'MaxWidth'],
+        ['minwidth', 'MinWidth'],
+        ['maxheight', 'MaxHeight'],
+        ['minheight', 'MinHeight']
+      ]);
+      const normalizedCustomSizes = new Map<string, NormalizedCustomLayoutSize>();
+      if (Array.isArray(customLayoutSizes)) {
+        for (const entry of customLayoutSizes) {
+          if (!entry || typeof entry !== 'object') continue;
+          const group = validCustomSizeGroups.get(String(entry.group || '').trim().toLowerCase());
+          const cleanName = toPascalCase(String(entry.name || '').trim());
+          if (!group || !cleanName) continue;
+
+          const rawValues: Partial<Record<CustomSizeModeKey, number>> = {};
+          const keys: CustomSizeModeKey[] = ['sm', 'md', 'lg', 'xl', 'xxl'];
+          for (const k of keys) {
+            if (entry[k] !== undefined && entry[k] !== null && entry[k] !== '') {
+              const parsedVal = parseFloat(String(entry[k]));
+              if (!isNaN(parsedVal) && parsedVal >= 0) {
+                rawValues[k] = parsedVal;
+              }
+            }
+          }
+          if (Object.keys(rawValues).length === 0) continue;
+
+          const varName = `${group}/${cleanName}`;
+          normalizedCustomSizes.set(varName, { varName, group, rawValues });
+        }
+      }
+
+      const builtinCustomSizeNames = new Set([
+        'MaxWidth/Screen',
+        'MaxHeight/Screen',
+        'MaxWidth/Content',
+        'MinWidth/Element',
+        'MaxWidth/Element'
+      ]);
+      const customLayoutSizeSpecs = Array.from(normalizedCustomSizes.values())
+        .filter(cs => !builtinCustomSizeNames.has(cs.varName))
+        .map(cs => ({
+          name: cs.varName,
+          type: 'FLOAT',
+          oldName: [cs.varName, `${cs.group.charAt(0).toLowerCase() + cs.group.slice(1)}/${cs.varName.split('/')[1]}`],
+          hidden: false,
+          scopes: ['WIDTH_HEIGHT'] as VariableScope[],
+          description: `Custom responsive ${cs.group} size for ${cs.varName.split('/')[1]}.`
+        }));
+
       const localGridStyles = await figma.getLocalGridStylesAsync();
+
+      type LayoutModeKey = 'SM' | 'MD' | 'LG' | 'XL' | '2XL';
+      const responsiveGapDefs: Array<{
+        name: string;
+        oldName: string[];
+        description: string;
+        metricsByMode: Record<LayoutModeKey, { metricName: string; presetKey: string }>;
+      }> = [
+        {
+          name: 'Gap/Element',
+          oldName: ['gap/element', 'Gap/Element'],
+          description: 'Responsive gap between tightly related sibling elements (form items, list rows, card headers).',
+          metricsByMode: {
+            SM: { metricName: 'Layout/Small', presetKey: 'layoutSmall' },
+            MD: { metricName: 'Layout/Base', presetKey: 'layoutBase' },
+            LG: { metricName: 'Layout/Base', presetKey: 'layoutBase' },
+            XL: { metricName: 'Layout/Medium', presetKey: 'layoutMedium' },
+            '2XL': { metricName: 'Layout/Medium', presetKey: 'layoutMedium' }
+          }
+        },
+        {
+          name: 'Gap/Block',
+          oldName: ['gap/block', 'Gap/Block'],
+          description: 'Responsive gap inside cards, split media-text blocks, and compact grids.',
+          metricsByMode: {
+            SM: { metricName: 'Layout/Base', presetKey: 'layoutBase' },
+            MD: { metricName: 'Layout/Medium', presetKey: 'layoutMedium' },
+            LG: { metricName: 'Layout/SemiLarge', presetKey: 'layoutSemiLarge' },
+            XL: { metricName: 'Layout/Large', presetKey: 'layoutLarge' },
+            '2XL': { metricName: 'Layout/Large', presetKey: 'layoutLarge' }
+          }
+        },
+        {
+          name: 'Gap/Content',
+          oldName: ['gap/content', 'Gap/Content'],
+          description: 'Responsive gap between content groups, multi-column grids, and card collections.',
+          metricsByMode: {
+            SM: { metricName: 'Layout/SemiLarge', presetKey: 'layoutSemiLarge' },
+            MD: { metricName: 'Layout/SemiLarge', presetKey: 'layoutSemiLarge' },
+            LG: { metricName: 'Layout/Large', presetKey: 'layoutLarge' },
+            XL: { metricName: 'Layout/ExtraLarge', presetKey: 'layoutExtraLarge' },
+            '2XL': { metricName: 'Layout/Huge', presetKey: 'layoutHuge' }
+          }
+        },
+        {
+          name: 'Gap/Section',
+          oldName: ['gap/section', 'Gap/Section'],
+          description: 'Responsive vertical spacing between page or slide sections (e.g. Large on SM to Massive on 2XL).',
+          metricsByMode: {
+            SM: { metricName: 'Layout/Large', presetKey: 'layoutLarge' },
+            MD: { metricName: 'Layout/ExtraLarge', presetKey: 'layoutExtraLarge' },
+            LG: { metricName: 'Layout/Huge', presetKey: 'layoutHuge' },
+            XL: { metricName: 'Layout/ExtraHuge', presetKey: 'layoutExtraHuge' },
+            '2XL': { metricName: 'Layout/Massive', presetKey: 'layoutMassive' }
+          }
+        },
+        {
+          name: 'Gap/Page',
+          oldName: ['gap/page', 'Gap/Page'],
+          description: 'Responsive macro spacing between top-level page regions and hero landmarks.',
+          metricsByMode: {
+            SM: { metricName: 'Layout/Huge', presetKey: 'layoutHuge' },
+            MD: { metricName: 'Layout/ExtraHuge', presetKey: 'layoutExtraHuge' },
+            LG: { metricName: 'Layout/Massive', presetKey: 'layoutMassive' },
+            XL: { metricName: 'Layout/Colossal', presetKey: 'layoutColossal' },
+            '2XL': { metricName: 'Layout/Monumental', presetKey: 'layoutMonumental' }
+          }
+        }
+      ];
 
       // Create/Update layout variables with specific scopes and visibility
       const layoutVarsMap = {};
@@ -3471,6 +3600,15 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'MaxWidth/Content', oldName: ['maxWidth/content', 'MaxWidth/Content'], hidden: false, scopes: ['WIDTH_HEIGHT']},
         { name: 'MinWidth/Element', oldName: ['minWidth/element', 'MinWidth/Element'], hidden: false, scopes: ['WIDTH_HEIGHT']},
         { name: 'MaxWidth/Element', oldName: ['maxWidth/element', 'MaxWidth/Element'], hidden: false, scopes: ['WIDTH_HEIGHT']},
+        ...customLayoutSizeSpecs,
+        ...responsiveGapDefs.map(def => ({
+          name: def.name,
+          type: 'FLOAT',
+          oldName: def.oldName,
+          hidden: false,
+          scopes: ['GAP'] as VariableScope[],
+          description: def.description
+        })),
         { name: 'MinMax/ExtraSmall', oldName: ['min-max/extraSmall', 'MinMax/ExtraSmall', 'minMax/extraSmall'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
         { name: 'MinMax/Small', oldName: ['min-max/small', 'MinMax/Small', 'minMax/small'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
         { name: 'MinMax/Base', oldName: ['min-max/base', 'min-max/regular', 'MinMax/Base', 'minMax/base'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
@@ -3555,21 +3693,67 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         const gutterAlias = await resolveMetric(conf.gutter, null, null);
         smartSetValueForMode(layoutVarsMap['Gutter'], modeId, gutterAlias ? { type: 'VARIABLE_ALIAS', id: gutterAlias } : conf.gutter);
 
-        const maxWidthAlias = await resolveMetric(conf.maxWidth, null, null);
-        smartSetValueForMode(layoutVarsMap['MaxWidth/Screen'], modeId, maxWidthAlias ? { type: 'VARIABLE_ALIAS', id: maxWidthAlias } : conf.maxWidth);
+        const getOverriddenSize = (varName: string, modeKey: CustomSizeModeKey, fallbackVal: number): number => {
+          const entry = normalizedCustomSizes.get(varName);
+          if (!entry) return fallbackVal;
+          const v = entry.rawValues[modeKey];
+          return typeof v === 'number' ? v : fallbackVal;
+        };
 
-        const maxHeightAlias = await resolveMetric(conf.maxHeight, null, null);
-        smartSetValueForMode(layoutVarsMap['MaxHeight/Screen'], modeId, maxHeightAlias ? { type: 'VARIABLE_ALIAS', id: maxHeightAlias } : conf.maxHeight);
+        const effectiveMaxWidth = getOverriddenSize('MaxWidth/Screen', conf.key, conf.maxWidth);
+        const maxWidthAlias = await resolveMetric(effectiveMaxWidth, null, null);
+        smartSetValueForMode(layoutVarsMap['MaxWidth/Screen'], modeId, maxWidthAlias ? { type: 'VARIABLE_ALIAS', id: maxWidthAlias } : effectiveMaxWidth);
 
-        // MaxWidth/Content = screenmaxwidth - 2 * margin
-        const contentWidth = conf.maxWidth - 2 * conf.margin;
-        smartSetValueForMode(layoutVarsMap['MaxWidth/Content'], modeId, contentWidth);
+        const effectiveMaxHeight = getOverriddenSize('MaxHeight/Screen', conf.key, conf.maxHeight);
+        const maxHeightAlias = await resolveMetric(effectiveMaxHeight, null, null);
+        smartSetValueForMode(layoutVarsMap['MaxHeight/Screen'], modeId, maxHeightAlias ? { type: 'VARIABLE_ALIAS', id: maxHeightAlias } : effectiveMaxHeight);
 
-        // minWidth is constant 328
-        smartSetValueForMode(layoutVarsMap['MinWidth/Element'], modeId, 328);
+        // MaxWidth/Content = screenmaxwidth - 2 * margin (unless explicitly overridden)
+        const defaultContentWidth = effectiveMaxWidth - 2 * conf.margin;
+        const effectiveContentWidth = getOverriddenSize('MaxWidth/Content', conf.key, defaultContentWidth);
+        smartSetValueForMode(layoutVarsMap['MaxWidth/Content'], modeId, effectiveContentWidth);
 
-        // maxWidth/element scaling from sm (361) to xl (640)
-        smartSetValueForMode(layoutVarsMap['MaxWidth/Element'], modeId, conf.maxElementWidth);
+        // MinWidth/Element (default constant 328 unless overridden)
+        const effectiveMinElementWidth = getOverriddenSize('MinWidth/Element', conf.key, 328);
+        smartSetValueForMode(layoutVarsMap['MinWidth/Element'], modeId, effectiveMinElementWidth);
+
+        // MaxWidth/Element scaling from sm to 2xl (unless overridden)
+        const effectiveMaxElementWidth = getOverriddenSize('MaxWidth/Element', conf.key, conf.maxElementWidth);
+        smartSetValueForMode(layoutVarsMap['MaxWidth/Element'], modeId, effectiveMaxElementWidth);
+
+        // Populate custom MaxWidth/*, MinWidth/*, MaxHeight/*, MinHeight/* variables
+        const orderedModeKeys: CustomSizeModeKey[] = ['sm', 'md', 'lg', 'xl', 'xxl'];
+        const resolveCustomModeVal = (
+          entry: NormalizedCustomLayoutSize,
+          key: CustomSizeModeKey
+        ): { value: number; isAuto: boolean } | null => {
+          const direct = entry.rawValues[key];
+          if (typeof direct === 'number') return { value: direct, isAuto: false };
+          const idx = orderedModeKeys.indexOf(key);
+          for (let offset = 1; offset < orderedModeKeys.length; offset++) {
+            if (idx - offset >= 0 && typeof entry.rawValues[orderedModeKeys[idx - offset]] === 'number') {
+              return { value: entry.rawValues[orderedModeKeys[idx - offset]] as number, isAuto: true };
+            }
+            if (idx + offset < orderedModeKeys.length && typeof entry.rawValues[orderedModeKeys[idx + offset]] === 'number') {
+              return { value: entry.rawValues[orderedModeKeys[idx + offset]] as number, isAuto: true };
+            }
+          }
+          return null;
+        };
+        for (const spec of customLayoutSizeSpecs) {
+          const entry = normalizedCustomSizes.get(spec.name);
+          const targetVar = layoutVarsMap[spec.name];
+          if (!entry || !targetVar) continue;
+          const resolved = resolveCustomModeVal(entry, conf.key);
+          if (resolved !== null) {
+            const isWidthGroup = entry.group === 'MaxWidth' || entry.group === 'MinWidth';
+            const finalVal = (resolved.isAuto && isWidthGroup)
+              ? Math.min(resolved.value, effectiveContentWidth)
+              : resolved.value;
+            const metricAlias = await resolveMetric(finalVal, null, null);
+            smartSetValueForMode(targetVar, modeId, metricAlias ? { type: 'VARIABLE_ALIAS', id: metricAlias } : finalVal);
+          }
+        }
 
         // min-max group
         smartSetValueForMode(layoutVarsMap['MinMax/ExtraSmall'], modeId, 16);
@@ -3585,6 +3769,22 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         smartSetValueForMode(layoutVarsMap['MinMax/Gigantic'], modeId, 112);
         smartSetValueForMode(layoutVarsMap['MinMax/Colossal'], modeId, 128);
         smartSetValueForMode(layoutVarsMap['MinMax/Titanic'], modeId, 144);
+
+        // Responsive Gap group aliased to Metrics -> Layout/*
+        const modeKey = conf.name as LayoutModeKey;
+        for (const def of responsiveGapDefs) {
+          const targetVar = layoutVarsMap[def.name];
+          const mapping = def.metricsByMode[modeKey];
+          if (!targetVar || !mapping) continue;
+          const metricVar = metricsVarsByName.get(mapping.metricName);
+          if (metricVar) {
+            smartSetValueForMode(targetVar, modeId, { type: 'VARIABLE_ALIAS', id: metricVar.id });
+          } else {
+            const presetCfg = (presetConfigs as Record<string, any>)[mapping.presetKey];
+            const fallbackVal = (presetCfg && (presetCfg[gapPreset]?.default ?? presetCfg.default?.default)) ?? 16;
+            smartSetValueForMode(targetVar, modeId, fallbackVal);
+          }
+        }
       }
 
       // Create/Update a single Responsive Grid Style

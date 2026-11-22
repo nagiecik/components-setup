@@ -515,3 +515,45 @@ export function suppressSelectionEvents(durationMs: number = 200): void {
 export function areSelectionEventsSuppressed(): boolean {
   return Date.now() < selectionEventsSuppressedUntil;
 }
+
+/**
+ * Returns the clean name of the TEXT component property currently bound to `txt.characters`
+ * on its enclosing Component / ComponentSet, or null if unbound / invalid / ignored.
+ */
+export function getBoundTextPropertyName(txt: TextNode): string | null {
+  try {
+    const charRef = (txt.componentPropertyReferences as any)?.characters;
+    if (typeof charRef !== 'string' || !charRef) return null;
+
+    let host: ComponentNode | ComponentSetNode | null = null;
+    let curr: BaseNode | null = txt.parent;
+    while (curr && curr.type !== 'PAGE' && curr.type !== 'DOCUMENT') {
+      if (curr.type === 'COMPONENT_SET') {
+        host = curr as ComponentSetNode;
+        break;
+      }
+      if (curr.type === 'COMPONENT') {
+        host =
+          curr.parent && curr.parent.type === 'COMPONENT_SET'
+            ? (curr.parent as ComponentSetNode)
+            : (curr as ComponentNode);
+        break;
+      }
+      curr = curr.parent;
+    }
+
+    if (host) {
+      const defs = safeGetComponentPropertyDefinitions(host);
+      const def = defs[charRef];
+      if (!def || def.type !== 'TEXT') return null;
+    }
+
+    const cleanName = charRef.split('#')[0].trim();
+    if (!cleanName || isIgnoredName(cleanName) || isSystemOrIgnoredPropName(cleanName)) {
+      return null;
+    }
+    return cleanName;
+  } catch (_) {
+    return null;
+  }
+}

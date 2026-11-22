@@ -246,6 +246,70 @@ export async function detectTypographyFromDocument(): Promise<Record<string, any
           detected.smPhoneModel = `${w}x${h}`;
         }
       }
+
+      // Detect custom MaxWidth/*, MinWidth/*, MaxHeight/*, MinHeight/* tokens in Layout collection
+      const builtinLayoutSizeNorms = new Set([
+        'maxwidth/screen',
+        'maxheight/screen',
+        'maxwidth/content',
+        'minwidth/element',
+        'maxwidth/element'
+      ]);
+      const modeIdFor = (modeNames: string[]): string | null => {
+        const found = layoutCol.modes.find(m => modeNames.includes(m.name.toLowerCase()));
+        return found ? found.modeId : null;
+      };
+      const smId = modeIdFor(['sm']);
+      const mdId = modeIdFor(['md']);
+      const lgId = modeIdFor(['lg']);
+      const xlId = modeIdFor(['xl']);
+      const xxlId = modeIdFor(['2xl', 'xxl']);
+      const resolveNumVal = (v: Variable, mId: string | null): number | null => {
+        if (!mId) return null;
+        const raw: any = v.valuesByMode[mId];
+        if (typeof raw === 'number') return raw;
+        if (raw && typeof raw === 'object' && raw.type === 'VARIABLE_ALIAS' && raw.id) {
+          const aliased = allLocalVars.find(av => av.id === raw.id);
+          if (aliased && aliased.valuesByMode) {
+            const firstMode = Object.keys(aliased.valuesByMode)[0];
+            if (firstMode && typeof aliased.valuesByMode[firstMode] === 'number') {
+              return aliased.valuesByMode[firstMode] as number;
+            }
+          }
+        }
+        return null;
+      };
+
+      const detectedCustomSizes: Array<Record<string, any>> = [];
+      for (const lv of allLocalVars) {
+        if (lv.variableCollectionId !== layoutCol.id || (lv as any).removed || lv.resolvedType !== 'FLOAT') continue;
+        const normName = normalizePathForMatch(lv.name);
+        if (builtinLayoutSizeNorms.has(normName)) continue;
+        const parts = lv.name.split('/');
+        if (parts.length !== 2) continue;
+        const grpLower = parts[0].trim().toLowerCase();
+        const grpMap: Record<string, 'MaxWidth' | 'MinWidth' | 'MaxHeight' | 'MinHeight'> = {
+          maxwidth: 'MaxWidth',
+          minwidth: 'MinWidth',
+          maxheight: 'MaxHeight',
+          minheight: 'MinHeight'
+        };
+        const group = grpMap[grpLower];
+        const rawItemName = parts[1].trim();
+        if (!group || !rawItemName) continue;
+        detectedCustomSizes.push({
+          group,
+          name: rawItemName,
+          sm: resolveNumVal(lv, smId),
+          md: resolveNumVal(lv, mdId),
+          lg: resolveNumVal(lv, lgId),
+          xl: resolveNumVal(lv, xlId),
+          xxl: resolveNumVal(lv, xxlId)
+        });
+      }
+      if (detectedCustomSizes.length > 0) {
+        detected.customLayoutSizes = detectedCustomSizes;
+      }
     }
 
     // 4. Detect textWrapStyle from existing local text styles if available

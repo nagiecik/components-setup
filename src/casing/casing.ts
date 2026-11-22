@@ -4,7 +4,7 @@ import { convertStringToCase } from '../utils/strings';
 export async function handleConvertCase(caseType: string, skipInstances: boolean): Promise<void> {
   const selection = figma.currentPage.selection;
   if (!selection || selection.length === 0) {
-    figma.notify('Zaznacz warstwę tekstową lub ramkę!', { error: true });
+    figma.notify('Select a text layer or frame!', { error: true });
     return;
   }
 
@@ -48,7 +48,7 @@ export async function handleConvertCase(caseType: string, skipInstances: boolean
   const modeName = caseNameMap[caseType] || caseType;
 
   if (collectedTextNodes.length === 0) {
-    figma.notify('Nie znaleziono odblokowanych warstw tekstowych w zaznaczeniu.', { error: true });
+    figma.notify('No unlocked text layers found in selection.', { error: true });
     return;
   }
 

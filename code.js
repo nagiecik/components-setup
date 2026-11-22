@@ -1253,7 +1253,27 @@
         }
       }
       await collectNodes(targetRoots);
-      const { checkVariableStatus, libraryInfoByKey } = await createAuditVariableContext(allNodes);
+      const { checkVariableStatus, libraryInfoByKey, trustedLibraryKeys } = await createAuditVariableContext(allNodes);
+      const trustedDsTextStyleKeys = /* @__PURE__ */ new Set();
+      let hasCanonicalLocalDsTextStyles = false;
+      try {
+        const localTextStyles = await figma.getLocalTextStylesAsync();
+        hasCanonicalLocalDsTextStyles = localTextStyles.some(
+          (s) => /^(?:default\/|display\/|heading\/|_stylized\/)/i.test((s.name || "").trim()) && !/(?:^|\/)icon\//i.test((s.name || "").trim())
+        );
+      } catch (_) {
+      }
+      try {
+        const cachedCatalog = await figma.clientStorage.getAsync("ds_library_text_styles");
+        if (Array.isArray(cachedCatalog)) {
+          for (const item of cachedCatalog) {
+            if (item && typeof item.key === "string" && item.key.length > 0) {
+              trustedDsTextStyleKeys.add(item.key);
+            }
+          }
+        }
+      } catch (_) {
+      }
       const appleSubtreeNodeIds = /* @__PURE__ */ new Set();
       const appleCaches = createAppleDetectionCaches();
       for (const node of allNodes) {
@@ -2186,6 +2206,99 @@
                 }
               }
             }
+            const inspectPinnedTextStyle = async (textStyle, styleId) => {
+              const isRemote = Boolean(textStyle.remote);
+              const styleKey = textStyle.key;
+              if (!isRemote) {
+                const isCanonicalLocal = /^(?:default\/|display\/|heading\/|_stylized\/)/i.test((textStyle.name || "").trim());
+                if (hasCanonicalLocalDsTextStyles && !isCanonicalLocal) {
+                  const legacyKey = "local:Legacy Text Styles";
+                  if (!trustedLibraryKeys.has(legacyKey) && !markReported(node.id, `style-foreign:${styleId}`)) {
+                    issues.push({
+                      id: `issue_${++issueCounter}`,
+                      nodeId: node.id,
+                      nodeName,
+                      layerType: nodeType,
+                      layerTypeName,
+                      category: "color",
+                      categoryLabel: "Text Style",
+                      property: "textStyleId",
+                      propertyLabel: "Text Style",
+                      issueType: "foreign",
+                      value: textStyle.name,
+                      formattedValue: `${textStyle.name} [Local: Legacy Style]`,
+                      varId: styleId,
+                      varName: textStyle.name,
+                      foreignSource: "local-other",
+                      foreignLibraryKey: legacyKey,
+                      libraryName: "Legacy Text Styles",
+                      suggestion: `Non-DS local Text Style ("${textStyle.name}") \u2014 replace with a canonical Design System Text Style`
+                    });
+                  }
+                  return false;
+                }
+                await auditStyleBoundVariables(textStyle.boundVariables, textStyle.name);
+                return true;
+              }
+              if (styleKey && trustedDsTextStyleKeys.has(styleKey)) {
+                await auditStyleBoundVariables(textStyle.boundVariables, textStyle.name);
+                return false;
+              }
+              let inferredForeignLibName;
+              let inferredForeignLibKey;
+              let inferredForeignSource = "remote";
+              let allBoundVarsTrusted = false;
+              const styleBv = textStyle.boundVariables;
+              if (styleBv && typeof styleBv === "object") {
+                let sawAnyVar = false;
+                let sawForeignVar = false;
+                for (const bVal of Object.values(styleBv)) {
+                  const entries = Array.isArray(bVal) ? bVal : [bVal];
+                  for (const item of entries) {
+                    if (item && typeof item === "object" && item.type === "VARIABLE_ALIAS" && item.id) {
+                      sawAnyVar = true;
+                      const vStatus = await checkVariableStatus(item.id, node);
+                      if (vStatus.isForeign) {
+                        sawForeignVar = true;
+                        inferredForeignLibName = vStatus.libraryName || vStatus.collectionName;
+                        inferredForeignLibKey = vStatus.foreignLibraryKey;
+                        inferredForeignSource = vStatus.foreignSource || "remote";
+                      }
+                    }
+                  }
+                }
+                if (sawAnyVar && !sawForeignVar) {
+                  allBoundVarsTrusted = true;
+                }
+              }
+              const effectiveLibKey = inferredForeignLibKey || "remote:External Text Styles";
+              const effectiveLibName = inferredForeignLibName || "External Library";
+              if (!allBoundVarsTrusted && !trustedLibraryKeys.has(effectiveLibKey)) {
+                if (!markReported(node.id, `style-foreign:${styleId}`)) {
+                  issues.push({
+                    id: `issue_${++issueCounter}`,
+                    nodeId: node.id,
+                    nodeName,
+                    layerType: nodeType,
+                    layerTypeName,
+                    category: "color",
+                    categoryLabel: "Text Style",
+                    property: "textStyleId",
+                    propertyLabel: "Text Style",
+                    issueType: "foreign",
+                    value: textStyle.name,
+                    formattedValue: `${textStyle.name} [${effectiveLibName}]`,
+                    varId: styleId,
+                    varName: textStyle.name,
+                    foreignSource: inferredForeignSource,
+                    foreignLibraryKey: effectiveLibKey,
+                    libraryName: effectiveLibName,
+                    suggestion: `External library Text Style ("${textStyle.name}") \u2014 replace with a Design System Text Style`
+                  });
+                }
+              }
+              return false;
+            };
             let hasLocalValidTextStyle = false;
             if (!isAppleNode && node.type === "TEXT") {
               const textStyleId = node.textStyleId;
@@ -2193,8 +2306,7 @@
                 try {
                   const textStyle = await figma.getStyleByIdAsync(textStyleId);
                   if (textStyle) {
-                    hasLocalValidTextStyle = !textStyle.remote;
-                    await auditStyleBoundVariables(textStyle.boundVariables, textStyle.name);
+                    hasLocalValidTextStyle = await inspectPinnedTextStyle(textStyle, textStyleId);
                   } else if (!markReported(node.id, `style:${textStyleId}`)) {
                     issues.push({
                       id: `issue_${++issueCounter}`,
@@ -2203,7 +2315,7 @@
                       layerType: nodeType,
                       layerTypeName,
                       category: "color",
-                      categoryLabel: "Color",
+                      categoryLabel: "Text Style",
                       property: "textStyleId",
                       propertyLabel: "Text Style",
                       issueType: "missing",
@@ -2224,8 +2336,25 @@
                       checkedStyleIds.add(seg.textStyleId);
                       const segStyle = await figma.getStyleByIdAsync(seg.textStyleId);
                       if (segStyle) {
-                        if (!segStyle.remote) hasLocalValidTextStyle = true;
-                        await auditStyleBoundVariables(segStyle.boundVariables, segStyle.name);
+                        if (await inspectPinnedTextStyle(segStyle, seg.textStyleId)) {
+                          hasLocalValidTextStyle = true;
+                        }
+                      } else if (!markReported(node.id, `style:${seg.textStyleId}`)) {
+                        issues.push({
+                          id: `issue_${++issueCounter}`,
+                          nodeId: node.id,
+                          nodeName,
+                          layerType: nodeType,
+                          layerTypeName,
+                          category: "color",
+                          categoryLabel: "Text Style",
+                          property: "textStyleId",
+                          propertyLabel: "Text Style",
+                          issueType: "missing",
+                          value: "#888888",
+                          formattedValue: `Missing Style (${seg.textStyleId})`,
+                          suggestion: "Reassign to a valid Text Style or Variable"
+                        });
                       }
                     }
                   }
@@ -2702,34 +2831,6 @@
     return false;
   }
   var isSystemOrIgnoredPropName = isIgnoredName;
-  async function isSystemOrIgnoredNodeAsync(node, rootBoundary) {
-    if (!node) return false;
-    if (node.type === "COMPONENT_SET" || node.type === "COMPONENT") {
-      return false;
-    }
-    if ("locked" in node && node.locked === true) return true;
-    if ("name" in node && isIgnoredName(node.name)) return true;
-    let curr = node.parent;
-    while (curr && curr !== rootBoundary && curr.type !== "COMPONENT" && curr.type !== "COMPONENT_SET" && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
-      if ("locked" in curr && curr.locked === true) return true;
-      if ("name" in curr && isIgnoredName(curr.name)) return true;
-      curr = curr.parent;
-    }
-    if ("type" in node && node.type === "INSTANCE") {
-      try {
-        const inst = node;
-        const mainComp = (typeof inst.getMainComponentAsync === "function" ? await inst.getMainComponentAsync() : null) || inst.mainComponent;
-        if (mainComp) {
-          if (isIgnoredName(mainComp.name)) return true;
-          if (mainComp.parent && mainComp.parent.type === "COMPONENT_SET" && isIgnoredName(mainComp.parent.name)) {
-            return true;
-          }
-        }
-      } catch (e) {
-      }
-    }
-    return false;
-  }
   function isSystemOrIgnoredNode(node, rootBoundary) {
     if (!node) return false;
     if (node.type === "COMPONENT_SET" || node.type === "COMPONENT") {
@@ -2886,96 +2987,6 @@
       return {};
     }
   }
-  async function purgeIgnoredPropertiesAndReferences(propertyHost) {
-    if (!propertyHost || propertyHost.removed) return [];
-    const deletedProps = [];
-    try {
-      const variants = propertyHost.type === "COMPONENT_SET" ? propertyHost.children.filter((c) => c.type === "COMPONENT") : [propertyHost];
-      const cleanNode = async (n) => {
-        try {
-          if (!n || n.removed) return;
-          const isIgnored = await isSystemOrIgnoredNodeAsync(n, propertyHost);
-          if (isIgnored) {
-            if (n.type === "INSTANCE") {
-              try {
-                n.isExposedInstance = false;
-              } catch (_) {
-              }
-            }
-            if ("componentPropertyReferences" in n && n.componentPropertyReferences) {
-              try {
-                n.componentPropertyReferences = null;
-              } catch (_) {
-              }
-            }
-          }
-          if ("children" in n && n.children) {
-            for (const ch of n.children) {
-              await cleanNode(ch);
-            }
-          }
-        } catch (_) {
-        }
-      };
-      for (const v of variants) {
-        if ("children" in v && v.children) {
-          for (const ch of v.children) {
-            await cleanNode(ch);
-          }
-        }
-      }
-      const defs = safeGetComponentPropertyDefinitions(propertyHost);
-      for (const [propKey, def] of Object.entries(defs)) {
-        if (def.type === "VARIANT" || def.type === "SLOT") continue;
-        if (isIgnoredName(propKey)) {
-          const unbindKey = (n) => {
-            try {
-              if (!n || n.removed) return;
-              if ("componentPropertyReferences" in n && n.componentPropertyReferences) {
-                const rawRefs = n.componentPropertyReferences;
-                const refs = {};
-                let changed = false;
-                for (const [refName, boundKey] of Object.entries(rawRefs)) {
-                  if (boundKey === propKey) {
-                    changed = true;
-                  } else if (typeof boundKey === "string") {
-                    refs[refName] = boundKey;
-                  }
-                }
-                if (changed) {
-                  try {
-                    n.componentPropertyReferences = Object.keys(refs).length > 0 ? refs : null;
-                  } catch (_) {
-                  }
-                }
-              }
-            } catch (_) {
-            }
-            if ("children" in n && n.children) {
-              try {
-                for (const ch of n.children) {
-                  unbindKey(ch);
-                }
-              } catch (_) {
-              }
-            }
-          };
-          for (const v of variants) {
-            unbindKey(v);
-          }
-          try {
-            propertyHost.deleteComponentProperty(propKey);
-            deletedProps.push(propKey.split("#")[0]);
-          } catch (delErr) {
-            console.warn(`[Purge] Failed to deleteComponentProperty "${propKey}":`, delErr);
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("[Purge] Warning in purgeIgnoredPropertiesAndReferences:", err);
-    }
-    return deletedProps;
-  }
   function purgeIgnoredPropertiesAndReferencesSync(propertyHost) {
     if (!propertyHost || propertyHost.removed) return [];
     const deletedProps = [];
@@ -3078,6 +3089,38 @@
   }
   function areSelectionEventsSuppressed() {
     return Date.now() < selectionEventsSuppressedUntil;
+  }
+  function getBoundTextPropertyName(txt) {
+    var _a;
+    try {
+      const charRef = (_a = txt.componentPropertyReferences) == null ? void 0 : _a.characters;
+      if (typeof charRef !== "string" || !charRef) return null;
+      let host = null;
+      let curr = txt.parent;
+      while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+        if (curr.type === "COMPONENT_SET") {
+          host = curr;
+          break;
+        }
+        if (curr.type === "COMPONENT") {
+          host = curr.parent && curr.parent.type === "COMPONENT_SET" ? curr.parent : curr;
+          break;
+        }
+        curr = curr.parent;
+      }
+      if (host) {
+        const defs = safeGetComponentPropertyDefinitions(host);
+        const def = defs[charRef];
+        if (!def || def.type !== "TEXT") return null;
+      }
+      const cleanName = charRef.split("#")[0].trim();
+      if (!cleanName || isIgnoredName(cleanName) || isSystemOrIgnoredPropName(cleanName)) {
+        return null;
+      }
+      return cleanName;
+    } catch (_) {
+      return null;
+    }
   }
 
   // src/generator/engine.ts
@@ -6344,16 +6387,6 @@ ${usageJsx}
     }
     return { isHomogeneous: false, itemKind: "none", baseName: "" };
   }
-  function hasContentAncestorNode(node) {
-    let curr = node.parent;
-    while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
-      if (curr.type === "COMPONENT" || curr.type === "COMPONENT_SET") break;
-      const pName = (curr.name || "").trim().toLowerCase();
-      if (pName === "content") return true;
-      curr = curr.parent;
-    }
-    return false;
-  }
 
   // src/retextifier/retextifier.ts
   var isRetextifierDrawerOpen = false;
@@ -6502,7 +6535,7 @@ ${usageJsx}
     }
     figma.ui.postMessage(payload);
   }
-  async function sendInitialData() {
+  async function sendInitialData(activeTab = "master") {
     const provider = await figma.clientStorage.getAsync("ai_provider") || "groq";
     const groqApiKey = await figma.clientStorage.getAsync("groq_api_key") || "";
     let groqModel = await figma.clientStorage.getAsync("groq_model") || "";
@@ -6519,8 +6552,11 @@ ${usageJsx}
     const promptTone = await figma.clientStorage.getAsync("gemini_prompt_tone") || "balanced";
     const organizeLayoutModeRaw = await figma.clientStorage.getAsync("organize_layout_mode");
     const organizeLayoutMode = organizeLayoutModeRaw === "rows" ? "rows" : "columns";
+    const componentSetLayoutModeRaw = await figma.clientStorage.getAsync("component_set_layout_mode");
+    const componentSetLayoutMode = componentSetLayoutModeRaw === "HORIZONTAL" ? "HORIZONTAL" : "VERTICAL";
     const payload = {
       type: "init-data",
+      activeTab,
       provider,
       groqApiKey,
       groqModel,
@@ -6528,6 +6564,7 @@ ${usageJsx}
       selectedModel,
       promptTone,
       organizeLayoutMode,
+      componentSetLayoutMode,
       selection: await getSelectionData()
     };
     if (isRetextifierDrawerOpen) {
@@ -7183,10 +7220,61 @@ ${usageJsx}
     }
     return false;
   }
+  function extractSlotPropertyRef(node, defs) {
+    if (!node || !("componentPropertyReferences" in node)) return null;
+    const refs = node.componentPropertyReferences;
+    if (!refs || typeof refs !== "object") return null;
+    for (const candidateField of ["slotContentId", "slot"]) {
+      const val = refs[candidateField];
+      if (typeof val === "string" && val.length > 0) {
+        return { field: candidateField, propKey: val };
+      }
+    }
+    for (const [field, val] of Object.entries(refs)) {
+      if (typeof val !== "string" || val.length === 0) continue;
+      if (defs && defs[val] && defs[val].type === "SLOT") {
+        return { field, propKey: val };
+      }
+      if (node.type === "SLOT" && (field.toLowerCase().includes("slot") || field === "mainComponent")) {
+        return { field, propKey: val };
+      }
+    }
+    return null;
+  }
+  function bindSlotPropertyRef(node, propKey, preferredField, defs) {
+    if (!node || !("componentPropertyReferences" in node) || !propKey) return false;
+    const existing = extractSlotPropertyRef(node, defs);
+    if (existing && existing.propKey === propKey) {
+      return true;
+    }
+    const candidateFields = [];
+    for (const f of [preferredField, existing == null ? void 0 : existing.field, "slotContentId", "slot"]) {
+      if (f && !candidateFields.includes(f)) {
+        candidateFields.push(f);
+      }
+    }
+    const currentRefs = node.componentPropertyReferences && typeof node.componentPropertyReferences === "object" ? { ...node.componentPropertyReferences } : {};
+    for (const field of candidateFields) {
+      try {
+        const nextRefs = { ...currentRefs };
+        if (existing && existing.field !== field) {
+          delete nextRefs[existing.field];
+        }
+        nextRefs[field] = propKey;
+        node.componentPropertyReferences = nextRefs;
+        const verifyRefs = node.componentPropertyReferences;
+        if (verifyRefs && verifyRefs[field] === propKey) {
+          return true;
+        }
+      } catch (_) {
+      }
+    }
+    return false;
+  }
   function isSlotContainer(n) {
     if (!n) return false;
     if (n.type === "SLOT") return true;
-    if (n.componentPropertyReferences && n.componentPropertyReferences.slot) return true;
+    if (extractSlotPropertyRef(n)) return true;
     if (n.type !== "FRAME") return false;
     const name = (n.name || "").trim().toLowerCase();
     return name === "slot" || name === "itemsslot" || name === "contentslot" || name.endsWith("slot") || name.startsWith("slot") || name.includes("slot");
@@ -7384,8 +7472,10 @@ ${usageJsx}
       }
     }
     const slotBv = slotNode.boundVariables;
+    const isAutoGap = slotNode.primaryAxisAlignItems === "SPACE_BETWEEN";
+    const isAutoCounterGap = slotNode.counterAxisAlignContent === "SPACE_BETWEEN";
     const isAlreadyBoundSpacing = Boolean(slotBv && (slotBv.itemSpacing || slotBv.counterAxisSpacing));
-    if (!isAlreadyBoundSpacing) {
+    if (!isAlreadyBoundSpacing && (!isAutoGap || !isAutoCounterGap)) {
       let inheritedSpacingVar = void 0;
       const parentBv = parent ? parent.boundVariables : null;
       if (parentBv && parentBv.itemSpacing && typeof parentBv.itemSpacing.id === "string") {
@@ -7399,22 +7489,30 @@ ${usageJsx}
           }
         } catch (_) {
         }
-        try {
-          slotNode.setBoundVariable("itemSpacing", inheritedSpacingVar);
-        } catch (_) {
+        if (!isAutoGap) {
+          try {
+            slotNode.setBoundVariable("itemSpacing", inheritedSpacingVar);
+          } catch (_) {
+          }
         }
-        try {
-          slotNode.setBoundVariable("counterAxisSpacing", inheritedSpacingVar);
-        } catch (_) {
+        if (!isAutoCounterGap) {
+          try {
+            slotNode.setBoundVariable("counterAxisSpacing", inheritedSpacingVar);
+          } catch (_) {
+          }
         }
       } else if (slotNode.itemSpacing === 0 && varNone) {
-        try {
-          slotNode.setBoundVariable("itemSpacing", varNone);
-        } catch (_) {
+        if (!isAutoGap) {
+          try {
+            slotNode.setBoundVariable("itemSpacing", varNone);
+          } catch (_) {
+          }
         }
-        try {
-          slotNode.setBoundVariable("counterAxisSpacing", varNone);
-        } catch (_) {
+        if (!isAutoCounterGap) {
+          try {
+            slotNode.setBoundVariable("counterAxisSpacing", varNone);
+          } catch (_) {
+          }
         }
       } else if (slotNode.itemSpacing > 0 && preloadedVars) {
         let matchedSpacingVar = void 0;
@@ -7448,13 +7546,17 @@ ${usageJsx}
             }
           } catch (_) {
           }
-          try {
-            slotNode.setBoundVariable("itemSpacing", matchedSpacingVar);
-          } catch (_) {
+          if (!isAutoGap) {
+            try {
+              slotNode.setBoundVariable("itemSpacing", matchedSpacingVar);
+            } catch (_) {
+            }
           }
-          try {
-            slotNode.setBoundVariable("counterAxisSpacing", matchedSpacingVar);
-          } catch (_) {
+          if (!isAutoCounterGap) {
+            try {
+              slotNode.setBoundVariable("counterAxisSpacing", matchedSpacingVar);
+            } catch (_) {
+            }
           }
         }
       }
@@ -7575,6 +7677,165 @@ ${usageJsx}
     }
     return unwrappedCount;
   }
+  function findOwningComponent(node) {
+    let curr = node;
+    while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+      if (curr.type === "COMPONENT") {
+        return curr;
+      }
+      curr = curr.parent;
+    }
+    return null;
+  }
+  function createNativeSlotNode(owningComponent) {
+    let slotNode = null;
+    if (owningComponent && typeof owningComponent.createSlot === "function") {
+      try {
+        const compMode = "layoutMode" in owningComponent ? owningComponent.layoutMode : "NONE";
+        if (compMode === "GRID") {
+          try {
+            owningComponent.layoutMode = "HORIZONTAL";
+          } catch (_) {
+          }
+        }
+        slotNode = owningComponent.createSlot();
+      } catch (err) {
+        console.warn("[AutoProps] owningComponent.createSlot() error:", err);
+        slotNode = null;
+      }
+    }
+    if (!slotNode && typeof figma.createSlot === "function") {
+      try {
+        slotNode = figma.createSlot();
+      } catch (err) {
+        console.warn("[AutoProps] figma.createSlot() error:", err);
+        slotNode = null;
+      }
+    }
+    if (!slotNode) {
+      slotNode = figma.createFrame();
+    }
+    return slotNode;
+  }
+  function upgradeFrameToNativeSlot(oldSlot, owningComp, preloadedVars) {
+    if (!oldSlot || oldSlot.removed) return oldSlot;
+    if (oldSlot.type === "SLOT") {
+      applySlotMetricsAndVariables(oldSlot, oldSlot.parent, preloadedVars);
+      return oldSlot;
+    }
+    const parent = oldSlot.parent;
+    if (!parent || !("insertChild" in parent) || !owningComp) {
+      applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
+      return oldSlot;
+    }
+    const upgradedSlot = createNativeSlotNode(owningComp);
+    if (!upgradedSlot || upgradedSlot.type !== "SLOT") {
+      if (upgradedSlot && upgradedSlot !== oldSlot) {
+        try {
+          upgradedSlot.remove();
+        } catch (_) {
+        }
+      }
+      applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
+      return oldSlot;
+    }
+    const oldIdx = parent.children.indexOf(oldSlot);
+    const oldMode = "layoutMode" in oldSlot && oldSlot.layoutMode === "VERTICAL" ? "VERTICAL" : normalizeSlotLayoutMode(oldSlot, parent);
+    const oldSpacing = "itemSpacing" in oldSlot && typeof oldSlot.itemSpacing === "number" ? oldSlot.itemSpacing : 0;
+    const oldPrimaryAlign = "primaryAxisAlignItems" in oldSlot ? oldSlot.primaryAxisAlignItems : void 0;
+    const oldCounterAlign = "counterAxisAlignItems" in oldSlot ? oldSlot.counterAxisAlignItems : void 0;
+    const oldSizingH = "layoutSizingHorizontal" in oldSlot ? oldSlot.layoutSizingHorizontal : void 0;
+    try {
+      upgradedSlot.name = oldSlot.name || "Slot";
+    } catch (_) {
+    }
+    try {
+      upgradedSlot.fills = [];
+    } catch (_) {
+    }
+    try {
+      upgradedSlot.strokes = [];
+    } catch (_) {
+    }
+    try {
+      upgradedSlot.layoutMode = oldMode;
+    } catch (_) {
+    }
+    sanitizeSlotFrame(upgradedSlot, parent);
+    try {
+      upgradedSlot.itemSpacing = oldSpacing;
+    } catch (_) {
+    }
+    try {
+      if (oldPrimaryAlign) upgradedSlot.primaryAxisAlignItems = oldPrimaryAlign;
+    } catch (_) {
+    }
+    try {
+      if (oldCounterAlign) upgradedSlot.counterAxisAlignItems = oldCounterAlign;
+    } catch (_) {
+    }
+    try {
+      upgradedSlot.paddingLeft = 0;
+      upgradedSlot.paddingRight = 0;
+      upgradedSlot.paddingTop = 0;
+      upgradedSlot.paddingBottom = 0;
+    } catch (_) {
+    }
+    try {
+      if (oldIdx !== -1) {
+        parent.insertChild(oldIdx, upgradedSlot);
+      } else {
+        parent.appendChild(upgradedSlot);
+      }
+    } catch (insErr) {
+      console.warn("[Slots] Could not insert upgraded native SlotNode:", insErr);
+      try {
+        upgradedSlot.remove();
+      } catch (_) {
+      }
+      applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
+      return oldSlot;
+    }
+    try {
+      if (oldSizingH && oldSizingH !== "FIXED") {
+        upgradedSlot.layoutSizingHorizontal = oldSizingH;
+      } else if (parent.layoutSizingHorizontal === "HUG") {
+        upgradedSlot.layoutSizingHorizontal = "HUG";
+      } else {
+        upgradedSlot.layoutSizingHorizontal = "FILL";
+      }
+    } catch (_) {
+    }
+    try {
+      upgradedSlot.layoutSizingVertical = "HUG";
+    } catch (_) {
+    }
+    const slotChildren = "children" in oldSlot && Array.isArray(oldSlot.children) ? [...oldSlot.children] : [];
+    for (const ch of slotChildren) {
+      try {
+        upgradedSlot.appendChild(ch);
+      } catch (_) {
+      }
+      if ("componentPropertyReferences" in ch) {
+        try {
+          ch.componentPropertyReferences = null;
+        } catch (_) {
+        }
+      }
+      if (ch.type === "INSTANCE") {
+        try {
+          ch.isExposedInstance = false;
+        } catch (_) {
+        }
+      }
+    }
+    applySlotMetricsAndVariables(upgradedSlot, oldSlot, preloadedVars);
+    try {
+      oldSlot.remove();
+    } catch (_) {
+    }
+    return upgradedSlot;
+  }
   function consolidateRepeatingInstancesIntoSlot(root, preloadedVars) {
     const slotFrames = [];
     const candidateParents = [];
@@ -7603,7 +7864,7 @@ ${usageJsx}
             for (const ch of parent.children) {
               if ("componentPropertyReferences" in ch) {
                 try {
-                  ch.componentPropertyReferences = {};
+                  ch.componentPropertyReferences = null;
                 } catch (_) {
                 }
               }
@@ -7618,13 +7879,23 @@ ${usageJsx}
       const existingSlots = (parent.children || []).filter(
         (c) => isSlotContainer(c) && (c.type === "FRAME" || c.type === "SLOT")
       );
-      const hasLooseInstances = (parent.children || []).some(
-        (c) => c.type === "INSTANCE" && !isSlotContainer(c)
+      const slotInstanceFamilies = /* @__PURE__ */ new Set();
+      for (const s of existingSlots) {
+        if ("children" in s && Array.isArray(s.children)) {
+          for (const ch of s.children) {
+            if (ch.type === "INSTANCE") {
+              slotInstanceFamilies.add(getInstanceFamilyKey(ch));
+            }
+          }
+        }
+      }
+      const hasLooseMatchingInstances = (parent.children || []).some(
+        (c) => c.type === "INSTANCE" && !isSlotContainer(c) && slotInstanceFamilies.has(getInstanceFamilyKey(c))
       );
       let preservedSlotLayoutMode = null;
       let preservedSlotSpacing = null;
       if (existingSlots.length > 0) {
-        if (hasLooseInstances) {
+        if (hasLooseMatchingInstances) {
           for (const oldSlot of existingSlots) {
             if (!preservedSlotLayoutMode && "layoutMode" in oldSlot && (oldSlot.layoutMode === "HORIZONTAL" || oldSlot.layoutMode === "VERTICAL")) {
               preservedSlotLayoutMode = oldSlot.layoutMode;
@@ -7645,93 +7916,26 @@ ${usageJsx}
             }
           }
         } else {
-          let owningComp = null;
-          let currNode = parent;
-          while (currNode && currNode.type !== "PAGE" && currNode.type !== "DOCUMENT") {
-            if (currNode.type === "COMPONENT") {
-              owningComp = currNode;
-              break;
-            }
-            currNode = currNode.parent;
-          }
+          const owningComp = findOwningComponent(parent);
           for (const oldSlot of existingSlots) {
-            if (oldSlot.type === "SLOT") {
-              applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
-              if ("children" in oldSlot && Array.isArray(oldSlot.children)) {
-                for (const ch of oldSlot.children) {
-                  if ("componentPropertyReferences" in ch) {
-                    try {
-                      ch.componentPropertyReferences = {};
-                    } catch (_) {
-                    }
+            const finalSlot = upgradeFrameToNativeSlot(oldSlot, owningComp, preloadedVars);
+            if (finalSlot && "children" in finalSlot && Array.isArray(finalSlot.children)) {
+              for (const ch of finalSlot.children) {
+                if ("componentPropertyReferences" in ch) {
+                  try {
+                    ch.componentPropertyReferences = null;
+                  } catch (_) {
+                  }
+                }
+                if (ch.type === "INSTANCE") {
+                  try {
+                    ch.isExposedInstance = false;
+                  } catch (_) {
                   }
                 }
               }
-              if (!slotFrames.includes(oldSlot)) slotFrames.push(oldSlot);
-            } else if (oldSlot.type === "FRAME" && owningComp && typeof owningComp.createSlot === "function") {
-              try {
-                const compMode = "layoutMode" in owningComp ? owningComp.layoutMode : "NONE";
-                if (compMode !== "GRID") {
-                  const upgradedSlot = owningComp.createSlot();
-                  upgradedSlot.name = "Slot";
-                  const oldIdx = parent.children.indexOf(oldSlot);
-                  const oldMode = oldSlot.layoutMode === "VERTICAL" ? "VERTICAL" : "HORIZONTAL";
-                  const oldSpacing = oldSlot.itemSpacing || 0;
-                  const oldSizingH = oldSlot.layoutSizingHorizontal;
-                  const oldSizingV = oldSlot.layoutSizingVertical;
-                  try {
-                    upgradedSlot.layoutMode = oldMode;
-                  } catch (_) {
-                  }
-                  sanitizeSlotFrame(upgradedSlot, parent);
-                  upgradedSlot.itemSpacing = oldSpacing;
-                  try {
-                    upgradedSlot.primaryAxisAlignItems = oldSlot.primaryAxisAlignItems;
-                  } catch (_) {
-                  }
-                  try {
-                    upgradedSlot.counterAxisAlignItems = oldSlot.counterAxisAlignItems;
-                  } catch (_) {
-                  }
-                  upgradedSlot.paddingLeft = 0;
-                  upgradedSlot.paddingRight = 0;
-                  upgradedSlot.paddingTop = 0;
-                  upgradedSlot.paddingBottom = 0;
-                  parent.insertChild(oldIdx, upgradedSlot);
-                  try {
-                    if (oldSizingH) upgradedSlot.layoutSizingHorizontal = oldSizingH;
-                  } catch (_) {
-                  }
-                  try {
-                    if (oldSizingV) upgradedSlot.layoutSizingVertical = oldSizingV;
-                  } catch (_) {
-                  }
-                  const slotChildren = [...oldSlot.children];
-                  for (const ch of slotChildren) {
-                    upgradedSlot.appendChild(ch);
-                    if ("componentPropertyReferences" in ch) {
-                      try {
-                        ch.componentPropertyReferences = {};
-                      } catch (_) {
-                      }
-                    }
-                  }
-                  applySlotMetricsAndVariables(upgradedSlot, oldSlot, preloadedVars);
-                  try {
-                    oldSlot.remove();
-                  } catch (_) {
-                  }
-                  if (!slotFrames.includes(upgradedSlot)) slotFrames.push(upgradedSlot);
-                  continue;
-                }
-              } catch (_) {
-              }
-              applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
-              if (!slotFrames.includes(oldSlot)) slotFrames.push(oldSlot);
-            } else {
-              applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
-              if (!slotFrames.includes(oldSlot)) slotFrames.push(oldSlot);
             }
+            if (finalSlot && !slotFrames.includes(finalSlot)) slotFrames.push(finalSlot);
           }
         }
       }
@@ -7779,43 +7983,7 @@ ${usageJsx}
         }
       }
       for (const run of instanceRuns) {
-        let slotNode = null;
-        if (owningComponent && owningComponent.parent && owningComponent.parent.type === "COMPONENT_SET") {
-          const compSet = owningComponent.parent;
-          for (const sibling of compSet.children) {
-            if (sibling !== owningComponent && sibling.type === "COMPONENT") {
-              const siblingSlots = findDirectSlotContainers(sibling);
-              if (siblingSlots.length > 0) {
-                const existingSiblingSlot = siblingSlots[0];
-                if (existingSiblingSlot && typeof existingSiblingSlot.clone === "function") {
-                  try {
-                    slotNode = existingSiblingSlot.clone();
-                    while (slotNode.children.length > 0) {
-                      slotNode.children[0].remove();
-                    }
-                  } catch (cloneErr) {
-                    slotNode = null;
-                  }
-                }
-                if (slotNode) break;
-              }
-            }
-          }
-        }
-        if (!slotNode && owningComponent && typeof owningComponent.createSlot === "function") {
-          try {
-            const compMode = "layoutMode" in owningComponent ? owningComponent.layoutMode : "NONE";
-            if (compMode !== "GRID") {
-              slotNode = owningComponent.createSlot();
-            }
-          } catch (err) {
-            console.warn("[AutoProps] owningComponent.createSlot() error:", err);
-            slotNode = null;
-          }
-        }
-        if (!slotNode) {
-          slotNode = figma.createFrame();
-        }
+        const slotNode = createNativeSlotNode(owningComponent);
         slotNode.name = "Slot";
         try {
           slotNode.fills = [];
@@ -7884,9 +8052,8 @@ ${usageJsx}
               slotNode.layoutSizingHorizontal = "FILL";
             }
             try {
-              slotNode.layoutSizingVertical = "FILL";
-            } catch (_) {
               slotNode.layoutSizingVertical = "HUG";
+            } catch (_) {
             }
           } else {
             slotNode.layoutSizingHorizontal = "FILL";
@@ -8087,8 +8254,20 @@ ${usageJsx}
   }
 
   // src/properties/rebuilder.ts
+  function getDefaultTextPropertyValue(propName) {
+    const trimmed = (propName || "").trim();
+    const match = /^number(?:\s+(\d+))?$/i.exec(trimmed);
+    if (match) {
+      if (match[1]) {
+        const n = parseInt(match[1], 10);
+        return n < 10 ? `0${n}` : String(n);
+      }
+      return "01";
+    }
+    return propName;
+  }
   function cleanRebuildComponentProperties(propertyHost, variants, options) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n;
     let textPropsCount = 0;
     let instanceSwapPropsCount = 0;
     let booleanPropsCount = 0;
@@ -8144,16 +8323,24 @@ ${usageJsx}
         sanitizeNodeExposureAndBindings(v);
       }
       const existingBindingsByPropKey = /* @__PURE__ */ new Map();
+      const existingPropKeyByNodeRef = /* @__PURE__ */ new Map();
       for (const variant of variants) {
         const scanBindings = (n) => {
           var _a2;
           if (isInsideSlot(n, variant)) return;
           if (isSystemOrIgnoredNode(n)) return;
           if (isSlotContainer(n)) {
-            if ("componentPropertyReferences" in n && ((_a2 = n.componentPropertyReferences) == null ? void 0 : _a2.slot)) {
-              const slotRef = n.componentPropertyReferences.slot;
-              if (!existingBindingsByPropKey.has(slotRef)) existingBindingsByPropKey.set(slotRef, []);
-              existingBindingsByPropKey.get(slotRef).push({ node: n, refType: "slot" });
+            const slotRefInfo = extractSlotPropertyRef(n, oldDefs);
+            if (slotRefInfo) {
+              if (!existingBindingsByPropKey.has(slotRefInfo.propKey)) existingBindingsByPropKey.set(slotRefInfo.propKey, []);
+              existingBindingsByPropKey.get(slotRefInfo.propKey).push({ node: n, refType: "slot" });
+              existingPropKeyByNodeRef.set(`${n.id}:slot`, slotRefInfo.propKey);
+            }
+            const visibleRef = (_a2 = n.componentPropertyReferences) == null ? void 0 : _a2.visible;
+            if (typeof visibleRef === "string" && visibleRef) {
+              if (!existingBindingsByPropKey.has(visibleRef)) existingBindingsByPropKey.set(visibleRef, []);
+              existingBindingsByPropKey.get(visibleRef).push({ node: n, refType: "visible" });
+              existingPropKeyByNodeRef.set(`${n.id}:visible`, visibleRef);
             }
             return;
           }
@@ -8162,19 +8349,23 @@ ${usageJsx}
             if (refs.visible) {
               if (!existingBindingsByPropKey.has(refs.visible)) existingBindingsByPropKey.set(refs.visible, []);
               existingBindingsByPropKey.get(refs.visible).push({ node: n, refType: "visible" });
+              existingPropKeyByNodeRef.set(`${n.id}:visible`, refs.visible);
             }
             if (refs.characters) {
               if (!existingBindingsByPropKey.has(refs.characters)) existingBindingsByPropKey.set(refs.characters, []);
               existingBindingsByPropKey.get(refs.characters).push({ node: n, refType: "characters" });
+              existingPropKeyByNodeRef.set(`${n.id}:characters`, refs.characters);
             }
             if (refs.mainComponent) {
               if (!existingBindingsByPropKey.has(refs.mainComponent)) existingBindingsByPropKey.set(refs.mainComponent, []);
               existingBindingsByPropKey.get(refs.mainComponent).push({ node: n, refType: "mainComponent" });
+              existingPropKeyByNodeRef.set(`${n.id}:mainComponent`, refs.mainComponent);
             }
-            if (refs.slot) {
-              const slotRef = refs.slot;
-              if (!existingBindingsByPropKey.has(slotRef)) existingBindingsByPropKey.set(slotRef, []);
-              existingBindingsByPropKey.get(slotRef).push({ node: n, refType: "slot" });
+            const slotRefInfo = extractSlotPropertyRef(n, oldDefs);
+            if (slotRefInfo) {
+              if (!existingBindingsByPropKey.has(slotRefInfo.propKey)) existingBindingsByPropKey.set(slotRefInfo.propKey, []);
+              existingBindingsByPropKey.get(slotRefInfo.propKey).push({ node: n, refType: "slot" });
+              existingPropKeyByNodeRef.set(`${n.id}:slot`, slotRefInfo.propKey);
             }
           }
           if ("children" in n && Array.isArray(n.children)) {
@@ -8234,12 +8425,27 @@ ${usageJsx}
               nameIndex.set(textNode.name, idx);
               propName = `${textNode.name} ${idx}`;
             }
+            let textDefaultVal = getDefaultTextPropertyValue(propName);
+            const existingCharKey = existingPropKeyByNodeRef.get(`${textNode.id}:characters`);
+            const existingCharDef = existingCharKey ? oldDefs[existingCharKey] : void 0;
+            if (existingCharKey && existingCharDef && existingCharDef.type === "TEXT") {
+              const existingClean = existingCharKey.split("#")[0].trim();
+              if (existingClean && !existingClean.includes("/") && !isIgnoredName(existingClean) && !isSystemOrIgnoredPropName(existingClean)) {
+                propName = existingClean;
+              }
+              const existingDefault = String(existingCharDef.defaultValue || "").trim();
+              if (existingDefault) {
+                textDefaultVal = String(existingCharDef.defaultValue);
+              } else {
+                textDefaultVal = getDefaultTextPropertyValue(propName);
+              }
+            }
             if (!defsByGroup.group4.has(propName)) {
               defsByGroup.group4.set(propName, {
                 name: propName,
                 group: 4,
                 type: "TEXT",
-                defaultValue: propName,
+                defaultValue: textDefaultVal,
                 representativeNode: textNode,
                 bindings: []
               });
@@ -8247,7 +8453,7 @@ ${usageJsx}
             const def = defsByGroup.group4.get(propName);
             if (variant === primaryVariant) {
               def.representativeNode = textNode;
-              def.defaultValue = propName;
+              def.defaultValue = textDefaultVal;
             }
             if (!def.bindings.some((b) => b.node === textNode && b.refType === "characters")) {
               def.bindings.push({ node: textNode, refType: "characters" });
@@ -8402,7 +8608,7 @@ ${usageJsx}
           }
         }
         for (const variant of variants) {
-          const slots = findDirectSlotContainers(variant);
+          const slots = findDirectSlotContainers(variant).filter((s) => s.type === "SLOT");
           slots.sort((a, b) => compareVisualSortScore(a, b, variant));
           const slotNameIndex = /* @__PURE__ */ new Map();
           for (const slotFrame of slots) {
@@ -8432,24 +8638,54 @@ ${usageJsx}
             if (!slotDef.bindings.some((b) => b.node === slotFrame && b.refType === "slot")) {
               slotDef.bindings.push({ node: slotFrame, refType: "slot" });
             }
+            if ((options == null ? void 0 : options.enableBoolean) !== false) {
+              const slotBoolPropName = propName.startsWith("Show") ? propName : `Show${propName.charAt(0).toUpperCase() + propName.slice(1)}`;
+              if (!defsByGroup.group3.has(slotBoolPropName)) {
+                defsByGroup.group3.set(slotBoolPropName, {
+                  name: slotBoolPropName,
+                  group: 3,
+                  type: "BOOLEAN",
+                  defaultValue: slotFrame.visible !== false,
+                  representativeNode: slotFrame,
+                  bindings: []
+                });
+              }
+              const slotBoolDef = defsByGroup.group3.get(slotBoolPropName);
+              if (variant === primaryVariant) {
+                slotBoolDef.representativeNode = slotFrame;
+                slotBoolDef.defaultValue = slotFrame.visible !== false;
+              }
+              if (!slotBoolDef.bindings.some((b) => b.node === slotFrame && b.refType === "visible")) {
+                slotBoolDef.bindings.push({ node: slotFrame, refType: "visible" });
+              }
+            }
           }
         }
       }
       const isDisallowedProp = (name, type) => {
         if (isSystemOrIgnoredPropName(name)) return true;
         const lower = name.toLowerCase().replace(/[\s_#\d-]+/g, "");
-        if (lower === "showslot" || lower.startsWith("showslot")) return true;
         if (lower === "slot" && type !== "SLOT") return true;
         if (lower === "showitem" || lower.startsWith("showitem")) return true;
         if (lower === "item" && (type === "INSTANCE_SWAP" || type === "BOOLEAN")) return true;
         return false;
       };
+      const claimedNodeRefs = /* @__PURE__ */ new Set();
+      for (const grp of [defsByGroup.group3, defsByGroup.group4, defsByGroup.group5, defsByGroup.group6]) {
+        for (const def of grp.values()) {
+          for (const b of def.bindings) {
+            claimedNodeRefs.add(`${b.node.id}:${b.refType}`);
+          }
+        }
+      }
       for (const key of Object.keys(oldDefs)) {
         const oldDef = oldDefs[key];
         if (!oldDef || oldDef.type === "VARIANT" || oldDef.type === "SLOT") continue;
         const cleanName = key.split("#")[0].trim();
         if (isDisallowedProp(cleanName, oldDef.type) || isIgnoredName(cleanName) || isIgnoredName(key)) continue;
-        const bindings = (existingBindingsByPropKey.get(key) || []).filter((b) => !isInsideSlot(b.node, primaryVariant));
+        const bindings = (existingBindingsByPropKey.get(key) || []).filter(
+          (b) => !isInsideSlot(b.node, primaryVariant) && !claimedNodeRefs.has(`${b.node.id}:${b.refType}`)
+        );
         if (bindings.length === 0) continue;
         const repNode = ((_j = bindings.find((b) => primaryVariant === propertyHost || !b.node.parent || b.node.id.startsWith(primaryVariant.id.split(";")[0]))) == null ? void 0 : _j.node) || bindings[0].node;
         if (isInsideSlot(repNode, primaryVariant)) continue;
@@ -8468,18 +8704,22 @@ ${usageJsx}
             existing.defaultValue = Boolean(oldDef.defaultValue);
           }
         } else if (oldDef.type === "TEXT") {
+          const existingTextDefault = String(oldDef.defaultValue || "").trim();
+          const textDefaultVal = existingTextDefault ? String(oldDef.defaultValue) : getDefaultTextPropertyValue(cleanName);
           if (!defsByGroup.group4.has(cleanName)) {
             defsByGroup.group4.set(cleanName, {
               name: cleanName,
               group: 4,
               type: "TEXT",
-              defaultValue: cleanName,
+              defaultValue: textDefaultVal,
               representativeNode: repNode,
               bindings
             });
           } else {
             const existing = defsByGroup.group4.get(cleanName);
-            existing.defaultValue = existing.name;
+            if (!String(existing.defaultValue || "").trim()) {
+              existing.defaultValue = textDefaultVal;
+            }
           }
         } else if (oldDef.type === "INSTANCE_SWAP") {
           if (!defsByGroup.group5.has(cleanName)) {
@@ -8517,46 +8757,52 @@ ${usageJsx}
       const sortedGroup5 = sortGroup(defsByGroup.group5);
       const sortedGroup6 = sortGroup(defsByGroup.group6);
       const fullSortedList = [...sortedGroup3, ...sortedGroup4, ...sortedGroup5, ...sortedGroup6];
-      const existingPropKeysByNameAndType = /* @__PURE__ */ new Map();
-      const currentNonVariantOrder = [];
-      for (const key of Object.keys(oldDefs)) {
-        const d = oldDefs[key];
-        if (!d || d.type === "VARIANT") continue;
-        const clean = key.split("#")[0].trim().toLowerCase();
-        existingPropKeysByNameAndType.set(`${d.type}:${clean}`, key);
-        currentNonVariantOrder.push({ type: d.type, name: clean });
-      }
-      const usedPropNamesCheck = /* @__PURE__ */ new Set();
-      const targetNonVariantOrder = [];
-      for (const def of fullSortedList) {
-        let fname = def.name;
-        let cnt = 1;
-        while (usedPropNamesCheck.has(fname.toLowerCase())) {
-          cnt++;
-          fname = `${def.name} ${cnt}`;
-        }
-        usedPropNamesCheck.add(fname.toLowerCase());
-        targetNonVariantOrder.push({ type: def.type, name: fname.toLowerCase() });
-      }
-      const isOrderAlreadyExact = currentNonVariantOrder.length === targetNonVariantOrder.length && currentNonVariantOrder.every(
-        (item, idx) => item.type === targetNonVariantOrder[idx].type && item.name === targetNonVariantOrder[idx].name
-      );
-      if (!isOrderAlreadyExact) {
-        for (const key of Object.keys(oldDefs)) {
-          const d = oldDefs[key];
-          if (d && d.type !== "VARIANT" && d.type !== "SLOT") {
-            try {
-              propertyHost.deleteComponentProperty(key);
-            } catch (delErr) {
-              console.warn(`[AutoProps] Could not delete property ${key} on ${propertyHost.name}:`, delErr);
+      const detachReferencesToKey = (propKeyToRemove) => {
+        const unbindInSubtree = (n) => {
+          if (!n || n.removed) return;
+          try {
+            if ("componentPropertyReferences" in n && n.componentPropertyReferences) {
+              const rawRefs = n.componentPropertyReferences;
+              const keptRefs = {};
+              let changed = false;
+              for (const [field, val] of Object.entries(rawRefs)) {
+                if (val === propKeyToRemove) {
+                  changed = true;
+                } else if (typeof val === "string") {
+                  keptRefs[field] = val;
+                }
+              }
+              if (changed) {
+                try {
+                  n.componentPropertyReferences = Object.keys(keptRefs).length > 0 ? keptRefs : null;
+                } catch (_) {
+                }
+              }
+            }
+          } catch (_) {
+          }
+          if ("children" in n && Array.isArray(n.children)) {
+            for (const ch of n.children) {
+              unbindInSubtree(ch);
             }
           }
+        };
+        for (const v of variants) {
+          unbindInSubtree(v);
         }
-        existingPropKeysByNameAndType.clear();
-      }
+      };
       const usedPropNames = /* @__PURE__ */ new Set();
-      const usedSlotKeys = /* @__PURE__ */ new Set();
-      const usedExistingKeys = /* @__PURE__ */ new Set();
+      const plannedReuseKeys = /* @__PURE__ */ new Set();
+      const plannedOps = [];
+      const oldKeysByTypeAndLowerName = /* @__PURE__ */ new Map();
+      for (const key of Object.keys(oldDefs)) {
+        const d = oldDefs[key];
+        if (!d || d.type === "VARIANT" || d.type === "SLOT") continue;
+        const clean = key.split("#")[0].trim().toLowerCase();
+        const mapKey = `${d.type}:${clean}`;
+        if (!oldKeysByTypeAndLowerName.has(mapKey)) oldKeysByTypeAndLowerName.set(mapKey, []);
+        oldKeysByTypeAndLowerName.get(mapKey).push(key);
+      }
       for (const def of fullSortedList) {
         if (isIgnoredName(def.name)) continue;
         let finalPropName = def.name;
@@ -8567,26 +8813,132 @@ ${usageJsx}
         }
         if (isIgnoredName(finalPropName)) continue;
         usedPropNames.add(finalPropName.toLowerCase());
+        let matchedExistingKey = null;
+        if (def.type !== "SLOT") {
+          const bindingVoteCounts = /* @__PURE__ */ new Map();
+          for (const b of def.bindings) {
+            const boundKey = existingPropKeyByNodeRef.get(`${b.node.id}:${b.refType}`);
+            if (boundKey && !plannedReuseKeys.has(boundKey) && ((_k = oldDefs[boundKey]) == null ? void 0 : _k.type) === def.type) {
+              bindingVoteCounts.set(boundKey, (bindingVoteCounts.get(boundKey) || 0) + 1);
+            }
+          }
+          let bestVoteKey = null;
+          let bestVoteCount = 0;
+          for (const [k, cnt] of bindingVoteCounts.entries()) {
+            const cleanMatches = k.split("#")[0].trim().toLowerCase() === finalPropName.toLowerCase();
+            const weighted = cnt * 10 + (cleanMatches ? 1 : 0);
+            if (weighted > bestVoteCount) {
+              bestVoteCount = weighted;
+              bestVoteKey = k;
+            }
+          }
+          if (bestVoteKey) {
+            matchedExistingKey = bestVoteKey;
+          }
+          if (!matchedExistingKey) {
+            const candidates = oldKeysByTypeAndLowerName.get(`${def.type}:${finalPropName.toLowerCase()}`) || [];
+            const freeCandidate = candidates.find((k) => !plannedReuseKeys.has(k));
+            if (freeCandidate) {
+              matchedExistingKey = freeCandidate;
+            }
+          }
+          if (matchedExistingKey) {
+            plannedReuseKeys.add(matchedExistingKey);
+          }
+        }
+        plannedOps.push({ def, finalPropName, matchedExistingKey });
+      }
+      const existingOrderedNonVariantKeys = Object.keys(oldDefs).filter((k) => {
+        const d = oldDefs[k];
+        return Boolean(d && d.type !== "VARIANT");
+      });
+      const plannedExistingSequence = [];
+      let sawNewOp = false;
+      let hasNewOpBeforeExisting = false;
+      for (const op of plannedOps) {
+        let resolvedKey = op.matchedExistingKey;
+        if (!resolvedKey && op.def.type === "SLOT") {
+          const slotRef = extractSlotPropertyRef(op.def.representativeNode, oldDefs) || op.def.bindings.map((b) => extractSlotPropertyRef(b.node, oldDefs)).find(Boolean);
+          if (slotRef && oldDefs[slotRef.propKey] && oldDefs[slotRef.propKey].type === "SLOT") {
+            resolvedKey = slotRef.propKey;
+          }
+        }
+        if (resolvedKey) {
+          if (sawNewOp) hasNewOpBeforeExisting = true;
+          plannedExistingSequence.push(resolvedKey);
+        } else {
+          sawNewOp = true;
+        }
+      }
+      const keptExistingKeysInOrder = existingOrderedNonVariantKeys.filter((k) => plannedExistingSequence.includes(k));
+      const isExistingRelativeOrderMatching = keptExistingKeysInOrder.length === plannedExistingSequence.length && keptExistingKeysInOrder.every((k, idx) => k === plannedExistingSequence[idx]);
+      const canReconcileInPlace = isExistingRelativeOrderMatching && !hasNewOpBeforeExisting;
+      if (!canReconcileInPlace) {
+        for (const key of Object.keys(oldDefs)) {
+          const d = oldDefs[key];
+          if (!d || d.type === "VARIANT") continue;
+          detachReferencesToKey(key);
+          try {
+            propertyHost.deleteComponentProperty(key);
+            for (const op of plannedOps) {
+              if (op.matchedExistingKey === key) {
+                op.matchedExistingKey = null;
+              }
+            }
+          } catch (delErr) {
+            console.warn(`[AutoProps] Could not delete property ${key} during reorder on ${propertyHost.name}:`, delErr);
+          }
+        }
+      } else {
+        for (const key of Object.keys(oldDefs)) {
+          const d = oldDefs[key];
+          if (!d || d.type === "VARIANT" || d.type === "SLOT") continue;
+          if (!plannedReuseKeys.has(key)) {
+            detachReferencesToKey(key);
+            try {
+              propertyHost.deleteComponentProperty(key);
+            } catch (delErr) {
+              console.warn(`[AutoProps] Could not delete obsolete property ${key} on ${propertyHost.name}:`, delErr);
+            }
+          }
+        }
+      }
+      const usedSlotKeys = /* @__PURE__ */ new Set();
+      const usedKeys = /* @__PURE__ */ new Set();
+      for (const { def, finalPropName, matchedExistingKey } of plannedOps) {
         let newKey = null;
-        const existingMatchedKey = existingPropKeysByNameAndType.get(`${def.type}:${finalPropName.toLowerCase()}`);
+        let wasReusedExistingKey = false;
+        const fallbackTextDefault = getDefaultTextPropertyValue(finalPropName);
+        const targetTextValue = def.type === "TEXT" ? String(def.defaultValue || "").trim() ? String(def.defaultValue) : fallbackTextDefault : finalPropName;
         try {
-          if (existingMatchedKey && !usedExistingKeys.has(existingMatchedKey) && def.type !== "SLOT") {
-            newKey = existingMatchedKey;
-            usedExistingKeys.add(existingMatchedKey);
+          if (matchedExistingKey && def.type !== "SLOT") {
+            newKey = matchedExistingKey;
+            wasReusedExistingKey = true;
+            const currentClean = matchedExistingKey.split("#")[0].trim();
+            if (currentClean !== finalPropName && propertyHost.editComponentProperty) {
+              try {
+                newKey = propertyHost.editComponentProperty(matchedExistingKey, { name: finalPropName }) || matchedExistingKey;
+              } catch (renErr) {
+                console.warn(`[AutoProps] Could not rename property "${matchedExistingKey}" -> "${finalPropName}":`, renErr);
+              }
+            }
             if (def.type === "TEXT" && propertyHost.editComponentProperty) {
               const curDef = safeGetComponentPropertyDefinitions(propertyHost)[newKey];
-              if (curDef && String(curDef.defaultValue) !== finalPropName) {
+              if (curDef && !String(curDef.defaultValue || "").trim()) {
                 try {
-                  propertyHost.editComponentProperty(newKey, { defaultValue: finalPropName });
+                  propertyHost.editComponentProperty(newKey, { defaultValue: targetTextValue });
                 } catch (_) {
                 }
               }
             }
+            usedKeys.add(newKey);
           } else if (def.type === "BOOLEAN") {
             newKey = propertyHost.addComponentProperty(finalPropName, "BOOLEAN", Boolean(def.defaultValue));
+            usedKeys.add(newKey);
             booleanPropsCount++;
           } else if (def.type === "TEXT") {
-            newKey = propertyHost.addComponentProperty(finalPropName, "TEXT", finalPropName);
+            newKey = propertyHost.addComponentProperty(finalPropName, "TEXT", targetTextValue);
+            usedKeys.add(newKey);
             textPropsCount++;
           } else if (def.type === "INSTANCE_SWAP") {
             newKey = propertyHost.addComponentProperty(
@@ -8595,30 +8947,53 @@ ${usageJsx}
               String(def.defaultValue),
               def.preferredValues ? { preferredValues: def.preferredValues } : void 0
             );
+            usedKeys.add(newKey);
             instanceSwapPropsCount++;
           } else if (def.type === "SLOT") {
+            const hasNativeSlotNode = def.bindings.some((b) => b.node.type === "SLOT");
+            if (!hasNativeSlotNode) continue;
             const currentDefs = safeGetComponentPropertyDefinitions(propertyHost);
-            let matchedKey = Object.keys(currentDefs).find((k) => {
-              if (usedSlotKeys.has(k)) return false;
-              const d = currentDefs[k];
-              if (!d || d.type !== "SLOT") return false;
-              const clean = k.split("#")[0].trim().toLowerCase();
-              return clean === finalPropName.toLowerCase();
-            });
+            let matchedKey = void 0;
+            let discoveredSlotField = void 0;
+            const repRef = extractSlotPropertyRef(def.representativeNode, currentDefs);
+            if (repRef && !usedSlotKeys.has(repRef.propKey) && currentDefs[repRef.propKey] && currentDefs[repRef.propKey].type === "SLOT") {
+              matchedKey = repRef.propKey;
+              discoveredSlotField = repRef.field;
+            }
+            if (!matchedKey) {
+              for (const b of def.bindings) {
+                const refInfo = extractSlotPropertyRef(b.node, currentDefs);
+                if (refInfo && !usedSlotKeys.has(refInfo.propKey) && currentDefs[refInfo.propKey] && currentDefs[refInfo.propKey].type === "SLOT") {
+                  matchedKey = refInfo.propKey;
+                  discoveredSlotField = refInfo.field;
+                  break;
+                }
+              }
+            }
+            if (!matchedKey) {
+              matchedKey = Object.keys(currentDefs).find((k) => {
+                if (usedSlotKeys.has(k)) return false;
+                const d = currentDefs[k];
+                if (!d || d.type !== "SLOT") return false;
+                const clean = k.split("#")[0].trim().toLowerCase();
+                return clean === finalPropName.toLowerCase();
+              });
+            }
             if (!matchedKey) {
               matchedKey = Object.keys(currentDefs).find((k) => {
                 if (usedSlotKeys.has(k)) return false;
                 const d = currentDefs[k];
                 return d && d.type === "SLOT";
               });
-              if (matchedKey && propertyHost.editComponentProperty) {
+            }
+            if (matchedKey) {
+              const currentClean = matchedKey.split("#")[0].trim();
+              if (currentClean !== finalPropName && propertyHost.editComponentProperty) {
                 try {
-                  propertyHost.editComponentProperty(matchedKey, { name: finalPropName });
+                  matchedKey = propertyHost.editComponentProperty(matchedKey, { name: finalPropName }) || matchedKey;
                 } catch (_) {
                 }
               }
-            }
-            if (matchedKey) {
               newKey = matchedKey;
             } else {
               try {
@@ -8633,7 +9008,8 @@ ${usageJsx}
             }
             if (newKey) {
               usedSlotKeys.add(newKey);
-              usedExistingKeys.add(newKey);
+              usedKeys.add(newKey);
+              def._slotField = discoveredSlotField;
             }
           }
         } catch (addErr) {
@@ -8644,32 +9020,31 @@ ${usageJsx}
             try {
               if (binding.refType === "characters" && binding.node.type === "TEXT") {
                 const textNode = binding.node;
-                if (textNode.characters !== finalPropName) {
-                  syncSetCharacters(textNode, finalPropName);
+                const alreadyBoundToThisKey = ((_l = textNode.componentPropertyReferences) == null ? void 0 : _l.characters) === newKey || wasReusedExistingKey && ((_m = textNode.componentPropertyReferences) == null ? void 0 : _m.characters) === matchedExistingKey;
+                if (!alreadyBoundToThisKey && textNode.characters !== targetTextValue) {
+                  syncSetCharacters(textNode, targetTextValue);
                 }
               }
               if (binding.refType === "slot") {
                 sanitizeSlotFrame(binding.node, binding.node.parent);
-                const currentSlotRef = ((_k = binding.node.componentPropertyReferences) == null ? void 0 : _k.slot) || ((_l = binding.node.componentPropertyReferences) == null ? void 0 : _l.mainComponent);
-                if (currentSlotRef !== newKey) {
-                  try {
-                    binding.node.componentPropertyReferences = {
-                      ...binding.node.componentPropertyReferences || {},
-                      slot: newKey
-                    };
-                  } catch (err1) {
-                    try {
-                      binding.node.componentPropertyReferences = {
-                        ...binding.node.componentPropertyReferences || {},
-                        mainComponent: newKey
-                      };
-                    } catch (err2) {
-                      console.warn(`[AutoProps] Could not set slot reference on ${binding.node.name}:`, err2);
-                    }
+                const currentDefs = safeGetComponentPropertyDefinitions(propertyHost);
+                const boundOk = bindSlotPropertyRef(
+                  binding.node,
+                  newKey,
+                  def._slotField,
+                  currentDefs
+                );
+                if (!boundOk) {
+                  const fallbackRef = extractSlotPropertyRef(binding.node, currentDefs);
+                  if (fallbackRef && currentDefs[fallbackRef.propKey] && currentDefs[fallbackRef.propKey].type === "SLOT") {
+                    usedSlotKeys.add(fallbackRef.propKey);
+                    usedKeys.add(fallbackRef.propKey);
+                  } else {
+                    console.warn(`[AutoProps] Could not bind slot reference on ${binding.node.name} to ${newKey}`);
                   }
                 }
               } else {
-                const currentRef = (_m = binding.node.componentPropertyReferences) == null ? void 0 : _m[binding.refType];
+                const currentRef = (_n = binding.node.componentPropertyReferences) == null ? void 0 : _n[binding.refType];
                 if (currentRef !== newKey) {
                   try {
                     binding.node.componentPropertyReferences = {
@@ -8687,6 +9062,17 @@ ${usageJsx}
         }
       }
       const postDefs = safeGetComponentPropertyDefinitions(propertyHost);
+      for (const variant of variants) {
+        for (const liveSlot of findDirectSlotContainers(variant)) {
+          if (liveSlot.type === "SLOT") {
+            const liveRef = extractSlotPropertyRef(liveSlot, postDefs);
+            if (liveRef) {
+              usedSlotKeys.add(liveRef.propKey);
+              usedKeys.add(liveRef.propKey);
+            }
+          }
+        }
+      }
       for (const k of Object.keys(postDefs)) {
         const d = postDefs[k];
         if (!d || d.type === "VARIANT") continue;
@@ -8698,14 +9084,12 @@ ${usageJsx}
               console.warn(`[AutoProps] Could not delete redundant slot property ${k} on ${propertyHost.name}:`, delSlotErr);
             }
           }
-        } else if (!usedExistingKeys.has(k)) {
-          const clean = k.split("#")[0].trim().toLowerCase();
-          if (!usedPropNames.has(clean)) {
-            try {
-              propertyHost.deleteComponentProperty(k);
-            } catch (delErr) {
-              console.warn(`[AutoProps] Could not delete obsolete property ${k} on ${propertyHost.name}:`, delErr);
-            }
+        } else if (!usedKeys.has(k)) {
+          detachReferencesToKey(k);
+          try {
+            propertyHost.deleteComponentProperty(k);
+          } catch (delErr) {
+            console.warn(`[AutoProps] Could not delete obsolete property ${k} on ${propertyHost.name}:`, delErr);
           }
         }
       }
@@ -8831,21 +9215,28 @@ ${usageJsx}
           await figma.loadAllPagesAsync();
         }
         const screensPage = getOrCreateTargetPage("screens");
-        if (typeof screensPage.loadAsync === "function") {
-          await screensPage.loadAsync();
-        }
-        for (const screenNode of screenNodes) {
-          try {
-            screensPage.appendChild(screenNode);
-            movedScreenNodes.push(screenNode);
-          } catch (err) {
-            console.warn(`Could not move "${screenNode.name}" to "${screensPage.name}":`, err);
+        if (!screensPage) {
+          figma.notify(
+            'Figma Starter plan 3-page limit \u2014 cannot create "\u{1F537} Screens" page.',
+            { error: true }
+          );
+        } else {
+          if (typeof screensPage.loadAsync === "function") {
+            await screensPage.loadAsync();
           }
-        }
-        if (movedScreenNodes.length > 0) {
-          const movedSet = new Set(movedScreenNodes);
-          nodes = nodes.filter((n) => !movedSet.has(n));
-          await organizeElementsOnCanvas(true, screensPage, resolvedLayoutMode);
+          for (const screenNode of screenNodes) {
+            try {
+              screensPage.appendChild(screenNode);
+              movedScreenNodes.push(screenNode);
+            } catch (err) {
+              console.warn(`Could not move "${screenNode.name}" to "${screensPage.name}":`, err);
+            }
+          }
+          if (movedScreenNodes.length > 0) {
+            const movedSet = new Set(movedScreenNodes);
+            nodes = nodes.filter((n) => !movedSet.has(n));
+            await organizeElementsOnCanvas(true, screensPage, resolvedLayoutMode);
+          }
         }
       }
     }
@@ -8975,9 +9366,9 @@ ${usageJsx}
       return false;
     }
     const trimmed = (node.name || "").trim();
-    return /^screen(?=$|[^a-z])/i.test(trimmed);
+    return /(?:^|[^a-z])screens?(?=$|[^a-z])/i.test(trimmed) || /[a-z]Screens?(?=$|[^a-z])/.test(trimmed);
   }
-  function getOrCreateTargetPage(pageType = "components") {
+  function findExistingTargetPage(pageType = "components") {
     const isScreens = pageType === "screens";
     const TARGET_PAGE_NAME = isScreens ? "    \u{1F537} Screens" : "    \u{1F537} Components";
     let targetPage = figma.root.children.find((p) => p.name === TARGET_PAGE_NAME);
@@ -9002,11 +9393,25 @@ ${usageJsx}
         return isScreens ? clean === "screens" || clean === "screen" : clean === "components" || clean === "component";
       });
     }
+    return targetPage || null;
+  }
+  function getOrCreateTargetPage(pageType = "components") {
+    const isScreens = pageType === "screens";
+    const TARGET_PAGE_NAME = isScreens ? "    \u{1F537} Screens" : "    \u{1F537} Components";
+    let targetPage = findExistingTargetPage(pageType);
     if (!targetPage) {
-      targetPage = figma.createPage();
-      targetPage.name = TARGET_PAGE_NAME;
+      try {
+        targetPage = figma.createPage();
+        targetPage.name = TARGET_PAGE_NAME;
+      } catch (err) {
+        console.warn(`[Canvas] Could not create target page "${TARGET_PAGE_NAME}":`, err);
+        return null;
+      }
     } else if (targetPage.name !== TARGET_PAGE_NAME) {
-      targetPage.name = TARGET_PAGE_NAME;
+      try {
+        targetPage.name = TARGET_PAGE_NAME;
+      } catch (_) {
+      }
     }
     return targetPage;
   }
@@ -9052,6 +9457,12 @@ ${usageJsx}
     const hasComponentNodes = allNodesToMove.some((n) => !isScreenLibraryNode(n));
     const screensTargetPage = hasScreenNodes ? getOrCreateTargetPage("screens") : null;
     const componentsTargetPage = hasComponentNodes ? getOrCreateTargetPage("components") : null;
+    if (hasScreenNodes && !screensTargetPage || hasComponentNodes && !componentsTargetPage) {
+      figma.notify(
+        'Cannot create target page (Figma Starter plan 3-page limit). Rename an existing page to "Components" or "Screens".',
+        { error: true }
+      );
+    }
     if (screensTargetPage && typeof screensTargetPage.loadAsync === "function") {
       await screensTargetPage.loadAsync();
     }
@@ -9069,6 +9480,7 @@ ${usageJsx}
     for (const node of allNodesToMove) {
       const isScreen = isScreenLibraryNode(node);
       const targetPage = isScreen ? screensTargetPage : componentsTargetPage;
+      if (!targetPage) continue;
       const nodePage = getEnclosingPage(node);
       if (nodePage && nodePage.id === targetPage.id) {
         continue;
@@ -9080,6 +9492,9 @@ ${usageJsx}
     }
     if (transfers.length === 0) {
       const focusPage = screensTargetPage && !componentsTargetPage ? screensTargetPage : componentsTargetPage;
+      if (!focusPage) {
+        return;
+      }
       const pageLabel = isLibraryScreensPage(focusPage) ? '"    \u{1F537} Screens"' : "components";
       figma.notify(`Selected element(s) are already on the ${pageLabel} page! \u2139\uFE0F`);
       figma.currentPage = focusPage;
@@ -9277,7 +9692,7 @@ ${usageJsx}
     }
     return targets;
   }
-  async function resolveComponentSetConflicts(compSet) {
+  function resolveComponentSetConflictsSync(compSet) {
     var _a;
     if (!compSet || compSet.type !== "COMPONENT_SET") return 0;
     const variants = compSet.children.filter((c) => c.type === "COMPONENT");
@@ -9411,6 +9826,178 @@ ${usageJsx}
     }
     return resolvedCount;
   }
+  async function resolveComponentSetConflicts(compSet) {
+    return resolveComponentSetConflictsSync(compSet);
+  }
+  function sanitizeSingleComponentTargetSync(target) {
+    let totalRenamed = 0;
+    try {
+      if (target.type === "COMPONENT_SET") {
+        const compSet = target;
+        try {
+          resolveComponentSetConflictsSync(compSet);
+        } catch (errConflicts) {
+          console.warn("resolveComponentSetConflictsSync error:", errConflicts);
+        }
+        const seenNames = /* @__PURE__ */ new Set();
+        for (const child of compSet.children) {
+          if (child.type === "COMPONENT" && child.name) {
+            const parts = child.name.split(",").map((part) => {
+              const eqIdx = part.indexOf("=");
+              if (eqIdx === -1) {
+                return toPascalCase(part.trim());
+              }
+              const k = part.substring(0, eqIdx).trim();
+              const v = part.substring(eqIdx + 1).trim();
+              const pascalK = /^property\s*\d+$/i.test(k) ? "Type" : toPascalCase(k);
+              const pascalV = toPascalCase(v);
+              return pascalK ? `${pascalK}=${pascalV}` : `${k}=${pascalV}`;
+            });
+            let newName = parts.join(", ");
+            if (seenNames.has(newName.toLowerCase())) {
+              let counter = 2;
+              let candidate = `${newName} ${counter}`;
+              while (seenNames.has(candidate.toLowerCase())) {
+                counter++;
+                candidate = `${newName} ${counter}`;
+              }
+              newName = candidate;
+            }
+            seenNames.add(newName.toLowerCase());
+            if (child.name !== newName) {
+              try {
+                child.name = newName;
+                totalRenamed++;
+              } catch (errChildName) {
+                console.warn(`Could not set child name to "${newName}":`, errChildName);
+              }
+            }
+          }
+        }
+        try {
+          reorderComponentSetVariants(compSet);
+        } catch (errReorder) {
+          console.warn("reorderComponentSetVariants error:", errReorder);
+        }
+      }
+      if (typeof target.editComponentProperty === "function") {
+        if (target.type === "COMPONENT" && target.parent && target.parent.type === "COMPONENT_SET") {
+          return totalRenamed;
+        }
+        let changed = true;
+        let iterations = 0;
+        while (changed && iterations < 30) {
+          changed = false;
+          iterations++;
+          let defs = {};
+          try {
+            defs = safeGetComponentPropertyDefinitions(target);
+          } catch (_) {
+            break;
+          }
+          if (!defs || Object.keys(defs).length === 0) break;
+          for (const propKey of Object.keys(defs)) {
+            const def = defs[propKey];
+            const rawName = propKey.split("#")[0].trim();
+            const pascalName = /^property\s*\d+$/i.test(rawName) ? "Type" : toPascalCase(rawName);
+            const needsNameChange = pascalName && pascalName !== rawName;
+            let needsValueChange = false;
+            let pascalDefaultValue = void 0;
+            if (def.type === "VARIANT" && typeof def.defaultValue === "string") {
+              const val = toPascalCase(def.defaultValue);
+              if (val && val !== def.defaultValue) {
+                needsValueChange = true;
+                pascalDefaultValue = val;
+              }
+            } else if (def.type === "TEXT") {
+              const targetTextVal = pascalName || rawName;
+              if (targetTextVal && def.defaultValue !== targetTextVal) {
+                needsValueChange = true;
+                pascalDefaultValue = targetTextVal;
+              }
+            }
+            if (needsNameChange || needsValueChange) {
+              const updatePayload = {};
+              if (needsNameChange) updatePayload.name = pascalName;
+              if (needsValueChange && pascalDefaultValue) updatePayload.defaultValue = pascalDefaultValue;
+              let success = false;
+              try {
+                target.editComponentProperty(propKey, updatePayload);
+                success = true;
+              } catch (err1) {
+                try {
+                  target.editComponentProperty(rawName, updatePayload);
+                  success = true;
+                } catch (err2) {
+                  if (needsValueChange && updatePayload.defaultValue) {
+                    try {
+                      target.editComponentProperty(propKey, { defaultValue: updatePayload.defaultValue });
+                      success = true;
+                    } catch (errVal1) {
+                      try {
+                        target.editComponentProperty(rawName, { defaultValue: updatePayload.defaultValue });
+                        success = true;
+                      } catch (errVal2) {
+                      }
+                    }
+                  }
+                  if (!success && needsNameChange && updatePayload.name) {
+                    try {
+                      target.editComponentProperty(propKey, { name: updatePayload.name });
+                      success = true;
+                    } catch (err3) {
+                      try {
+                        target.editComponentProperty(rawName, { name: updatePayload.name });
+                        success = true;
+                      } catch (err4) {
+                        console.warn(`Could not rename component property "${propKey}" on "${target.name}":`, err4);
+                      }
+                    }
+                  }
+                }
+              }
+              if (success) {
+                totalRenamed++;
+                changed = true;
+                break;
+              }
+            }
+          }
+        }
+        try {
+          purgeIgnoredPropertiesAndReferencesSync(target);
+          const finalDefs = safeGetComponentPropertyDefinitions(target);
+          const nonVariantKeys = Object.keys(finalDefs).filter((k) => finalDefs[k] && finalDefs[k].type !== "VARIANT");
+          if (nonVariantKeys.length > 1) {
+            const variants = target.type === "COMPONENT_SET" ? target.children.filter((c) => c.type === "COMPONENT") : [target];
+            cleanRebuildComponentProperties(target, variants, {
+              enableText: false,
+              enableInstanceSwap: false,
+              enableBoolean: false,
+              enableSlotExtract: true,
+              enableNestedInstances: false
+            });
+          }
+        } catch (errSortProps) {
+          console.warn(`Could not sort component properties on "${target.name}":`, errSortProps);
+        }
+      }
+    } catch (errTarget) {
+      console.warn(`Error sanitizing component properties for target "${target.name}":`, errTarget);
+    }
+    return totalRenamed;
+  }
+  function sanitizeComponentPropertiesSync(root) {
+    if (!root) return 0;
+    const nodes = Array.isArray(root) ? root : [root];
+    const targets = collectComponentTargets(nodes);
+    let totalRenamed = 0;
+    for (const target of targets) {
+      if (!target) continue;
+      totalRenamed += sanitizeSingleComponentTargetSync(target);
+    }
+    return totalRenamed;
+  }
   async function sanitizeComponentProperties(root) {
     if (!root) return 0;
     const nodes = Array.isArray(root) ? root : [root];
@@ -9423,160 +10010,7 @@ ${usageJsx}
         await yieldToMain();
       }
       targetIdx++;
-      try {
-        if (target.type === "COMPONENT_SET") {
-          const compSet = target;
-          try {
-            await resolveComponentSetConflicts(compSet);
-          } catch (errConflicts) {
-            console.warn("resolveComponentSetConflicts error:", errConflicts);
-          }
-          const seenNames = /* @__PURE__ */ new Set();
-          for (const child of compSet.children) {
-            if (child.type === "COMPONENT" && child.name) {
-              const parts = child.name.split(",").map((part) => {
-                const eqIdx = part.indexOf("=");
-                if (eqIdx === -1) {
-                  return toPascalCase(part.trim());
-                }
-                const k = part.substring(0, eqIdx).trim();
-                const v = part.substring(eqIdx + 1).trim();
-                const pascalK = /^property\s*\d+$/i.test(k) ? "Type" : toPascalCase(k);
-                const pascalV = toPascalCase(v);
-                return pascalK ? `${pascalK}=${pascalV}` : `${k}=${pascalV}`;
-              });
-              let newName = parts.join(", ");
-              if (seenNames.has(newName.toLowerCase())) {
-                let counter = 2;
-                let candidate = `${newName} ${counter}`;
-                while (seenNames.has(candidate.toLowerCase())) {
-                  counter++;
-                  candidate = `${newName} ${counter}`;
-                }
-                newName = candidate;
-              }
-              seenNames.add(newName.toLowerCase());
-              if (child.name !== newName) {
-                try {
-                  child.name = newName;
-                  totalRenamed++;
-                } catch (errChildName) {
-                  console.warn(`Could not set child name to "${newName}":`, errChildName);
-                }
-              }
-            }
-          }
-          try {
-            reorderComponentSetVariants(compSet);
-          } catch (errReorder) {
-            console.warn("reorderComponentSetVariants error:", errReorder);
-          }
-        }
-        if (typeof target.editComponentProperty === "function") {
-          if (target.type === "COMPONENT" && target.parent && target.parent.type === "COMPONENT_SET") {
-            continue;
-          }
-          let changed = true;
-          let iterations = 0;
-          while (changed && iterations < 30) {
-            changed = false;
-            iterations++;
-            let defs = {};
-            try {
-              defs = safeGetComponentPropertyDefinitions(target);
-            } catch (_) {
-              break;
-            }
-            if (!defs || Object.keys(defs).length === 0) break;
-            for (const propKey of Object.keys(defs)) {
-              const def = defs[propKey];
-              const rawName = propKey.split("#")[0].trim();
-              const pascalName = /^property\s*\d+$/i.test(rawName) ? "Type" : toPascalCase(rawName);
-              const needsNameChange = pascalName && pascalName !== rawName;
-              let needsValueChange = false;
-              let pascalDefaultValue = void 0;
-              if (def.type === "VARIANT" && typeof def.defaultValue === "string") {
-                const val = toPascalCase(def.defaultValue);
-                if (val && val !== def.defaultValue) {
-                  needsValueChange = true;
-                  pascalDefaultValue = val;
-                }
-              } else if (def.type === "TEXT") {
-                const targetTextVal = pascalName || rawName;
-                if (targetTextVal && def.defaultValue !== targetTextVal) {
-                  needsValueChange = true;
-                  pascalDefaultValue = targetTextVal;
-                }
-              }
-              if (needsNameChange || needsValueChange) {
-                const updatePayload = {};
-                if (needsNameChange) updatePayload.name = pascalName;
-                if (needsValueChange && pascalDefaultValue) updatePayload.defaultValue = pascalDefaultValue;
-                let success = false;
-                try {
-                  target.editComponentProperty(propKey, updatePayload);
-                  success = true;
-                } catch (err1) {
-                  try {
-                    target.editComponentProperty(rawName, updatePayload);
-                    success = true;
-                  } catch (err2) {
-                    if (needsValueChange && updatePayload.defaultValue) {
-                      try {
-                        target.editComponentProperty(propKey, { defaultValue: updatePayload.defaultValue });
-                        success = true;
-                      } catch (errVal1) {
-                        try {
-                          target.editComponentProperty(rawName, { defaultValue: updatePayload.defaultValue });
-                          success = true;
-                        } catch (errVal2) {
-                        }
-                      }
-                    }
-                    if (!success && needsNameChange && updatePayload.name) {
-                      try {
-                        target.editComponentProperty(propKey, { name: updatePayload.name });
-                        success = true;
-                      } catch (err3) {
-                        try {
-                          target.editComponentProperty(rawName, { name: updatePayload.name });
-                          success = true;
-                        } catch (err4) {
-                          console.warn(`Could not rename component property "${propKey}" on "${target.name}":`, err4);
-                        }
-                      }
-                    }
-                  }
-                }
-                if (success) {
-                  totalRenamed++;
-                  changed = true;
-                  break;
-                }
-              }
-            }
-          }
-          try {
-            await purgeIgnoredPropertiesAndReferences(target);
-            const finalDefs = safeGetComponentPropertyDefinitions(target);
-            const nonVariantKeys = Object.keys(finalDefs).filter((k) => finalDefs[k] && finalDefs[k].type !== "VARIANT");
-            if (nonVariantKeys.length > 1) {
-              const variants = target.type === "COMPONENT_SET" ? target.children.filter((c) => c.type === "COMPONENT") : [target];
-              cleanRebuildComponentProperties(target, variants, {
-                enableText: false,
-                enableInstanceSwap: false,
-                enableBoolean: false,
-                enableSlotExtract: true,
-                enableNestedInstances: false
-              });
-            }
-          } catch (errSortProps) {
-            console.warn(`Could not sort component properties on "${target.name}":`, errSortProps);
-          }
-        }
-      } catch (errTarget) {
-        console.warn(`Error sanitizing component properties for target "${target.name}":`, errTarget);
-      }
+      totalRenamed += sanitizeSingleComponentTargetSync(target);
     }
     return totalRenamed;
   }
@@ -9614,6 +10048,677 @@ ${usageJsx}
         await sanitizeInstanceProperties(child, visited, progress);
       }
     }
+  }
+
+  // src/renamer/namingRules.ts
+  var KNOWN_SEMANTIC_TEXT_ROLES = [
+    // Typography & editorial hierarchy
+    "Display",
+    "Headline",
+    "Heading",
+    "Subheading",
+    "Title",
+    "Subtitle",
+    "SectionTitle",
+    "CardTitle",
+    "ModalTitle",
+    "DialogTitle",
+    "AlertTitle",
+    "Eyebrow",
+    "Overline",
+    "Kicker",
+    "Lead",
+    "Description",
+    "Summary",
+    "Excerpt",
+    "Body",
+    "BodyText",
+    "Caption",
+    "Footnote",
+    "Note",
+    "Quote",
+    "Microcopy",
+    // Numeric, counters, pricing & metrics
+    "Number",
+    "StepNumber",
+    "PageNumber",
+    "ItemNumber",
+    "OrderNumber",
+    "PolicyNumber",
+    "PhoneNumber",
+    "AccountNumber",
+    "CardNumber",
+    "Index",
+    "Rank",
+    "Count",
+    "Counter",
+    "BadgeCount",
+    "CharacterCount",
+    "Price",
+    "OldPrice",
+    "SalePrice",
+    "OriginalPrice",
+    "MonthlyPrice",
+    "AnnualPrice",
+    "Amount",
+    "Total",
+    "Subtotal",
+    "Tax",
+    "Fee",
+    "Discount",
+    "Savings",
+    "Currency",
+    "Percentage",
+    "Percent",
+    "Rate",
+    "Score",
+    "Rating",
+    "Metric",
+    "MetricValue",
+    "MetricLabel",
+    "Stat",
+    "StatValue",
+    "StatLabel",
+    "Quantity",
+    "Qty",
+    "Unit",
+    "Delta",
+    "Trend",
+    "Balance",
+    "Limit",
+    // Forms, controls & interactive labels
+    "Label",
+    "FieldLabel",
+    "Value",
+    "InputValue",
+    "Placeholder",
+    "HelperText",
+    "Hint",
+    "ErrorMessage",
+    "ErrorText",
+    "WarningText",
+    "SuccessText",
+    "InfoText",
+    "ValidationMessage",
+    "RequiredIndicator",
+    "OptionalTag",
+    "Prefix",
+    "Suffix",
+    "ButtonText",
+    "ButtonLabel",
+    "ActionLabel",
+    "LinkText",
+    "Link",
+    "TabLabel",
+    "NavLabel",
+    "StepLabel",
+    "OptionLabel",
+    "MenuLabel",
+    "TooltipText",
+    "BreadcrumbLabel",
+    // Metadata, status, tags & identity
+    "MetaText",
+    "Metadata",
+    "Status",
+    "StatusText",
+    "BadgeText",
+    "BadgeLabel",
+    "Tag",
+    "TagLabel",
+    "Category",
+    "Timestamp",
+    "Date",
+    "Time",
+    "DateTime",
+    "Duration",
+    "Period",
+    "Schedule",
+    "DueDate",
+    "Shortcut",
+    "Key",
+    "Code",
+    "Version",
+    "Author",
+    "Name",
+    "FullName",
+    "FirstName",
+    "LastName",
+    "Username",
+    "Handle",
+    "Initials",
+    "Role",
+    "Company",
+    "Department",
+    "Email",
+    "Phone",
+    "Address",
+    "Location",
+    "Url",
+    "Domain",
+    "Source",
+    "Channel",
+    "Message",
+    "AlertDescription",
+    "NotificationText",
+    // Icon fonts (Material Symbols / Icon styles)
+    "Icon",
+    "LeadingIcon",
+    "TrailingIcon"
+  ];
+  var KNOWN_SEMANTIC_TEXT_LOOKUP = new Map(
+    KNOWN_SEMANTIC_TEXT_ROLES.map((role) => [role.toLowerCase(), role])
+  );
+  var KNOWN_SEMANTIC_FRAME_ROLES = [
+    // Top-level structural landmarks
+    "Header",
+    "Subheader",
+    "Body",
+    "Footer",
+    "Sidebar",
+    "Aside",
+    "Main",
+    "Hero",
+    "Toolbar",
+    "TopBar",
+    "BottomBar",
+    "AppBar",
+    "NavBar",
+    "Breadcrumb",
+    "Pagination",
+    "Stepper",
+    "Accordion",
+    "Drawer",
+    "Banner",
+    "Alert",
+    "Toast",
+    "Popover",
+    "Tooltip",
+    "ModalHeader",
+    "ModalBody",
+    "ModalFooter",
+    "CardHeader",
+    "CardBody",
+    "CardFooter",
+    "DialogHeader",
+    "DialogBody",
+    "DialogFooter",
+    // Semantic content & layout groups
+    "HeadingGroup",
+    "TitleGroup",
+    "HeaderRow",
+    "HeaderGroup",
+    "TitleRow",
+    "TextStack",
+    "TextGroup",
+    "CopyGroup",
+    "TextRow",
+    "InlineTextRow",
+    "FooterRow",
+    "MetaRow",
+    "MetaGroup",
+    "InfoRow",
+    "InfoGroup",
+    "DetailRow",
+    "Details",
+    "DetailsGroup",
+    "Summary",
+    "SummaryRow",
+    "KeyValueRow",
+    "SplitRow",
+    "MainRow",
+    "MainGroup",
+    "PriceGroup",
+    "MetricGroup",
+    "StatGroup",
+    "ValueGroup",
+    "AuthorRow",
+    "UserInfo",
+    "ProfileHeader",
+    "FieldLabel",
+    "FieldDescription",
+    "FieldHeader",
+    "FieldFooter",
+    "FieldRow",
+    "FieldGroup",
+    "FieldControl",
+    "InputBox",
+    "InputRow",
+    "InputGroup",
+    "FormActions",
+    "FormFields",
+    "SearchBar",
+    "FilterBar",
+    "SortBar",
+    "LeadingGroup",
+    "TrailingGroup",
+    "Leading",
+    "Trailing",
+    "PrefixFrame",
+    "SuffixFrame",
+    "Addon",
+    "LeadingAddon",
+    "TrailingAddon",
+    // Actions & navigation
+    "Actions",
+    "ActionBar",
+    "ActionRow",
+    "ActionGroup",
+    "HeaderActions",
+    "FooterActions",
+    "ButtonGroup",
+    "Controls",
+    "ControlGroup",
+    "LinkGroup",
+    "NavList",
+    "NavGroup",
+    "MenuList",
+    "TabList",
+    "TabGroup",
+    "StepList",
+    "StepsGroup",
+    "BreadcrumbList",
+    // Homogeneous repeating collections (.map() loops)
+    "CardGroup",
+    "CardList",
+    "CardGrid",
+    "ItemGroup",
+    "ItemList",
+    "ItemGrid",
+    "BadgeGroup",
+    "TagGroup",
+    "ChipGroup",
+    "AvatarGroup",
+    "MediaGrid",
+    "OptionList",
+    "FeatureList",
+    "IndicatorsRow",
+    "MarkersRow",
+    // Media, badges & visual primitives
+    "Media",
+    "MediaFrame",
+    "ImageFrame",
+    "Thumbnail",
+    "Avatar",
+    "AvatarFrame",
+    "Logo",
+    "BrandMark",
+    "IconFrame",
+    "LeadingIconFrame",
+    "TrailingIconFrame",
+    "Badge",
+    "BadgeFrame",
+    "NumberBadge",
+    "StepBadge",
+    "CountBadge",
+    "IconBadge",
+    "Pill",
+    "Chip",
+    "LabelFrame",
+    "TextContainer",
+    "NumberContainer",
+    "TitleContainer",
+    "LabelContainer",
+    "ControlContainer",
+    "Indicator",
+    "StepIndicator",
+    "Divider",
+    "Separator",
+    "Track",
+    "ProgressBar",
+    "Fill",
+    "Bar",
+    "Thumb",
+    "Handle",
+    "Marker",
+    "Dot",
+    "StepItem",
+    "Surface",
+    "Overlay",
+    "PlaceholderBox",
+    "CheckboxFrame",
+    "RadioFrame",
+    "SwitchTrack"
+  ];
+  var KNOWN_SEMANTIC_FRAME_LOOKUP = new Map(
+    KNOWN_SEMANTIC_FRAME_ROLES.map((role) => [role.toLowerCase(), role])
+  );
+  var VAGUE_WORKING_FRAME_NAMES = /* @__PURE__ */ new Set([
+    "content",
+    "contents",
+    "maincontent",
+    "innercontent",
+    "bodycontent",
+    "cardcontent",
+    "modalcontent",
+    "dialogcontent",
+    "itemcontent",
+    "textcontent",
+    "framecontent",
+    "contentbox",
+    "contentarea",
+    "contentcontainer",
+    "contentwrapper",
+    "contentstack",
+    "contentrow",
+    "contentgroup",
+    "contentframe",
+    "contentblock",
+    "contentholder",
+    "container",
+    "containers",
+    "containerstack",
+    "containerrow",
+    "containerbox",
+    "wrapper",
+    "wrap",
+    "rowwrapper",
+    "iconwrapper",
+    "mediawrapper",
+    "leadingiconwrapper",
+    "trailingiconwrapper",
+    "box",
+    "holder",
+    "inner",
+    "outer",
+    "block",
+    "area",
+    "part",
+    "thing",
+    "div",
+    "span",
+    "section",
+    "layout",
+    "autolayout",
+    "flex",
+    "grid",
+    "row",
+    "col",
+    "column",
+    "stack",
+    "frame",
+    "group",
+    "groupcontainer",
+    "layer",
+    "element",
+    "item",
+    "items",
+    "node",
+    "left",
+    "right",
+    "top",
+    "bottom",
+    "center",
+    "middle",
+    "side",
+    "leftside",
+    "rightside",
+    "data",
+    "info",
+    "stuff",
+    "misc",
+    "new",
+    "temp",
+    "tmp",
+    "test",
+    "untitled",
+    "draft",
+    "copy",
+    "rectangle",
+    "vector",
+    "ellipse",
+    "line",
+    "star",
+    "polygon",
+    "shape",
+    // Common Polish working placeholder names
+    "zawartosc",
+    "tresc",
+    "kontener",
+    "ramka",
+    "grupa",
+    "sekcja",
+    "blok",
+    "obszar",
+    "element",
+    "gora",
+    "dol",
+    "lewa",
+    "prawa",
+    "srodek",
+    "tekst",
+    "napis",
+    "kopia",
+    "warstwa"
+  ]);
+  var VAGUE_WORKING_TEXT_NAMES = /* @__PURE__ */ new Set([
+    "text",
+    "txt",
+    "copy",
+    "content",
+    "string",
+    "lorem",
+    "loremipsum",
+    "sample",
+    "sampletext",
+    "dummy",
+    "dummytext",
+    "paragraph",
+    "words",
+    "info",
+    "data",
+    "item",
+    "element",
+    "layer",
+    "frame",
+    "group",
+    "new",
+    "temp",
+    "tmp",
+    "test",
+    "untitled",
+    "draft",
+    "tekst",
+    "napis",
+    "tresc",
+    "kopia",
+    "warstwa"
+  ]);
+  var BANNED_OUTPUT_FRAME_NAMES = /* @__PURE__ */ new Set([
+    "content",
+    "contents",
+    "maincontent",
+    "innercontent",
+    "contentbox",
+    "contentarea",
+    "contentcontainer",
+    "contentwrapper",
+    "contentstack",
+    "contentrow",
+    "container",
+    "containerstack",
+    "containerrow",
+    "wrapper",
+    "rowwrapper",
+    "iconwrapper",
+    "mediawrapper",
+    "leadingiconwrapper",
+    "trailingiconwrapper",
+    "box",
+    "div",
+    "span",
+    "stack",
+    "row",
+    "column",
+    "col",
+    "frame",
+    "group",
+    "layer",
+    "element",
+    "inner",
+    "outer",
+    "holder",
+    "block",
+    "area",
+    "backdrop"
+  ]);
+  function normalizeForComparison(str) {
+    if (!str) return "";
+    return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "l").toLowerCase().replace(/[^a-z0-9]/g, "");
+  }
+  function isVagueFrameWorkingName(name) {
+    if (!name) return true;
+    const trimmed = name.trim();
+    if (!trimmed) return true;
+    const norm = normalizeForComparison(trimmed);
+    if (!norm) return true;
+    if (VAGUE_WORKING_FRAME_NAMES.has(norm)) return true;
+    const withoutTrailingDigits = norm.replace(/\d+$/, "");
+    if (withoutTrailingDigits && VAGUE_WORKING_FRAME_NAMES.has(withoutTrailingDigits)) {
+      return true;
+    }
+    if (/^(frame|group|rectangle|vector|ellipse|line|star|polygon|auto\s*layout|container|content|box|wrapper|div|element|stack|row|column|col|section|block|layer|copy)[\s\d_#-]*$/i.test(trimmed)) {
+      return true;
+    }
+    return false;
+  }
+  function isVagueTextWorkingName(name) {
+    if (!name) return true;
+    const trimmed = name.trim();
+    if (!trimmed) return true;
+    const norm = normalizeForComparison(trimmed);
+    if (!norm) return true;
+    if (VAGUE_WORKING_TEXT_NAMES.has(norm)) return true;
+    const withoutTrailingDigits = norm.replace(/\d+$/, "");
+    if (withoutTrailingDigits && VAGUE_WORKING_TEXT_NAMES.has(withoutTrailingDigits)) {
+      return true;
+    }
+    return false;
+  }
+  function isNameDerivedFromCharacters(nodeName, characters) {
+    if (!nodeName || !characters) return false;
+    const normName = normalizeForComparison(nodeName);
+    const normChars = normalizeForComparison(characters);
+    if (!normName || !normChars) return false;
+    if (KNOWN_SEMANTIC_TEXT_LOOKUP.has(normName)) {
+      const trimmedChars = characters.trim().toLowerCase();
+      if (trimmedChars.length <= 30) {
+        return false;
+      }
+    }
+    if (normName === normChars) return true;
+    if (normName.length >= 3 && normChars.startsWith(normName)) return true;
+    if (normChars.length >= 3 && normName.startsWith(normChars)) return true;
+    return false;
+  }
+  function isCleanCustomIdentifier(rawName) {
+    if (!rawName) return false;
+    const trimmed = rawName.trim();
+    if (trimmed.length < 2 || trimmed.length > 32) return false;
+    if (/[^\x20-\x7E]/.test(trimmed)) return false;
+    if (/[^a-zA-Z0-9\s_-]/.test(trimmed)) return false;
+    if (/^\d/.test(trimmed)) return false;
+    if (/[\s_-]\d+$/.test(trimmed)) return false;
+    const words = trimmed.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[\s_-]+/).filter(Boolean);
+    if (words.length === 0 || words.length > 3) return false;
+    const pascal = sanitizePascalCase(trimmed);
+    if (!pascal || pascal.length < 2 || pascal.length > 28) return false;
+    return true;
+  }
+  function isSafeGeneratedFrameName(name, allowSlot = false) {
+    if (!name) return false;
+    const trimmed = name.trim();
+    if (!trimmed || trimmed.length > 28) return false;
+    const lower = trimmed.toLowerCase();
+    if (BANNED_OUTPUT_FRAME_NAMES.has(lower)) return false;
+    if (!allowSlot && lower.includes("slot")) return false;
+    if (isIgnoredName(trimmed)) return false;
+    return true;
+  }
+  function classifyTextAuthorIntent(rawName, characters) {
+    const trimmed = (rawName || "").trim();
+    if (!trimmed) {
+      return { intent: "default", normalizedName: null };
+    }
+    if (isVagueTextWorkingName(trimmed)) {
+      return { intent: "upgrade", normalizedName: null };
+    }
+    const norm = normalizeForComparison(trimmed);
+    const knownRole = KNOWN_SEMANTIC_TEXT_LOOKUP.get(norm);
+    if (knownRole) {
+      const charsLower = (characters || "").trim().toLowerCase();
+      if (charsLower.length > 30 && charsLower.startsWith(trimmed.toLowerCase())) {
+        return { intent: "default", normalizedName: null };
+      }
+      return { intent: "preserve", normalizedName: knownRole };
+    }
+    if (isNameDerivedFromCharacters(trimmed, characters)) {
+      return { intent: "default", normalizedName: null };
+    }
+    if (isCleanCustomIdentifier(trimmed)) {
+      const pascal = toPascalCase(trimmed);
+      if (pascal && pascal.length <= 28 && !isIgnoredName(pascal) && !VAGUE_WORKING_TEXT_NAMES.has(pascal.toLowerCase())) {
+        return { intent: "preserve", normalizedName: pascal };
+      }
+    }
+    return { intent: "default", normalizedName: null };
+  }
+  function classifyFrameAuthorIntent(rawName, isSlotNode = false) {
+    const trimmed = (rawName || "").trim();
+    if (!trimmed) {
+      return { intent: "upgrade", normalizedName: null };
+    }
+    if (isSlotNode || /^slot(\s+\d+)?$/i.test(trimmed)) {
+      return { intent: "preserve", normalizedName: /^slot$/i.test(trimmed) ? "Slot" : trimmed };
+    }
+    const lower = trimmed.toLowerCase();
+    if (lower === "leadingslot" || lower === "leading slot") return { intent: "preserve", normalizedName: "LeadingSlot" };
+    if (lower === "trailingslot" || lower === "trailing slot") return { intent: "preserve", normalizedName: "TrailingSlot" };
+    if (lower === "bottomslot" || lower === "bottom slot") return { intent: "preserve", normalizedName: "BottomSlot" };
+    return { intent: "upgrade", normalizedName: null };
+  }
+  function stripRedundantComponentPrefix(candidateName, rootComponentName) {
+    if (!candidateName || !rootComponentName) return candidateName;
+    const segments = rootComponentName.split("/").map((s) => s.trim()).filter(Boolean);
+    const lastSegment = segments.length > 0 ? segments[segments.length - 1] : rootComponentName;
+    const cleanRoot = sanitizePascalCase(lastSegment.split(",")[0].split("=")[0].trim());
+    if (!cleanRoot || cleanRoot.length < 3) return candidateName;
+    if (candidateName.length > cleanRoot.length + 2 && candidateName.startsWith(cleanRoot)) {
+      const remainder = candidateName.slice(cleanRoot.length);
+      if (remainder && /^[A-Z]/.test(remainder) && KNOWN_SEMANTIC_FRAME_LOOKUP.has(remainder.toLowerCase())) {
+        return remainder;
+      }
+    }
+    return candidateName;
+  }
+  function resolveAncestorCollision(candidateName, ancestorNames, layoutMode, containsText) {
+    if (!candidateName || !ancestorNames || ancestorNames.length === 0) return candidateName;
+    const ancestorSet = new Set(ancestorNames.map((a) => (a || "").trim().toLowerCase()).filter(Boolean));
+    const candLower = candidateName.toLowerCase();
+    if (!ancestorSet.has(candLower)) {
+      return candidateName;
+    }
+    const cascadeFallbacks = {
+      header: ["HeaderRow", "TitleGroup", "HeadingGroup", "RowStack", "ColumnStack"],
+      headerrow: ["TitleGroup", "LeadingGroup", "RowStack"],
+      body: ["DetailsGroup", "MainGroup", "TextStack", "ColumnStack", "RowStack"],
+      footer: ["FooterRow", "MetaRow", "ActionGroup", "RowStack", "ColumnStack"],
+      footerrow: ["MetaRow", "ActionGroup", "RowStack"],
+      actions: ["ButtonGroup", "ActionGroup", "ControlGroup", "RowStack"],
+      actionbar: ["ButtonGroup", "ActionGroup", "RowStack"],
+      textstack: ["HeadingGroup", "TextGroup", "CopyGroup", "ColumnStack"],
+      headinggroup: ["TitleGroup", "TextStack", "ColumnStack"],
+      inforow: ["DetailRow", "MetaRow", "RowStack"],
+      metarow: ["MetaGroup", "DetailRow", "RowStack"],
+      leadinggroup: ["TitleGroup", "InfoRow", "RowStack"],
+      trailinggroup: ["ActionGroup", "MetaRow", "RowStack"]
+    };
+    const candidates = cascadeFallbacks[candLower] || (layoutMode === "HORIZONTAL" ? containsText ? ["InfoRow", "DetailRow", "RowStack"] : ["RowStack", "ControlGroup"] : containsText ? ["DetailsGroup", "ColumnStack"] : ["ColumnStack"]);
+    for (const alt of candidates) {
+      if (!ancestorSet.has(alt.toLowerCase()) && isSafeGeneratedFrameName(alt, false)) {
+        return alt;
+      }
+    }
+    return layoutMode === "HORIZONTAL" ? "RowStack" : "ColumnStack";
   }
 
   // src/variables/autoBinder.ts
@@ -9669,6 +10774,45 @@ ${usageJsx}
     if (s.includes("thin")) return "thin";
     return s;
   }
+  function weightToNumeric(normalizedWeight) {
+    switch (normalizeFontWeight(normalizedWeight)) {
+      case "thin":
+        return 100;
+      case "extralight":
+        return 200;
+      case "light":
+        return 300;
+      case "regular":
+        return 400;
+      case "medium":
+        return 500;
+      case "semibold":
+        return 600;
+      case "bold":
+        return 700;
+      case "extrabold":
+        return 800;
+      case "black":
+        return 900;
+      default:
+        return 400;
+    }
+  }
+  function isCanonicalDsStyleName(name) {
+    return /^(?:default\/|display\/|heading\/|_stylized\/)/i.test((name || "").trim());
+  }
+  function isIconTextStyleName(name) {
+    return /(?:^|\/)icon\//i.test((name || "").trim());
+  }
+  function inferStyleDecoration(styleName, explicitDec) {
+    if (explicitDec === "UNDERLINE" || explicitDec === "STRIKETHROUGH" || explicitDec === "NONE") {
+      return explicitDec;
+    }
+    const lower = (styleName || "").toLowerCase();
+    if (lower.includes("underline")) return "UNDERLINE";
+    if (lower.includes("strikethrough") || lower.includes("strike")) return "STRIKETHROUGH";
+    return "NONE";
+  }
   function calculateLineHeightPx(fontSize, lineHeight) {
     if (!lineHeight) return null;
     if (lineHeight.unit === "PIXELS") {
@@ -9680,14 +10824,15 @@ ${usageJsx}
     return null;
   }
   async function extractStyleTypographyParams(style, consumerNode) {
-    var _a, _b, _c, _d, _e, _f;
+    var _a, _b, _c, _d, _e, _f, _g;
     let family = ((_a = style.fontName) == null ? void 0 : _a.family) || "";
     let styleName = ((_b = style.fontName) == null ? void 0 : _b.style) || "";
     let fontSize = style.fontSize;
     let lineHeightPx = calculateLineHeightPx(fontSize, style.lineHeight);
+    let modeSpecs = void 0;
     const boundVars = style.boundVariables;
     if (boundVars) {
-      async function resolveRawVarValue(varId) {
+      async function resolveRawVarValue(varId, preferredModeId) {
         let v = sessionAllVarsMap.get(varId);
         if (!v) {
           try {
@@ -9697,7 +10842,7 @@ ${usageJsx}
           }
         }
         if (!v) return null;
-        if (consumerNode && typeof v.resolveForConsumer === "function") {
+        if (!preferredModeId && consumerNode && typeof v.resolveForConsumer === "function") {
           try {
             const res = v.resolveForConsumer(consumerNode);
             if (res && res.value !== void 0 && res.value !== null) {
@@ -9706,7 +10851,16 @@ ${usageJsx}
           } catch (e) {
           }
         }
-        let val = Object.values(v.valuesByMode)[0];
+        let val = preferredModeId && v.valuesByMode[preferredModeId] !== void 0 ? v.valuesByMode[preferredModeId] : Object.values(v.valuesByMode)[0];
+        if (!preferredModeId && v.variableCollectionId) {
+          try {
+            const col = sessionAllColsMap.get(v.variableCollectionId) || await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId);
+            if (col && col.defaultModeId && v.valuesByMode[col.defaultModeId] !== void 0) {
+              val = v.valuesByMode[col.defaultModeId];
+            }
+          } catch (_) {
+          }
+        }
         if (val && typeof val === "object" && val.type === "VARIABLE_ALIAS") {
           return resolveRawVarValue(val.id);
         }
@@ -9723,13 +10877,17 @@ ${usageJsx}
         }
       }
       const fontStyleVarId = ((_d = boundVars.fontStyle) == null ? void 0 : _d.id) || boundVars.fontStyle;
-      if (fontStyleVarId && typeof fontStyleVarId === "string") {
+      const fontWeightVarId = ((_e = boundVars.fontWeight) == null ? void 0 : _e.id) || boundVars.fontWeight;
+      const activeWeightVarId = (typeof fontStyleVarId === "string" ? fontStyleVarId : void 0) || (typeof fontWeightVarId === "string" ? fontWeightVarId : void 0);
+      if (activeWeightVarId) {
         try {
-          const val = await resolveRawVarValue(fontStyleVarId);
+          const val = await resolveRawVarValue(activeWeightVarId);
           if (typeof val === "string" && val.trim().length > 0) {
             styleName = val.trim();
+          } else if (typeof val === "number" && val > 0) {
+            styleName = String(Math.round(val));
           } else {
-            let v = sessionAllVarsMap.get(fontStyleVarId);
+            let v = sessionAllVarsMap.get(activeWeightVarId);
             if (v) {
               const vName = v.name.toLowerCase();
               if (vName.includes("base") || vName.includes("regular")) styleName = "Regular";
@@ -9742,7 +10900,7 @@ ${usageJsx}
         } catch (e) {
         }
       }
-      const fontSizeVarId = ((_e = boundVars.fontSize) == null ? void 0 : _e.id) || boundVars.fontSize;
+      const fontSizeVarId = ((_f = boundVars.fontSize) == null ? void 0 : _f.id) || boundVars.fontSize;
       if (fontSizeVarId && typeof fontSizeVarId === "string") {
         try {
           const val = await resolveRawVarValue(fontSizeVarId);
@@ -9752,7 +10910,7 @@ ${usageJsx}
         } catch (e) {
         }
       }
-      const lineHeightVarId = ((_f = boundVars.lineHeight) == null ? void 0 : _f.id) || boundVars.lineHeight;
+      const lineHeightVarId = ((_g = boundVars.lineHeight) == null ? void 0 : _g.id) || boundVars.lineHeight;
       if (lineHeightVarId && typeof lineHeightVarId === "string") {
         try {
           const val = await resolveRawVarValue(lineHeightVarId);
@@ -9760,6 +10918,26 @@ ${usageJsx}
             lineHeightPx = Math.round(val);
           }
         } catch (e) {
+        }
+      }
+      if (!consumerNode && typeof fontSizeVarId === "string") {
+        try {
+          const fsVar = sessionAllVarsMap.get(fontSizeVarId) || await figma.variables.getVariableByIdAsync(fontSizeVarId);
+          if (fsVar && fsVar.valuesByMode && Object.keys(fsVar.valuesByMode).length > 1) {
+            const specs = [];
+            for (const mId of Object.keys(fsVar.valuesByMode)) {
+              const mFs = await resolveRawVarValue(fontSizeVarId, mId);
+              const mLh = typeof lineHeightVarId === "string" ? await resolveRawVarValue(lineHeightVarId, mId) : lineHeightPx;
+              if (typeof mFs === "number" && mFs > 0) {
+                specs.push({
+                  fontSize: mFs,
+                  lineHeightPx: typeof mLh === "number" && mLh > 0 ? Math.round(mLh) : lineHeightPx
+                });
+              }
+            }
+            if (specs.length > 0) modeSpecs = specs;
+          }
+        } catch (_) {
         }
       }
     }
@@ -9795,7 +10973,8 @@ ${usageJsx}
       family: family.trim().toLowerCase(),
       weight: normalizeFontWeight(styleName),
       fontSize,
-      lineHeightPx
+      lineHeightPx,
+      modeSpecs
     };
   }
   async function syncLibraryTextStylesToCache() {
@@ -9811,7 +10990,9 @@ ${usageJsx}
         family: params.family,
         weight: params.weight,
         fontSize: params.fontSize,
-        lineHeightPx: params.lineHeightPx
+        lineHeightPx: params.lineHeightPx,
+        textDecoration: style.textDecoration || "NONE",
+        modeSpecs: params.modeSpecs
       });
     }
     await figma.clientStorage.setAsync("ds_library_text_styles", catalog);
@@ -9849,6 +11030,8 @@ ${usageJsx}
           weightStyle: params.weight,
           fontSize: params.fontSize,
           lineHeightPx: params.lineHeightPx,
+          textDecoration: style.textDecoration || "NONE",
+          modeSpecs: params.modeSpecs,
           style
         });
       }
@@ -9869,6 +11052,8 @@ ${usageJsx}
             weightStyle: normalizeFontWeight(item.weight),
             fontSize: item.fontSize,
             lineHeightPx: item.lineHeightPx,
+            textDecoration: item.textDecoration,
+            modeSpecs: item.modeSpecs,
             isRemoteCached: true
           });
         }
@@ -9883,43 +11068,107 @@ ${usageJsx}
   function matchTextStyleForSpec(family, styleName, fontSize, lineHeight, nodeName, indexedStyles, options) {
     if (!indexedStyles || indexedStyles.length === 0) return null;
     const targetFamily = (family || "").trim().toLowerCase();
+    const isIconFont = /material\s*(icons|symbols)/i.test(targetFamily);
     const targetWeight = normalizeFontWeight(styleName);
+    const targetWeightNum = weightToNumeric(targetWeight);
+    const targetDecoration = options.textDecoration || "NONE";
     let targetLineHeightPx = null;
     if (typeof lineHeight === "number") {
       targetLineHeightPx = Math.round(lineHeight);
     } else if (lineHeight && typeof lineHeight === "object" && "unit" in lineHeight) {
       targetLineHeightPx = calculateLineHeightPx(fontSize, lineHeight);
     }
-    const candidates = indexedStyles.filter((cand) => {
-      if (!options.ignoreFontFamily && cand.family && cand.family !== targetFamily) {
+    const hasCanonicalDsPool = indexedStyles.some(
+      (s) => !isIconTextStyleName(s.name) && isCanonicalDsStyleName(s.name)
+    );
+    let basePool = indexedStyles.filter((cand) => {
+      const isIconCand = isIconTextStyleName(cand.name);
+      if (isIconFont !== isIconCand) return false;
+      if (hasCanonicalDsPool && !isIconFont && !isCanonicalDsStyleName(cand.name)) {
         return false;
       }
-      if (cand.weightStyle !== targetWeight) {
-        return false;
-      }
-      if (Math.abs(cand.fontSize - fontSize) >= 0.5) {
-        return false;
-      }
+      const candDec = inferStyleDecoration(cand.name, cand.textDecoration);
+      if (candDec !== targetDecoration) return false;
       return true;
     });
+    if (basePool.length === 0) {
+      basePool = indexedStyles.filter((cand) => isIconTextStyleName(cand.name) === isIconFont);
+    }
+    if (basePool.length === 0) return null;
+    const matchesFontSize = (cand, tol) => {
+      if (Math.abs(cand.fontSize - fontSize) < tol) return true;
+      if (cand.modeSpecs && cand.modeSpecs.length > 0) {
+        return cand.modeSpecs.some((s) => Math.abs(s.fontSize - fontSize) < tol);
+      }
+      return false;
+    };
+    const getCandidateLineHeightPx = (cand) => {
+      if (Math.abs(cand.fontSize - fontSize) < 0.5) return cand.lineHeightPx;
+      if (cand.modeSpecs && cand.modeSpecs.length > 0) {
+        const matchedSpec = cand.modeSpecs.find((s) => Math.abs(s.fontSize - fontSize) < 0.5);
+        if (matchedSpec) return matchedSpec.lineHeightPx;
+      }
+      return cand.lineHeightPx;
+    };
+    let sizeCandidates = basePool.filter((cand) => matchesFontSize(cand, 0.5));
+    if (sizeCandidates.length === 0 && options.mode === "snap") {
+      sizeCandidates = basePool.filter((cand) => matchesFontSize(cand, 1.5));
+    }
+    if (sizeCandidates.length === 0) return null;
+    let familyCandidates = sizeCandidates;
+    if (!options.ignoreFontFamily) {
+      const strictFamily = sizeCandidates.filter((cand) => !cand.family || cand.family === targetFamily);
+      if (strictFamily.length > 0) {
+        familyCandidates = strictFamily;
+      } else if (!options.allowFamilyFallback && options.mode !== "snap") {
+        return null;
+      }
+    }
+    let candidates = familyCandidates.filter((cand) => weightToNumeric(cand.weightStyle) === targetWeightNum);
+    if (candidates.length === 0) {
+      let minWeightDiff = Infinity;
+      for (const cand of familyCandidates) {
+        const diff = Math.abs(weightToNumeric(cand.weightStyle) - targetWeightNum);
+        if (diff < minWeightDiff) minWeightDiff = diff;
+      }
+      if (minWeightDiff <= 200) {
+        candidates = familyCandidates.filter(
+          (cand) => Math.abs(weightToNumeric(cand.weightStyle) - targetWeightNum) === minWeightDiff
+        );
+        if (targetWeightNum === 600 && candidates.length > 1) {
+          const mediumCands = candidates.filter((c) => weightToNumeric(c.weightStyle) === 500);
+          if (mediumCands.length > 0) {
+            candidates = mediumCands;
+          }
+        }
+      }
+    }
     if (candidates.length === 0) return null;
     let matchedCandidates = candidates.filter((cand) => {
+      const candLh = getCandidateLineHeightPx(cand);
       if (targetLineHeightPx === null) {
-        return cand.lineHeightPx === null;
+        return candLh === null;
       }
-      if (cand.lineHeightPx === null) {
+      if (candLh === null) {
         return false;
       }
-      return Math.abs(cand.lineHeightPx - targetLineHeightPx) <= 1;
+      return Math.abs(candLh - targetLineHeightPx) <= 1;
     });
     if (matchedCandidates.length === 0 && targetLineHeightPx === null) {
       matchedCandidates = [...candidates];
     }
-    if (matchedCandidates.length === 0 && options.mode === "snap" && targetLineHeightPx !== null) {
-      matchedCandidates = candidates.filter((cand) => {
-        if (cand.lineHeightPx === null) return false;
-        return Math.abs(cand.lineHeightPx - targetLineHeightPx) <= 2;
-      });
+    if (matchedCandidates.length === 0 && (options.mode === "snap" || options.allowFamilyFallback)) {
+      if (targetLineHeightPx !== null) {
+        matchedCandidates = candidates.filter((cand) => {
+          const candLh = getCandidateLineHeightPx(cand);
+          return candLh !== null && Math.abs(candLh - targetLineHeightPx) <= 4;
+        });
+        if (matchedCandidates.length === 0) {
+          matchedCandidates = [...candidates];
+        }
+      } else {
+        matchedCandidates = [...candidates];
+      }
     }
     if (matchedCandidates.length === 0) return null;
     const nName = (nodeName || "").toLowerCase();
@@ -9943,14 +11192,19 @@ ${usageJsx}
       return score;
     }
     matchedCandidates.sort((a, b) => {
-      const diffA = targetLineHeightPx !== null && a.lineHeightPx !== null ? Math.abs(a.lineHeightPx - targetLineHeightPx) : 0;
-      const diffB = targetLineHeightPx !== null && b.lineHeightPx !== null ? Math.abs(b.lineHeightPx - targetLineHeightPx) : 0;
+      const aLh = getCandidateLineHeightPx(a);
+      const bLh = getCandidateLineHeightPx(b);
+      const diffA = targetLineHeightPx !== null && aLh !== null ? Math.abs(aLh - targetLineHeightPx) : 0;
+      const diffB = targetLineHeightPx !== null && bLh !== null ? Math.abs(bLh - targetLineHeightPx) : 0;
       if (diffA !== diffB) return diffA - diffB;
       const scoreA = getSemanticScore(a);
       const scoreB = getSemanticScore(b);
       return scoreB - scoreA;
     });
     return matchedCandidates[0];
+  }
+  function isConstantMetric(item) {
+    return /(?:^|\/)constants?(?:\/|$)/i.test(item.lowerName) || /^constants?$/i.test(item.collectionName.trim());
   }
   function checkScopeMatch(scopes, allowedScopes) {
     if (!scopes || scopes.length === 0) return false;
@@ -10094,6 +11348,8 @@ ${usageJsx}
           if (!v.scopes || v.scopes.length === 0) return;
           const col = sessionAllColsMap.get(v.variableCollectionId);
           const colName = col ? col.name.trim() : "";
+          const libInfo = col && "key" in col ? sessionLibraryInfoByKey.get(col.key) : void 0;
+          const libraryName = ((col == null ? void 0 : col.libraryName) || (libInfo == null ? void 0 : libInfo.libraryName) || "").trim();
           const isMetricsCollection = /^(metrics|_metrics)$/i.test(colName);
           if (colName.startsWith("_") && !isMetricsCollection) return;
           const isLocal = !v.remote && sessionLocalColIds.has(v.variableCollectionId);
@@ -10109,6 +11365,7 @@ ${usageJsx}
                 value: val,
                 isLocal,
                 collectionName: colName,
+                libraryName,
                 isMetricsCollection
               });
             }
@@ -10132,28 +11389,42 @@ ${usageJsx}
       sessionPrecomputedMetrics = metricsList;
       sessionPrecomputedColors = colorsList;
     }
-    const availableTextStyles = await getAllAvailableTextStyles(forceRefresh, consumerNode);
+    const availableTextStyles = await getAllAvailableTextStyles(true, consumerNode);
     return {
       precomputedMetrics: sessionPrecomputedMetrics,
       precomputedColors: sessionPrecomputedColors,
       availableTextStyles
     };
   }
-  async function runSmartTokenAutoBinder(nodes, options = { mode: "exact", notify: true }) {
-    var _a, _b;
-    if (!nodes || nodes.length === 0) {
-      if (options.notify !== false) {
-        figma.notify("Zaznacz obiekt lub komponent na canvasie, aby podpi\u0105\u0107 zmienne.", { error: true });
-      }
-      return { metricsBound: 0, colorsBound: 0, textStylesBound: 0 };
-    }
-    const consumerNode = nodes[0];
-    const forceRefresh = Boolean(options.forceRebind) || !sessionPrecomputedMetrics || sessionPrecomputedMetrics.length === 0;
-    const { precomputedMetrics, precomputedColors, availableTextStyles } = await preloadAutoBinderCaches(
-      forceRefresh,
-      consumerNode
+  function isTrustedDsTextStyle(styleId, styleObj, availableTextStyles) {
+    if (!styleId) return false;
+    if (!styleObj) return false;
+    const hasCanonicalDsPool = availableTextStyles.some(
+      (s) => !isIconTextStyleName(s.name) && isCanonicalDsStyleName(s.name)
     );
-    const importedStylesCache = sessionImportedStylesCache;
+    if (!styleObj.remote) {
+      if (hasCanonicalDsPool && !isCanonicalDsStyleName(styleObj.name)) {
+        return false;
+      }
+      return true;
+    }
+    const styleKey = styleObj.key;
+    return availableTextStyles.some(
+      (s) => s.id === styleId || styleKey && s.key === styleKey
+    );
+  }
+  function isInsideNestedInstance(node, rootSet) {
+    let curr = node.parent;
+    while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+      if (curr.type === "INSTANCE" && !rootSet.has(curr)) {
+        return true;
+      }
+      if (rootSet.has(curr)) break;
+      curr = curr.parent;
+    }
+    return false;
+  }
+  function collectNodesForAutoBinder(roots) {
     const allNodesToProcess = [];
     const visitedNodeIds = /* @__PURE__ */ new Set();
     function collectNodes(node, depth = 0) {
@@ -10169,9 +11440,211 @@ ${usageJsx}
         }
       }
     }
-    for (const root of nodes) {
+    for (const root of roots) {
       collectNodes(root);
     }
+    return allNodesToProcess;
+  }
+  async function preloadForAtomicAutoBinder(nodes, options = { mode: "exact", notify: true }) {
+    const consumerNode = nodes && nodes.length > 0 ? nodes[0] : void 0;
+    const forceRefresh = Boolean(options.forceRebind) || !sessionPrecomputedMetrics || sessionPrecomputedMetrics.length === 0;
+    const { precomputedMetrics, precomputedColors, availableTextStyles } = await preloadAutoBinderCaches(
+      forceRefresh,
+      consumerNode
+    );
+    const resolvedStylesById = /* @__PURE__ */ new Map();
+    const existingNodeStylesById = /* @__PURE__ */ new Map();
+    const appleSubtreeByNodeId = /* @__PURE__ */ new Map();
+    if (!nodes || nodes.length === 0) {
+      return {
+        precomputedMetrics,
+        precomputedColors,
+        availableTextStyles,
+        resolvedStylesById,
+        existingNodeStylesById,
+        appleSubtreeByNodeId
+      };
+    }
+    const rootSet = new Set(nodes);
+    const allNodes = collectNodesForAutoBinder(nodes);
+    const smartAppleCaches = createAppleDetectionCaches();
+    const importedStylesCache = sessionImportedStylesCache;
+    const fontsToLoad = /* @__PURE__ */ new Map();
+    const stylesToResolve = [];
+    const seenStyleKeys = /* @__PURE__ */ new Set();
+    const existingStyleIdsToInspect = /* @__PURE__ */ new Set();
+    const textNodesToEvaluate = [];
+    for (const node of allNodes) {
+      const isApple = await isInsideOfficialAppleSubtree(node, sessionLibraryInfoByKey, smartAppleCaches);
+      appleSubtreeByNodeId.set(node.id, isApple);
+      if (node.type === "TEXT" && !isInsideNestedInstance(node, rootSet)) {
+        const textNode = node;
+        textNodesToEvaluate.push(textNode);
+        if (typeof textNode.textStyleId === "string" && textNode.textStyleId) {
+          existingStyleIdsToInspect.add(textNode.textStyleId);
+        } else if (textNode.textStyleId === figma.mixed && typeof textNode.getStyledTextSegments === "function") {
+          try {
+            for (const seg of textNode.getStyledTextSegments(["textStyleId"])) {
+              if (typeof seg.textStyleId === "string" && seg.textStyleId) {
+                existingStyleIdsToInspect.add(seg.textStyleId);
+              }
+            }
+          } catch (_) {
+          }
+        }
+      }
+    }
+    await Promise.all(
+      Array.from(existingStyleIdsToInspect).map(async (sid) => {
+        try {
+          const st = await figma.getStyleByIdAsync(sid);
+          existingNodeStylesById.set(sid, st || null);
+          if (st && !CACHED_STYLE_ID_TO_LABEL_MAP.has(sid)) {
+            CACHED_STYLE_ID_TO_LABEL_MAP.set(sid, st.description ? `${st.name} ${st.description}` : st.name);
+          }
+        } catch (_) {
+          existingNodeStylesById.set(sid, null);
+        }
+      })
+    );
+    const matchedTextNodesToLoadFonts = [];
+    if (options.bindTokens !== false && options.bindTextStyles !== false) {
+      for (const textNode of textNodesToEvaluate) {
+        let hadMatch = false;
+        const queueMatched = (matched) => {
+          if (!matched) return;
+          hadMatch = true;
+          const k = matched.key || matched.id || matched.name;
+          if (!seenStyleKeys.has(k)) {
+            seenStyleKeys.add(k);
+            stylesToResolve.push(matched);
+          }
+        };
+        const needsRebindForStyle = (styleId) => {
+          if (options.forceRebind) return true;
+          if (typeof styleId !== "string" || !styleId) return true;
+          return !isTrustedDsTextStyle(styleId, existingNodeStylesById.get(styleId), availableTextStyles);
+        };
+        if (textNode.fontName !== figma.mixed && textNode.fontSize !== figma.mixed && textNode.lineHeight !== figma.mixed) {
+          if (needsRebindForStyle(textNode.textStyleId)) {
+            const fn = textNode.fontName;
+            const isReplacingExistingStyle = Boolean(typeof textNode.textStyleId === "string" && textNode.textStyleId);
+            const textDec = textNode.textDecoration !== figma.mixed && textNode.textDecoration ? textNode.textDecoration : "NONE";
+            queueMatched(
+              matchTextStyleForSpec(
+                fn.family,
+                fn.style,
+                textNode.fontSize,
+                textNode.lineHeight,
+                textNode.name,
+                availableTextStyles,
+                { ...options, allowFamilyFallback: isReplacingExistingStyle, textDecoration: textDec }
+              )
+            );
+          }
+        } else if (typeof textNode.getStyledTextSegments === "function") {
+          try {
+            const segments = textNode.getStyledTextSegments(["fontName", "fontSize", "lineHeight", "textStyleId", "textDecoration"]);
+            for (const seg of segments) {
+              if (!needsRebindForStyle(seg.textStyleId)) continue;
+              if (!seg.fontName || typeof seg.fontSize !== "number") continue;
+              const isReplacingExistingStyle = Boolean(typeof seg.textStyleId === "string" && seg.textStyleId);
+              queueMatched(
+                matchTextStyleForSpec(
+                  seg.fontName.family,
+                  seg.fontName.style,
+                  seg.fontSize,
+                  seg.lineHeight,
+                  textNode.name,
+                  availableTextStyles,
+                  { ...options, allowFamilyFallback: isReplacingExistingStyle, textDecoration: seg.textDecoration || "NONE" }
+                )
+              );
+            }
+          } catch (_) {
+          }
+        }
+        if (hadMatch) {
+          matchedTextNodesToLoadFonts.push(textNode);
+        }
+      }
+    }
+    await Promise.all([
+      ...matchedTextNodesToLoadFonts.map(async (tn) => {
+        try {
+          await loadFontsForTextNode(tn);
+        } catch (_) {
+        }
+      }),
+      ...stylesToResolve.map(async (matched) => {
+        let styleObj = matched.style || null;
+        if (!styleObj && matched.id) {
+          try {
+            styleObj = await figma.getStyleByIdAsync(matched.id);
+          } catch (_) {
+          }
+        }
+        if (!styleObj && matched.key) {
+          if (importedStylesCache.has(matched.key)) {
+            styleObj = importedStylesCache.get(matched.key);
+          } else {
+            try {
+              styleObj = await figma.importStyleByKeyAsync(matched.key);
+              if (styleObj) importedStylesCache.set(matched.key, styleObj);
+            } catch (_) {
+            }
+          }
+        }
+        if (styleObj) {
+          matched.style = styleObj;
+          resolvedStylesById.set(styleObj.id, styleObj);
+          if (matched.id) resolvedStylesById.set(matched.id, styleObj);
+          const fullLabel = matched.description ? `${matched.name} ${matched.description}` : matched.name;
+          CACHED_STYLE_ID_TO_LABEL_MAP.set(styleObj.id, fullLabel);
+          if (styleObj.fontName && styleObj.fontName.family && styleObj.fontName.style) {
+            fontsToLoad.set(`${styleObj.fontName.family}::${styleObj.fontName.style}`, styleObj.fontName);
+          }
+        }
+      })
+    ]);
+    if (fontsToLoad.size > 0) {
+      await Promise.all(
+        Array.from(fontsToLoad.values()).map(async (fn) => {
+          try {
+            await figma.loadFontAsync(fn);
+          } catch (_) {
+          }
+        })
+      );
+    }
+    return {
+      precomputedMetrics,
+      precomputedColors,
+      availableTextStyles,
+      resolvedStylesById,
+      existingNodeStylesById,
+      appleSubtreeByNodeId
+    };
+  }
+  function runSmartTokenAutoBinderSync(nodes, options, preloaded) {
+    var _a, _b;
+    if (!nodes || nodes.length === 0) {
+      if (options.notify !== false) {
+        figma.notify("Select an object or component on the canvas to bind variables.", { error: true });
+      }
+      return { metricsBound: 0, colorsBound: 0, textStylesBound: 0 };
+    }
+    const {
+      precomputedMetrics,
+      precomputedColors,
+      availableTextStyles,
+      resolvedStylesById,
+      existingNodeStylesById,
+      appleSubtreeByNodeId
+    } = preloaded;
+    const importedStylesCache = sessionImportedStylesCache;
+    const rootSet = new Set(nodes);
+    const allNodesToProcess = collectNodesForAutoBinder(nodes);
     let metricsBoundCount = 0;
     let colorsBoundCount = 0;
     let textStylesBoundCount = 0;
@@ -10204,14 +11677,8 @@ ${usageJsx}
       }
       return null;
     }
-    let processedCount = 0;
-    const smartAppleCaches = createAppleDetectionCaches();
     for (const node of allNodesToProcess) {
-      processedCount++;
-      if (allNodesToProcess.length > 30 && processedCount % 25 === 0) {
-        await new Promise((r) => setTimeout(r, 0));
-      }
-      const isAppleNode = await isInsideOfficialAppleSubtree(node, sessionLibraryInfoByKey, smartAppleCaches);
+      const isAppleNode = Boolean(appleSubtreeByNodeId.get(node.id));
       if (options.setupContainers) {
         if ("fills" in node && Array.isArray(node.fills)) {
           try {
@@ -10257,19 +11724,31 @@ ${usageJsx}
         const bindNumericProperty = (prop, rawValue, allowedScopes, semanticField) => {
           if (!options.forceRebind && boundVars[prop]) return;
           if (prop === "cornerRadius" && !options.forceRebind && (boundVars.cornerRadius || boundVars.topLeftRadius)) return;
-          const candidates = precomputedMetrics.filter((m) => checkScopeMatch(m.scopes, allowedScopes));
+          if (prop === "strokeWeight" && !options.forceRebind && (boundVars.strokeWeight || boundVars.strokeTopWeight || boundVars.strokeRightWeight || boundVars.strokeBottomWeight || boundVars.strokeLeftWeight)) {
+            return;
+          }
+          const isMinMaxGroup = (m) => /(?:^|\/)min[-_]?max(?:\/|$)/i.test(m.lowerName);
+          const candidates = semanticField === "minmax" ? precomputedMetrics.filter(
+            (m) => checkScopeMatch(m.scopes, allowedScopes) && isMinMaxGroup(m)
+          ) : precomputedMetrics.filter(
+            (m) => checkScopeMatch(m.scopes, allowedScopes) || isConstantMetric(m)
+          );
           let bestToken = null;
           let bestScore = -Infinity;
           let minDiff = Infinity;
           for (const item of candidates) {
             const vName = item.lowerName;
-            if (rawValue > 0) {
+            const isConst = isConstantMetric(item);
+            const scopeMatches = checkScopeMatch(item.scopes, allowedScopes);
+            if (rawValue > 0 && !isConst) {
               if (semanticField === "paddingX" || semanticField === "paddingY") {
                 if (vName.includes("/gap/") || vName.startsWith("gap/") || vName.includes("gap")) continue;
               } else if (semanticField === "gap") {
                 if (vName.includes("inset") || vName.includes("inline") || vName.includes("block") || vName.includes("padding")) {
                   continue;
                 }
+              } else if (semanticField === "stroke") {
+                if (vName.includes("gap") || vName.includes("padding") || vName.includes("radius")) continue;
               }
             }
             const diff = Math.abs(item.value - rawValue);
@@ -10278,7 +11757,10 @@ ${usageJsx}
             } else {
               if (diff > 6.5) continue;
             }
-            let score = 100 - diff * 15;
+            const isExact = diff <= 0.5;
+            let score = (isExact ? isConst ? 1e3 : 2e3 : isConst ? 100 : 400) - diff * 15;
+            if (item.isMetricsCollection) score += 40;
+            if (scopeMatches) score += 20;
             if (rawValue === 0) {
               if (vName === "constant/none" || vName.endsWith("/constant/none") || vName === "none" || vName.endsWith("/none") || vName.includes("none") || vName.includes("zero")) {
                 score += 500;
@@ -10321,7 +11803,18 @@ ${usageJsx}
                 else if (vName.startsWith("radius/interactive/")) score += 10;
               }
             } else if (semanticField === "stroke") {
-              if (vName.startsWith("border/") || vName.startsWith("constant/1")) score += 50;
+              if (vName.startsWith("border/") || vName === "constant/1" || vName.endsWith("/constant/1") || vName === "constant/one" || vName.endsWith("/constant/one")) {
+                score += 1200;
+              }
+            } else if (semanticField === "minmax") {
+              if (item.libraryName.toLowerCase().includes("ui kit system")) score += 120;
+              if (/^layout$/i.test(item.collectionName.trim())) score += 100;
+              if (vName.startsWith("minmax/") || vName.includes("/minmax/")) score += 60;
+              const propLower = prop.toLowerCase();
+              if (propLower.includes("width") && vName.includes("width")) score += 25;
+              if (propLower.includes("height") && vName.includes("height")) score += 25;
+              if (propLower.startsWith("min") && vName.includes("min")) score += 15;
+              if (propLower.startsWith("max") && vName.includes("max")) score += 15;
             }
             if (score > bestScore || score === bestScore && diff < minDiff) {
               bestScore = score;
@@ -10341,6 +11834,23 @@ ${usageJsx}
                   node.setBoundVariable("bottomLeftRadius", bestToken.variable);
                   node.setBoundVariable("bottomRightRadius", bestToken.variable);
                   metricsBoundCount++;
+                } catch (err) {
+                }
+              }
+            } else if (prop === "strokeWeight") {
+              try {
+                node.setBoundVariable("strokeWeight", bestToken.variable);
+                metricsBoundCount++;
+              } catch (e) {
+                try {
+                  let boundAnySide = false;
+                  for (const sideProp of ["strokeTopWeight", "strokeRightWeight", "strokeBottomWeight", "strokeLeftWeight"]) {
+                    if (sideProp in node && typeof node[sideProp] === "number" && node[sideProp] > 0) {
+                      node.setBoundVariable(sideProp, bestToken.variable);
+                      boundAnySide = true;
+                    }
+                  }
+                  if (boundAnySide) metricsBoundCount++;
                 } catch (err) {
                 }
               }
@@ -10367,10 +11877,10 @@ ${usageJsx}
           if (typeof autoNode.paddingBottom === "number" && autoNode.paddingBottom >= 0) {
             bindNumericProperty("paddingBottom", autoNode.paddingBottom, ["GAP", "WIDTH_HEIGHT"], "paddingY");
           }
-          if (typeof autoNode.itemSpacing === "number" && autoNode.itemSpacing >= 0) {
+          if (autoNode.primaryAxisAlignItems !== "SPACE_BETWEEN" && typeof autoNode.itemSpacing === "number" && autoNode.itemSpacing >= 0) {
             bindNumericProperty("itemSpacing", autoNode.itemSpacing, ["GAP", "WIDTH_HEIGHT"], "gap");
           }
-          if (typeof autoNode.counterAxisSpacing === "number" && autoNode.counterAxisSpacing >= 0) {
+          if (autoNode.counterAxisAlignContent !== "SPACE_BETWEEN" && autoNode.layoutWrap === "WRAP" && typeof autoNode.counterAxisSpacing === "number" && autoNode.counterAxisSpacing >= 0) {
             bindNumericProperty("counterAxisSpacing", autoNode.counterAxisSpacing, ["GAP", "WIDTH_HEIGHT"], "gap");
           }
         }
@@ -10394,9 +11904,28 @@ ${usageJsx}
           }
         }
         if ("strokes" in node && Array.isArray(node.strokes) && node.strokes.length > 0) {
-          const sNode = node;
-          if (typeof sNode.strokeWeight === "number" && sNode.strokeWeight > 0) {
-            bindNumericProperty("strokeWeight", sNode.strokeWeight, ["STROKE_FLOAT"], "stroke");
+          const hasVisibleStroke = node.strokes.some((s) => s && s.visible !== false);
+          if (hasVisibleStroke) {
+            const sNode = node;
+            if (typeof sNode.strokeWeight === "number" && sNode.strokeWeight > 0) {
+              bindNumericProperty("strokeWeight", sNode.strokeWeight, ["STROKE_FLOAT"], "stroke");
+            } else {
+              for (const sideProp of ["strokeTopWeight", "strokeRightWeight", "strokeBottomWeight", "strokeLeftWeight"]) {
+                if (sideProp in sNode && typeof sNode[sideProp] === "number" && sNode[sideProp] > 0) {
+                  bindNumericProperty(sideProp, sNode[sideProp], ["STROKE_FLOAT"], "stroke");
+                }
+              }
+            }
+          }
+        }
+        if (node.type !== "COMPONENT_SET") {
+          for (const dimProp of ["minWidth", "maxWidth", "minHeight", "maxHeight"]) {
+            if (dimProp in node) {
+              const dimVal = node[dimProp];
+              if (typeof dimVal === "number" && dimVal > 0) {
+                bindNumericProperty(dimProp, dimVal, ["WIDTH_HEIGHT"], "minmax");
+              }
+            }
           }
         }
       }
@@ -10435,9 +11964,11 @@ ${usageJsx}
                 const dist = Math.sqrt(
                   Math.pow(pr - resolved.r, 2) + Math.pow(pg - resolved.g, 2) + Math.pow(pb - resolved.b, 2) + Math.pow(pa - resolved.a, 2)
                 );
-                const maxDist = options.mode === "exact" ? 0.015 : 0.08;
+                const maxDist = options.mode === "exact" ? 0.015 : 0.22;
                 if (dist > maxDist) continue;
                 let tieScore = 0;
+                if (item.isSchemesCollection) tieScore += 30;
+                if (item.isLocal) tieScore += 15;
                 const vName = item.lowerName;
                 if (node.type === "TEXT") {
                   if (vName.includes("onprimary") && !vName.includes("container") && ancestorRole === "primary") {
@@ -10504,9 +12035,11 @@ ${usageJsx}
                 const dist = Math.sqrt(
                   Math.pow(pr - resolved.r, 2) + Math.pow(pg - resolved.g, 2) + Math.pow(pb - resolved.b, 2) + Math.pow(pa - resolved.a, 2)
                 );
-                const maxDist = options.mode === "exact" ? 0.015 : 0.08;
+                const maxDist = options.mode === "exact" ? 0.015 : 0.22;
                 if (dist > maxDist) continue;
                 let score = 0;
+                if (item.isSchemesCollection) score += 30;
+                if (item.isLocal) score += 15;
                 const vName = item.lowerName;
                 if (vName.includes("outline")) score += 30;
                 if (vName.includes("border")) score += 20;
@@ -10533,46 +12066,30 @@ ${usageJsx}
           }
         }
       }
-      if (shouldBindTextStyles && node.type === "TEXT") {
+      if (shouldBindTextStyles && node.type === "TEXT" && !isInsideNestedInstance(node, rootSet)) {
         const textNode = node;
-        const applyMatchedStyle = async (matched, range) => {
+        const applyMatchedStyleSync = (matched, range) => {
           let styleObj = matched.style || null;
           if (!styleObj && matched.id) {
-            try {
-              styleObj = await figma.getStyleByIdAsync(matched.id);
-            } catch (e) {
-            }
-          }
-          if (!styleObj && matched.key) {
-            if (importedStylesCache.has(matched.key)) {
-              styleObj = importedStylesCache.get(matched.key);
-            } else {
+            styleObj = resolvedStylesById.get(matched.id) || null;
+            if (!styleObj) {
               try {
-                styleObj = await figma.importStyleByKeyAsync(matched.key);
-                if (styleObj) importedStylesCache.set(matched.key, styleObj);
-              } catch (e) {
-                console.warn(`Could not import remote style by key ${matched.key}:`, e);
+                styleObj = figma.getStyleById(matched.id);
+              } catch (_) {
               }
             }
+          }
+          if (!styleObj && matched.key && importedStylesCache.has(matched.key)) {
+            styleObj = importedStylesCache.get(matched.key);
           }
           if (styleObj) {
             const fullLabel = matched.description ? `${matched.name} ${matched.description}` : matched.name;
             CACHED_STYLE_ID_TO_LABEL_MAP.set(styleObj.id, fullLabel);
             try {
-              await loadFontsForTextNode(textNode);
-            } catch (e) {
-            }
-            try {
-              if (styleObj.fontName) {
-                await figma.loadFontAsync(styleObj.fontName);
-              }
-            } catch (e) {
-            }
-            try {
               if (range) {
-                await textNode.setRangeTextStyleIdAsync(range.start, range.end, styleObj.id);
+                textNode.setRangeTextStyleId(range.start, range.end, styleObj.id);
               } else {
-                await textNode.setTextStyleIdAsync(styleObj.id);
+                textNode.textStyleId = styleObj.id;
               }
               return true;
             } catch (e) {
@@ -10581,12 +12098,19 @@ ${usageJsx}
           }
           return false;
         };
+        const needsRebindForStyle = (styleId) => {
+          if (options.forceRebind) return true;
+          if (typeof styleId !== "string" || !styleId) return true;
+          return !isTrustedDsTextStyle(styleId, existingNodeStylesById.get(styleId), availableTextStyles);
+        };
         if (textNode.fontName !== figma.mixed && textNode.fontSize !== figma.mixed && textNode.lineHeight !== figma.mixed) {
           const currentStyleId = textNode.textStyleId;
           const fontName = textNode.fontName;
           const nodeSize = textNode.fontSize;
           const nodeLh = textNode.lineHeight;
-          if (!currentStyleId || options.forceRebind) {
+          if (needsRebindForStyle(currentStyleId)) {
+            const isReplacingExistingStyle = Boolean(typeof currentStyleId === "string" && currentStyleId);
+            const textDec = textNode.textDecoration !== figma.mixed && textNode.textDecoration ? textNode.textDecoration : "NONE";
             const matched = matchTextStyleForSpec(
               fontName.family,
               fontName.style,
@@ -10594,10 +12118,10 @@ ${usageJsx}
               nodeLh,
               textNode.name,
               availableTextStyles,
-              options
+              { ...options, allowFamilyFallback: isReplacingExistingStyle, textDecoration: textDec }
             );
             if (matched) {
-              const ok = await applyMatchedStyle(matched);
+              const ok = applyMatchedStyleSync(matched);
               if (ok) textStylesBoundCount++;
             }
           }
@@ -10608,12 +12132,14 @@ ${usageJsx}
                 "fontName",
                 "fontSize",
                 "lineHeight",
-                "textStyleId"
+                "textStyleId",
+                "textDecoration"
               ]);
               let hasSegmentChange = false;
               for (const seg of segments) {
-                if (seg.textStyleId && !options.forceRebind) continue;
+                if (!needsRebindForStyle(seg.textStyleId)) continue;
                 if (!seg.fontName || typeof seg.fontSize !== "number") continue;
+                const isReplacingExistingStyle = Boolean(typeof seg.textStyleId === "string" && seg.textStyleId);
                 const matched = matchTextStyleForSpec(
                   seg.fontName.family,
                   seg.fontName.style,
@@ -10621,10 +12147,10 @@ ${usageJsx}
                   seg.lineHeight,
                   textNode.name,
                   availableTextStyles,
-                  options
+                  { ...options, allowFamilyFallback: isReplacingExistingStyle, textDecoration: seg.textDecoration || "NONE" }
                 );
                 if (matched) {
-                  const ok = await applyMatchedStyle(matched, { start: seg.start, end: seg.end });
+                  const ok = applyMatchedStyleSync(matched, { start: seg.start, end: seg.end });
                   if (ok) hasSegmentChange = true;
                 }
               }
@@ -10640,7 +12166,7 @@ ${usageJsx}
       if (options.bindTextStyles !== false && textNodes.length > 0 && textStylesBoundCount === 0) {
         if (availableTextStyles.length === 0) {
           figma.notify(
-            "Brak styl\xF3w tekstowych w pami\u0119ci. Otw\xF3rz plik biblioteki DS i kliknij '\u{1F4E5} Zapisz style z tego pliku DS'!",
+            "No text styles cached in memory. Open your DS library file and click '\u{1F4E5} Cache DS'!",
             { timeout: 4500 }
           );
         } else {
@@ -10653,17 +12179,17 @@ ${usageJsx}
             specStr = `${fn.family} ${fn.style} ${sz}px/${lh ? `${lh}px` : "Auto"}`;
           }
           figma.notify(
-            `Nie znaleziono stylu dla: ${specStr || "warstwy tekstowej"} (W pami\u0119ci: ${availableTextStyles.length} styl\xF3w). Podpi\u0119to: ${metricsBoundCount} metryk, ${colorsBoundCount} kolor\xF3w.`,
+            `No matching style found for: ${specStr || "text layer"} (${availableTextStyles.length} cached styles). Bound: ${metricsBoundCount} metrics, ${colorsBoundCount} colors.`,
             { timeout: 4500 }
           );
         }
       } else if (textStylesBoundCount > 0) {
         figma.notify(
-          `Podpi\u0119to: ${metricsBoundCount} metryk, ${colorsBoundCount} kolor\xF3w oraz ${textStylesBoundCount} styl\xF3w tekstowych!`
+          `Bound: ${metricsBoundCount} metrics, ${colorsBoundCount} colors, and ${textStylesBoundCount} Text Styles!`
         );
       } else {
         figma.notify(
-          `Podpi\u0119to ${metricsBoundCount} zmiennych metrycznych (metrics) i ${colorsBoundCount} zmiennych kolor\xF3w (schemes) zgodnie ze Scopes!`
+          `Bound ${metricsBoundCount} metrics variables and ${colorsBoundCount} Schemes color variables matching scopes!`
         );
       }
     }
@@ -10672,6 +12198,16 @@ ${usageJsx}
       colorsBound: colorsBoundCount,
       textStylesBound: textStylesBoundCount
     };
+  }
+  async function runSmartTokenAutoBinder(nodes, options = { mode: "exact", notify: true }) {
+    if (!nodes || nodes.length === 0) {
+      if (options.notify !== false) {
+        figma.notify("Select an object or component on the canvas to bind variables.", { error: true });
+      }
+      return { metricsBound: 0, colorsBound: 0, textStylesBound: 0 };
+    }
+    const preloaded = await preloadForAtomicAutoBinder(nodes, options);
+    return runSmartTokenAutoBinderSync(nodes, options, preloaded);
   }
   function isNodeControlCandidate(node) {
     const nameLower = (node.name || "").toLowerCase();
@@ -10701,8 +12237,9 @@ ${usageJsx}
   }
   function findBestMetricToken(rawValue, allowedScopes, semanticField, options, precomputedMetrics) {
     const candidates = precomputedMetrics.filter((m) => {
-      if (options.allowedIds && !options.allowedIds.has(m.variable.id)) return false;
-      return checkScopeMatch(m.scopes, allowedScopes);
+      const isConst = isConstantMetric(m);
+      if (options.allowedIds && !options.allowedIds.has(m.variable.id) && !isConst) return false;
+      return checkScopeMatch(m.scopes, allowedScopes) || isConst;
     });
     const hintLower = (options.hintName || "").toLowerCase();
     const maxSnapDiff = Math.min(24, Math.max(8, rawValue * 0.45));
@@ -10711,7 +12248,9 @@ ${usageJsx}
     let minDiff = Infinity;
     for (const item of candidates) {
       const vName = item.lowerName;
-      if (rawValue > 0) {
+      const isConst = isConstantMetric(item);
+      const scopeMatches = checkScopeMatch(item.scopes, allowedScopes);
+      if (rawValue > 0 && !isConst) {
         if (semanticField === "paddingX" || semanticField === "paddingY") {
           if (vName.includes("/gap/") || vName.startsWith("gap/") || vName.includes("gap")) continue;
         } else if (semanticField === "gap") {
@@ -10728,9 +12267,10 @@ ${usageJsx}
       } else if (diff > maxSnapDiff) {
         continue;
       }
-      let score = diff <= 0.05 ? 1200 : diff <= 0.5 ? 900 - diff * 50 : 300 - diff * 25;
+      let score = isConst ? diff <= 0.05 ? 700 : diff <= 0.5 ? 550 - diff * 50 : 120 - diff * 25 : diff <= 0.05 ? 1200 : diff <= 0.5 ? 900 - diff * 50 : 300 - diff * 25;
       if (item.isMetricsCollection) score += 400;
       if (item.isLocal) score += 200;
+      if (scopeMatches) score += 30;
       if (rawValue === 0) {
         if (vName === "constant/none" || vName.endsWith("/constant/none") || vName === "none" || vName.endsWith("/none") || vName.includes("none") || vName.includes("zero")) {
           score += 500;
@@ -10799,7 +12339,7 @@ ${usageJsx}
       }
       return c.scopes.includes("ALL_SCOPES") || c.scopes.includes("ALL_FILLS") || c.scopes.includes(requiredScope);
     });
-    const maxDist = options.mode === "exact" ? 0.015 : 0.14;
+    const maxDist = options.mode === "exact" ? 0.015 : 0.22;
     const hintLower = (options.hintName || "").toLowerCase();
     let bestToken = null;
     let bestScore = -Infinity;
@@ -10844,7 +12384,7 @@ ${usageJsx}
     const uniqueIds = Array.from(new Set((nodeIds || []).filter((id) => typeof id === "string" && id.length > 0)));
     if (uniqueIds.length === 0) {
       if (options.notify !== false) {
-        figma.notify("Brak warstw do automatycznej naprawy w bie\u017C\u0105cym widoku audytu.", { error: true });
+        figma.notify("No layers available to auto-fix in the current audit view.", { error: true });
       }
       return { detachedCount: 0, reboundCount: 0, boundCount: 0 };
     }
@@ -10860,12 +12400,12 @@ ${usageJsx}
     }
     if (targetNodes.length === 0) {
       if (options.notify !== false) {
-        figma.notify("Nie znaleziono docelowych warstw na p\u0142\xF3tnie.", { error: true });
+        figma.notify("Target layers not found on canvas.", { error: true });
       }
       return { detachedCount: 0, reboundCount: 0, boundCount: 0 };
     }
     const auditCtx = await createAuditVariableContext(targetNodes);
-    const { precomputedMetrics, precomputedColors } = await preloadAutoBinderCaches(true, targetNodes[0]);
+    const { precomputedMetrics, precomputedColors, availableTextStyles } = await preloadAutoBinderCaches(true, targetNodes[0]);
     const allowedIds = /* @__PURE__ */ new Set();
     const checkedVarIds = /* @__PURE__ */ new Set();
     const registerAllowedBatch = async (items) => {
@@ -11002,9 +12542,18 @@ ${usageJsx}
         }
       }
       if (node.type !== "COMPONENT_SET" && "strokes" in node && Array.isArray(node.strokes) && node.strokes.length > 0) {
-        const sNode = node;
-        if (typeof sNode.strokeWeight === "number" && sNode.strokeWeight > 0) {
-          await processNumericField("strokeWeight", sNode.strokeWeight, ["STROKE_FLOAT"], "stroke", "stroke");
+        const hasVisibleStroke = node.strokes.some((s) => s && s.visible !== false);
+        if (hasVisibleStroke) {
+          const sNode = node;
+          if (typeof sNode.strokeWeight === "number" && sNode.strokeWeight > 0) {
+            await processNumericField("strokeWeight", sNode.strokeWeight, ["STROKE_FLOAT"], "stroke", "stroke");
+          } else {
+            for (const sideProp of ["strokeTopWeight", "strokeRightWeight", "strokeBottomWeight", "strokeLeftWeight"]) {
+              if (sideProp in sNode && typeof sNode[sideProp] === "number" && sNode[sideProp] > 0) {
+                await processNumericField(sideProp, sNode[sideProp], ["STROKE_FLOAT"], "stroke", "stroke");
+              }
+            }
+          }
         }
       }
       const processColorPaints = async (field, styleField, requiredScope) => {
@@ -11105,6 +12654,72 @@ ${usageJsx}
         const fillScope = node.type === "FRAME" || node.type === "COMPONENT" || node.type === "INSTANCE" ? "FRAME_FILL" : node.type === "TEXT" ? "TEXT_FILL" : "SHAPE_FILL";
         await processColorPaints("fills", "fillStyleId", fillScope);
         await processColorPaints("strokes", "strokeStyleId", "STROKE_COLOR");
+        if (node.type === "TEXT" && !isIgnoredProp("color", "textStyleId")) {
+          const textNode = node;
+          const textStyleId = textNode.textStyleId;
+          if (typeof textStyleId === "string" && textStyleId.length > 0) {
+            let existingStyle = null;
+            try {
+              existingStyle = await figma.getStyleByIdAsync(textStyleId);
+            } catch (_) {
+            }
+            const isMissingStyle = !existingStyle;
+            const isForeignStyle = Boolean(
+              existingStyle && !isTrustedDsTextStyle(textStyleId, existingStyle, availableTextStyles)
+            );
+            if ((isMissingStyle || isForeignStyle) && matchesFilter("color", isMissingStyle ? "missing" : "foreign")) {
+              try {
+                await loadFontsForTextNode(textNode);
+              } catch (_) {
+              }
+              let reboundStyle = false;
+              if (textNode.fontName !== figma.mixed && textNode.fontSize !== figma.mixed && textNode.lineHeight !== figma.mixed) {
+                const fn = textNode.fontName;
+                const textDec = textNode.textDecoration !== figma.mixed && textNode.textDecoration ? textNode.textDecoration : "NONE";
+                const matched = matchTextStyleForSpec(
+                  fn.family,
+                  fn.style,
+                  textNode.fontSize,
+                  textNode.lineHeight,
+                  textNode.name,
+                  availableTextStyles,
+                  { mode: options.mode, ignoreFontFamily: true, allowFamilyFallback: true, textDecoration: textDec }
+                );
+                if (matched) {
+                  let styleObj = matched.style || null;
+                  if (!styleObj && matched.id) {
+                    try {
+                      styleObj = await figma.getStyleByIdAsync(matched.id);
+                    } catch (_) {
+                    }
+                  }
+                  if (!styleObj && matched.key) {
+                    try {
+                      styleObj = await figma.importStyleByKeyAsync(matched.key);
+                    } catch (_) {
+                    }
+                  }
+                  if (styleObj) {
+                    try {
+                      if (styleObj.fontName) await figma.loadFontAsync(styleObj.fontName);
+                      await textNode.setTextStyleIdAsync(styleObj.id);
+                      reboundCount++;
+                      reboundStyle = true;
+                    } catch (_) {
+                    }
+                  }
+                }
+              }
+              if (!reboundStyle && detachUnmatched) {
+                try {
+                  await textNode.setTextStyleIdAsync("");
+                  detachedCount++;
+                } catch (_) {
+                }
+              }
+            }
+          }
+        }
         if (!isIgnoredProp("color", "effects") && "effects" in node && Array.isArray(node.effects)) {
           try {
             const effects = node.effects;
@@ -11214,10 +12829,10 @@ ${usageJsx}
     if (options.notify !== false) {
       const totalAssigned = reboundCount + boundCount;
       if (totalAssigned === 0 && detachedCount === 0) {
-        figma.notify("Brak pasuj\u0105cych zmiennych w kolekcji Metrics/Schemes do przepisania w ramach obecnego filtra.");
+        figma.notify("No matching Metrics/Schemes variables found to rebind under the current filter.");
       } else {
         figma.notify(
-          `Audyt Auto-Fix: odpi\u0119to ${detachedCount}, podmieniono ${reboundCount}, dopi\u0119to ${boundCount} zmiennych (Metrics/Schemes wg Scopes). \u2728`
+          `Audit Auto-Fix: detached ${detachedCount}, rebound ${reboundCount}, bound ${boundCount} variables (Metrics/Schemes by Scopes). \u2728`
         );
       }
     }
@@ -11225,75 +12840,17 @@ ${usageJsx}
   }
 
   // src/renamer/textClassifier.ts
-  var VALID_TEXT_ROLES = [
-    "Title",
-    "Subtitle",
-    "Heading",
-    "Subheading",
-    "Headline",
-    "Display",
-    "Eyebrow",
-    "Overline",
-    "Description",
-    "Body",
-    "BodyText",
-    "Label",
-    "Value",
-    "Placeholder",
-    "Caption",
-    "MetaText",
-    "Timestamp",
-    "HelperText",
-    "ErrorMessage",
-    "ButtonText",
-    "BadgeText",
-    "Prefix",
-    "Suffix",
-    "Unit",
-    "Shortcut",
-    "Counter",
-    "CharacterCount",
-    "RequiredIndicator",
-    "OptionalTag",
-    "SectionTitle",
-    "StatusText",
-    "Icon",
-    "LeadingIcon",
-    "TrailingIcon"
-  ];
-  var ALLOWED_TEXT_ROLES = new Set(VALID_TEXT_ROLES.map((r) => r.toLowerCase()));
+  var ALLOWED_TEXT_ROLES = new Set(KNOWN_SEMANTIC_TEXT_ROLES.map((r) => r.toLowerCase()));
   function isAllowedTextRole(name) {
     if (!name) return false;
-    return ALLOWED_TEXT_ROLES.has(name.trim().toLowerCase());
+    const trimmed = name.trim();
+    if (isVagueTextWorkingName(trimmed)) return false;
+    if (KNOWN_SEMANTIC_TEXT_LOOKUP.has(normalizeForComparison(trimmed))) return true;
+    return isCleanCustomIdentifier(trimmed);
   }
   function getExistingSemanticRole(name, characters) {
-    if (!name) return null;
-    const trimmed = name.trim();
-    const lower = trimmed.toLowerCase();
-    const match = VALID_TEXT_ROLES.find((r) => r.toLowerCase() === lower);
-    if (!match) return null;
-    const chars = (characters || "").trim().toLowerCase();
-    if (chars.length > 30 && chars.startsWith(lower)) {
-      return null;
-    }
-    return match;
-  }
-  function normalizeForComparison(str) {
-    if (!str) return "";
-    return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "l").toLowerCase().replace(/[^a-z0-9]/g, "");
-  }
-  function isNameDerivedFromCharacters(nodeName, characters) {
-    if (!nodeName || !characters) return false;
-    if (isAllowedTextRole(nodeName)) {
-      return false;
-    }
-    const normName = normalizeForComparison(nodeName);
-    const normChars = normalizeForComparison(characters);
-    if (!normName || !normChars) return false;
-    if (normName === normChars) return true;
-    if (normName.length >= 3 && normChars.startsWith(normName)) return true;
-    if (normChars.length >= 3 && normName.startsWith(normChars)) return true;
-    return false;
+    const result = classifyTextAuthorIntent(name, characters);
+    return result.intent === "preserve" ? result.normalizedName : null;
   }
   function isTimeOrDatePattern(text) {
     if (!text) return false;
@@ -11307,6 +12864,20 @@ ${usageJsx}
     if (/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b/i.test(t)) return true;
     if (/\b(logowanie|zalogowano|logowani[ae]|login|last login|updated|zaktualizowano|utworzono|created|timestamp|data|godzina)\b/i.test(t)) return true;
     return false;
+  }
+  function isPricePattern(text) {
+    if (!text) return false;
+    const trimmed = text.trim();
+    if (trimmed.length > 24) return false;
+    return /^([+-]?\s*(?:[$€£¥]|pln|usd|eur|gbp|chf)\s*\d[\d\s.,]*|\d[\d\s.,]*\s*(?:z[łl]|pln|usd|eur|gbp|chf|[$€£¥])(?:\s*\/\s*[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ.]+)?)$/i.test(trimmed);
+  }
+  function isPercentagePattern(text) {
+    if (!text) return false;
+    return /^[+-]?\s*\d+(?:[.,]\d+)?\s*%$/.test(text.trim());
+  }
+  function isStandaloneNumberPattern(text) {
+    if (!text) return false;
+    return /^#?\d{1,4}\.?$/.test(text.trim());
   }
   function isKeyValueStructure(text) {
     if (!text) return false;
@@ -11327,11 +12898,20 @@ ${usageJsx}
     if (isTimeOrDatePattern(chars)) {
       return "Timestamp";
     }
+    if (isPricePattern(chars)) {
+      return "Price";
+    }
+    if (isPercentagePattern(chars)) {
+      return "Percentage";
+    }
     if (style.includes("display") || style.includes("headline") || numSize >= 20) {
       return "Heading";
     }
     if (style.includes("title") || numSize >= 16 && (weight.includes("bold") || weight.includes("medium") || weight.includes("semibold"))) {
       return "Title";
+    }
+    if (style.includes("overline") || style.includes("eyebrow")) {
+      return "Overline";
     }
     if (style.includes("caption") || numSize <= 12 || isMutedColorOrStyle(fill, style)) {
       return "Caption";
@@ -11354,6 +12934,9 @@ ${usageJsx}
     for (const [nameLower, dupes] of byName.entries()) {
       if (dupes.length < 2) continue;
       dupes.sort((a, b) => {
+        const aLocked = a.locked ? 1 : 0;
+        const bLocked = b.locked ? 1 : 0;
+        if (bLocked !== aLocked) return bLocked - aLocked;
         if (b.fontSize !== a.fontSize) return b.fontSize - a.fontSize;
         const bWeight = /bold|black|heavy|medium|semibold/i.test(b.fontStyle) ? 1 : 0;
         const aWeight = /bold|black|heavy|medium|semibold/i.test(a.fontStyle) ? 1 : 0;
@@ -11362,26 +12945,51 @@ ${usageJsx}
         const aTitle = a.textStyleName.toLowerCase().includes("title") ? 1 : 0;
         return bTitle - aTitle;
       });
+      const assignIfUnlocked = (idx, nextName) => {
+        if (dupes[idx] && !dupes[idx].locked) {
+          dupes[idx].name = nextName;
+        }
+      };
       if (nameLower === "caption") {
-        dupes[0].name = dupes[0].textStyleName.toLowerCase().includes("title") ? "Title" : dupes[0].fontSize >= 16 ? "Title" : "Value";
-        dupes[1].name = "Caption";
-        if (dupes.length > 2) dupes[2].name = "MetaText";
+        assignIfUnlocked(
+          0,
+          dupes[0].textStyleName.toLowerCase().includes("title") ? "Title" : dupes[0].fontSize >= 16 ? "Title" : "Value"
+        );
+        assignIfUnlocked(1, "Caption");
+        if (dupes.length > 2) assignIfUnlocked(2, "MetaText");
       } else if (nameLower === "title") {
-        dupes[0].name = "Title";
-        dupes[1].name = dupes[1].textStyleName.toLowerCase().includes("body") ? "Description" : "Subtitle";
-        if (dupes.length > 2) dupes[2].name = "Caption";
+        assignIfUnlocked(0, "Title");
+        assignIfUnlocked(1, dupes[1].textStyleName.toLowerCase().includes("body") ? "Description" : "Subtitle");
+        if (dupes.length > 2) assignIfUnlocked(2, "Caption");
+      } else if (nameLower === "heading") {
+        assignIfUnlocked(0, "Heading");
+        assignIfUnlocked(1, "Subheading");
+        if (dupes.length > 2) assignIfUnlocked(2, "Description");
+      } else if (nameLower === "description" || nameLower === "bodytext") {
+        assignIfUnlocked(0, "Description");
+        assignIfUnlocked(1, dupes[1].isMuted ? "Caption" : "MetaText");
+        if (dupes.length > 2) assignIfUnlocked(2, "Footnote");
       } else if (nameLower === "label") {
-        dupes[0].name = "Label";
-        dupes[1].name = "Value";
+        assignIfUnlocked(0, "Label");
+        assignIfUnlocked(1, "Value");
+        if (dupes.length > 2) assignIfUnlocked(2, "Caption");
       } else if (nameLower === "value") {
-        dupes[0].name = "Value";
-        dupes[1].name = "Caption";
+        assignIfUnlocked(0, "Value");
+        assignIfUnlocked(1, "Caption");
+        if (dupes.length > 2) assignIfUnlocked(2, "MetaText");
+      } else if (nameLower === "price") {
+        assignIfUnlocked(0, "Price");
+        assignIfUnlocked(1, "OldPrice");
+        if (dupes.length > 2) assignIfUnlocked(2, "Discount");
+      } else if (nameLower === "metatext") {
+        assignIfUnlocked(0, "MetaText");
+        assignIfUnlocked(1, "Caption");
       }
     }
   }
   function classifyTextLayerSemantic(item) {
     const styleName = (item.textStyleName || "").toLowerCase();
-    const fontFamily = (item.fontFamily || item.fontFamily || "").toLowerCase();
+    const fontFamily = (item.fontFamily || "").toLowerCase();
     const siblingIndex = typeof item.siblingIndex === "number" ? item.siblingIndex : 0;
     const totalSiblings = typeof item.totalSiblingTexts === "number" ? item.totalSiblingTexts : 1;
     const isIcon = styleName.startsWith("icon/") || styleName.includes("/icon/") || fontFamily.includes("material symbols") || /material symbols/i.test(styleName);
@@ -11400,9 +13008,9 @@ ${usageJsx}
     }
     if (item.componentPropertyName) {
       const propPascal = sanitizePascalCase(item.componentPropertyName);
-      const existingRole = getExistingSemanticRole(propPascal, item.characters || "");
-      if (existingRole) {
-        return existingRole;
+      const propRole = getExistingSemanticRole(propPascal, item.characters || "");
+      if (propRole) {
+        return propRole;
       }
     }
     const chars = (item.characters || "").trim();
@@ -11446,6 +13054,21 @@ ${usageJsx}
     if (chars === "*" || charsLower === "(opcjonalne)" || charsLower === "opcjonalne" || charsLower === "(optional)" || charsLower === "optional") {
       return chars === "*" ? "RequiredIndicator" : "OptionalTag";
     }
+    if (isPricePattern(chars)) {
+      return "Price";
+    }
+    if (isPercentagePattern(chars)) {
+      return "Percentage";
+    }
+    if (isStandaloneNumberPattern(chars)) {
+      if (parentLower.includes("step") || rootLower.includes("step")) return "StepNumber";
+      if (parentLower.includes("badge") || parentLower.includes("number") || parentLower.includes("count") || parentLower.includes("indicator")) {
+        return "Number";
+      }
+      if (totalSiblings === 1 && fontSize <= 18) {
+        return "Number";
+      }
+    }
     if (rootLower.includes("button") || rootLower.includes("btn") || parentLower.includes("button") || parentLower.includes("btn")) {
       return "ButtonText";
     }
@@ -11461,28 +13084,41 @@ ${usageJsx}
       }
       return "Value";
     }
-    if (totalSiblings >= 2 && item.siblingTexts && item.siblingTexts.length >= 2) {
-      const siblings = item.siblingTexts;
-      if (siblings.length === 2) {
-        const top = siblings[0];
-        const bot = siblings[1];
-        const isTop = siblingIndex === 0;
+    if (item.siblingTexts && item.siblingTexts.length >= 2) {
+      const unlockedEntries = [];
+      for (let i = 0; i < item.siblingTexts.length; i++) {
+        const s = item.siblingTexts[i];
+        const sLocked = typeof s.isLocked === "boolean" ? s.isLocked : Boolean(getExistingSemanticRole(s.name, s.characters));
+        if (!sLocked || i === siblingIndex) {
+          unlockedEntries.push({ origIndex: i, snap: s });
+        }
+      }
+      const relIdx = unlockedEntries.findIndex((e) => e.origIndex === siblingIndex);
+      const unlockedCount = unlockedEntries.length;
+      if (relIdx !== -1 && unlockedCount === 2) {
+        const top = unlockedEntries[0].snap;
+        const bot = unlockedEntries[1].snap;
+        const isTop = relIdx === 0;
         if (top.fontSize < bot.fontSize || !top.textStyleName.toLowerCase().includes("title") && bot.textStyleName.toLowerCase().includes("title")) {
           if (isTop) {
-            return top.textStyleName.toLowerCase().includes("caption") ? "Caption" : top.textStyleName.toLowerCase().includes("label") ? "Label" : "Caption";
-          } else {
-            return "Title";
+            if (top.textStyleName.toLowerCase().includes("overline") || top.textStyleName.toLowerCase().includes("eyebrow")) {
+              return "Eyebrow";
+            }
+            return top.textStyleName.toLowerCase().includes("label") ? "Label" : "Caption";
           }
+          return "Title";
         }
         if (top.fontSize > bot.fontSize || top.textStyleName.toLowerCase().includes("title") && !bot.textStyleName.toLowerCase().includes("title")) {
           if (isTop) {
-            return "Title";
-          } else {
-            if (bot.textStyleName.toLowerCase().includes("body") || bot.characters && bot.characters.length > 30) {
-              return "Description";
-            }
-            return bot.textStyleName.toLowerCase().includes("subtitle") ? "Subtitle" : bot.textStyleName.toLowerCase().includes("label") ? "Subtitle" : "Caption";
+            return top.textStyleName.toLowerCase().includes("display") || top.textStyleName.toLowerCase().includes("headline") ? "Heading" : "Title";
           }
+          if (bot.textStyleName.toLowerCase().includes("body") || bot.characters && bot.characters.length > 30) {
+            return "Description";
+          }
+          if (bot.textStyleName.toLowerCase().includes("subtitle") || bot.textStyleName.toLowerCase().includes("label")) {
+            return "Subtitle";
+          }
+          return bot.isMuted ? "Caption" : "Description";
         }
         if (top.fontSize === bot.fontSize) {
           const topIsHeavier = /bold|black|heavy|medium|semibold/i.test(top.fontStyle);
@@ -11501,9 +13137,9 @@ ${usageJsx}
           }
         }
       }
-      if (siblings.length === 3) {
-        if (siblingIndex === 0) return "Eyebrow";
-        if (siblingIndex === 1) return "Title";
+      if (relIdx !== -1 && unlockedCount === 3) {
+        if (relIdx === 0) return "Eyebrow";
+        if (relIdx === 1) return "Title";
         return "Description";
       }
     }
@@ -11511,10 +13147,13 @@ ${usageJsx}
       return "Heading";
     }
     if (isTitleStyle) {
-      return siblingIndex > 0 && parentLower.includes("stack") ? "Subtitle" : "Title";
+      return siblingIndex > 0 && (parentLower.includes("stack") || parentLower.includes("heading") || parentLower.includes("header")) ? "Subtitle" : "Title";
     }
     if (isBodyStyle) {
-      return parentLower.includes("title") || isUnderComponent ? "Description" : "BodyText";
+      return parentLower.includes("title") || parentLower.includes("header") || isUnderComponent ? "Description" : "BodyText";
+    }
+    if (styleName.includes("overline") || styleName.includes("eyebrow")) {
+      return "Overline";
     }
     if (isLabelStyle) {
       if (isAboveComponent || siblingIndex === 0) return "Label";
@@ -11556,9 +13195,9 @@ ${usageJsx}
       return "HelperText";
     }
     if (rootLower.includes("badge") || rootLower.includes("tag") || rootLower.includes("chip") || parentLower.includes("badge") || parentLower.includes("tag") || parentLower.includes("chip")) {
-      return "Label";
+      return "BadgeText";
     }
-    if (parentLower.includes("titlerow") || parentLower.includes("headerrow") || parentLower.includes("headergroup") || parentLower.includes("titlegroup")) {
+    if (parentLower.includes("titlerow") || parentLower.includes("headerrow") || parentLower.includes("headergroup") || parentLower.includes("titlegroup") || parentLower === "header") {
       return "Title";
     }
     if (totalSiblings === 3) {
@@ -11567,13 +13206,9 @@ ${usageJsx}
       return "Description";
     }
     if (totalSiblings === 2) {
-      if (siblingIndex === 0) {
-        return "Title";
-      } else {
-        return "Description";
-      }
+      return siblingIndex === 0 ? "Title" : "Description";
     }
-    if (rootLower.includes("datapoint") || rootLower.includes("stat") || rootLower.includes("metric") || parentLower.includes("row") || parentLower.includes("item")) {
+    if (rootLower.includes("datapoint") || rootLower.includes("stat") || rootLower.includes("metric") || parentLower.includes("metric") || parentLower.includes("stat") || parentLower.includes("keyvalue")) {
       if (fontSize > 16 || weight.includes("bold") || weight.includes("medium") || /^\d+/.test(chars)) {
         return "Value";
       }
@@ -11652,7 +13287,7 @@ ${usageJsx}
     }
     return "";
   }
-  function classifyTextNodeDirectly(txt) {
+  function classifyTextNodeDirectly(txt, resolvedParentName, rootComponentName) {
     let textStyleName = "";
     if (typeof txt.textStyleId === "string" && txt.textStyleId) {
       textStyleName = CACHED_STYLE_ID_TO_LABEL_MAP.get(txt.textStyleId) || "";
@@ -11666,7 +13301,7 @@ ${usageJsx}
     }
     const fillTokenName = getNodeFillTokenNameSync(txt);
     const parent = txt.parent;
-    const parentName = parent ? parent.name || "" : "";
+    const parentName = resolvedParentName || (parent ? parent.name || "" : "");
     const parentLayoutMode = parent && "layoutMode" in parent ? parent.layoutMode : "NONE";
     const parentChildren = parent && "children" in parent && Array.isArray(parent.children) ? parent.children : [];
     const indexInParent = parentChildren.indexOf(txt);
@@ -11700,7 +13335,8 @@ ${usageJsx}
         fontSize: typeof s.fontSize === "number" ? s.fontSize : 14,
         fontStyle: sWeight,
         textStyleName: sStyle,
-        isMuted: isMutedColorOrStyle(sFill, sStyle)
+        isMuted: isMutedColorOrStyle(sFill, sStyle),
+        isLocked: Boolean(getExistingSemanticRole(s.name || "", s.characters || ""))
       };
     });
     let componentPropertyName = "";
@@ -11714,11 +13350,13 @@ ${usageJsx}
       }
     }
     const fontStyle = txt.fontName && typeof txt.fontName === "object" && "style" in txt.fontName ? txt.fontName.style : "";
+    const fontFamily = txt.fontName && typeof txt.fontName === "object" && "family" in txt.fontName ? txt.fontName.family : "";
     return classifyTextLayerSemantic({
       currentName: txt.name || "",
       characters: txt.characters || "",
       fontSize: typeof txt.fontSize === "number" ? txt.fontSize : 14,
       fontStyle,
+      fontFamily,
       textStyleName,
       fillTokenName,
       parentName,
@@ -11727,6 +13365,7 @@ ${usageJsx}
       totalSiblingTexts,
       siblingTexts,
       componentPropertyName,
+      rootComponentName: rootComponentName || "",
       isLooseText,
       hasInstanceSibling,
       prevSiblingType,
@@ -11746,169 +13385,464 @@ ${usageJsx}
     }
     return false;
   }
-  function isGenericLayerName2(name) {
-    if (!name) return true;
-    const n = name.trim().toLowerCase();
-    if (/^(frame|group|rectangle|vector|ellipse|line|star|polygon|auto layout|container|box|wrapper|div|element|stack|row|contentstack|contentrow|containerstack)[\s\d_#-]*$/i.test(n)) {
-      return true;
+  function getInstanceHintText(inst) {
+    var _a, _b;
+    const mainName = ((_a = inst.mainComponent) == null ? void 0 : _a.name) || "";
+    const setName = ((_b = inst.mainComponent) == null ? void 0 : _b.parent) && inst.mainComponent.parent.type === "COMPONENT_SET" ? inst.mainComponent.parent.name : "";
+    return `${inst.name || ""} ${mainName} ${setName}`.toLowerCase();
+  }
+  function isIconLikeNode(node) {
+    if (node.type === "INSTANCE") {
+      const hint = getInstanceHintText(node);
+      return /\bicon\b|icons\/|lucide|material|chevron|arrow|close|check|plus|minus|search|info|alert|star|heart|trash|edit|menu/i.test(hint);
     }
-    if (/^frame\s*\d+$/i.test(n) || /^group\s*\d+$/i.test(n)) {
-      return true;
+    if (node.type === "VECTOR" || node.type === "BOOLEAN_OPERATION") {
+      const w = "width" in node ? node.width : 0;
+      const h = "height" in node ? node.height : 0;
+      return w > 0 && h > 0 && w <= 36 && h <= 36;
     }
     return false;
   }
-  var VALID_FRAME_SEMANTIC_NAMES = /* @__PURE__ */ new Set([
-    "HeaderRow",
-    "TitleRow",
-    "HeaderGroup",
-    "TitleGroup",
-    "FooterRow",
-    "BottomBar",
-    "Actions",
-    "ActionRow",
-    "ActionGroup",
-    "ButtonGroup",
-    "TextStack",
-    "ColumnStack",
-    "RowStack",
-    "CardGroup",
-    "CardGrid",
-    "ItemGroup",
-    "ItemGrid",
-    "BadgeGroup",
-    "InputGroup",
-    "TabGroup",
-    "StepsGroup",
-    "IndicatorsRow",
-    "MarkersRow",
-    "MediaWrapper",
-    "IconWrapper",
-    "LeadingIconWrapper",
-    "TrailingIconWrapper",
-    "Content",
-    "Slot",
-    "LeadingSlot",
-    "TrailingSlot",
-    "BottomSlot",
-    "Divider",
-    "Bar",
-    "Track",
-    "Fill",
-    "Thumb",
-    "Indicator",
-    "Backdrop",
-    "Surface",
-    "FieldLabel",
-    "FieldDescription"
-  ]);
-  var VALID_FRAME_SEMANTIC_LOOKUP = new Map(
-    Array.from(VALID_FRAME_SEMANTIC_NAMES).map((n) => [n.toLowerCase(), n])
-  );
-  function getExistingSemanticFrameName(frame, isDirectRootChild, hasContentAncestor) {
-    const rawName = (frame.name || "").trim();
-    if (!rawName || isGenericLayerName2(rawName)) return null;
-    if (isSlotContainer(frame)) {
-      return "Slot";
+  function isButtonLikeNode(node) {
+    if (node.type === "INSTANCE") {
+      const hint = getInstanceHintText(node);
+      return /\b(button|btn|cta|iconbutton|linkbutton|action)\b/i.test(hint);
     }
-    const lower = rawName.toLowerCase();
-    if (lower === "content" && (!isDirectRootChild || hasContentAncestor)) {
-      return null;
-    }
-    const matched = VALID_FRAME_SEMANTIC_LOOKUP.get(lower);
-    if (matched) {
-      return matched;
-    }
-    if (/^slot(\s+\d+)?$/i.test(rawName)) {
-      return rawName;
-    }
-    return null;
+    return false;
   }
-  function classifyAutoLayoutFrame(frame, isDirectRootChild, hasContentAncestor) {
-    var _a;
-    const existingFrameRole = getExistingSemanticFrameName(frame, isDirectRootChild, hasContentAncestor);
-    if (existingFrameRole) {
-      return existingFrameRole;
+  function isMediaLikeNode(node) {
+    if (node.type === "RECTANGLE" || node.type === "ELLIPSE") {
+      if ("fills" in node && Array.isArray(node.fills)) {
+        if (node.fills.some((f) => f && f.visible !== false && f.type === "IMAGE")) {
+          return true;
+        }
+      }
+    }
+    const name = (node.name || "").toLowerCase();
+    if (/image|img|photo|picture|media|thumb|thumbnail|video|cover|banner|illustration|avatar/i.test(name)) {
+      return true;
+    }
+    if (node.type === "INSTANCE") {
+      const hint = getInstanceHintText(node);
+      if (/avatar|image|media|thumbnail|logo|illustration/i.test(hint)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function isBadgeOrTagLikeNode(node) {
+    if (node.type === "INSTANCE") {
+      const hint = getInstanceHintText(node);
+      return /\b(badge|tag|chip|pill|status)\b/i.test(hint);
+    }
+    const name = (node.name || "").toLowerCase();
+    return /\b(badge|tag|chip|pill|numberbadge|stepbadge)\b/i.test(name);
+  }
+  function isVisualOrLeadingAnchor(node) {
+    if (isIconLikeNode(node) || isMediaLikeNode(node) || isBadgeOrTagLikeNode(node)) {
+      return true;
+    }
+    if (node.type === "TEXT") {
+      const txt = node;
+      const nameLower = (txt.name || "").trim().toLowerCase();
+      if (nameLower === "number" || nameLower === "stepnumber" || nameLower === "index" || nameLower === "counter") {
+        return true;
+      }
+      if (isStandaloneNumberPattern(txt.characters || "")) {
+        return true;
+      }
+    }
+    if (node.type === "FRAME" || node.type === "GROUP") {
+      const nameLower = (node.name || "").trim().toLowerCase();
+      if (/icon|avatar|media|thumb|badge|number|step|logo|dot|indicator|checkbox|radio/i.test(nameLower)) {
+        return true;
+      }
+      const ch = "children" in node && Array.isArray(node.children) ? node.children : [];
+      if (ch.length === 1 && (isIconLikeNode(ch[0]) || isMediaLikeNode(ch[0]) || isVisualOrLeadingAnchor(ch[0]))) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function deriveContextFromNode(frame, isDirectRootChild, plannedNames) {
+    const ancestorNames = [];
+    let rootComponentName = "";
+    let depth = 0;
+    let curr = frame.parent;
+    while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+      if (curr.type === "COMPONENT_SET") {
+        rootComponentName = curr.name || "";
+        break;
+      }
+      if (curr.type === "COMPONENT") {
+        if (curr.parent && curr.parent.type === "COMPONENT_SET") {
+          rootComponentName = curr.parent.name || "";
+        } else {
+          rootComponentName = curr.name || "";
+        }
+        break;
+      }
+      const planned = plannedNames ? plannedNames.get(curr.id) : void 0;
+      const label = (planned || curr.name || "").trim();
+      if (label) ancestorNames.unshift(label);
+      depth++;
+      curr = curr.parent;
+    }
+    const parent = frame.parent;
+    const parentName = parent ? plannedNames && plannedNames.get(parent.id) || parent.name || "" : "";
+    const parentLayoutMode = parent && "layoutMode" in parent ? parent.layoutMode : "NONE";
+    const siblings = parent && "children" in parent && Array.isArray(parent.children) ? parent.children.filter((c) => !isSystemOrIgnoredNode(c)) : [];
+    const siblingIndex = Math.max(0, siblings.indexOf(frame));
+    const siblingCount = Math.max(1, siblings.length);
+    const siblingNames = siblings.map((s) => plannedNames && plannedNames.get(s.id) || s.name || "");
+    return {
+      depth: Math.max(1, depth + 1),
+      isDirectRootChild: isDirectRootChild || depth === 0,
+      rootComponentName,
+      parentName,
+      parentLayoutMode,
+      ancestorNames,
+      siblingIndex,
+      siblingCount,
+      siblingNames
+    };
+  }
+  function finalizeGeneratedFrameName(candidate, mode, containsText, ctx) {
+    let name = sanitizePascalCase(candidate);
+    name = stripRedundantComponentPrefix(name, ctx.rootComponentName);
+    name = resolveAncestorCollision(name, ctx.ancestorNames, mode, containsText);
+    if (!isSafeGeneratedFrameName(name, false)) {
+      name = mode === "HORIZONTAL" ? "RowStack" : "ColumnStack";
+    }
+    return name;
+  }
+  function classifyAutoLayoutFrame(frame, isDirectRootChild, _hasContentAncestor = false, providedContext) {
+    const ctx = providedContext || deriveContextFromNode(frame, isDirectRootChild);
+    if (isSlotContainer(frame)) {
+      const rawLower = (frame.name || "").trim().toLowerCase();
+      if (rawLower.includes("lead") && rawLower.includes("slot")) return "LeadingSlot";
+      if (rawLower.includes("trail") && rawLower.includes("slot")) return "TrailingSlot";
+      if (rawLower.includes("bottom") && rawLower.includes("slot")) return "BottomSlot";
+      return "Slot";
     }
     const children = "children" in frame && Array.isArray(frame.children) ? frame.children : [];
-    const mode = "layoutMode" in frame ? frame.layoutMode : "NONE";
+    const mode = "layoutMode" in frame && (frame.layoutMode === "HORIZONTAL" || frame.layoutMode === "VERTICAL") ? frame.layoutMode : "NONE";
     const wrap = "layoutWrap" in frame ? frame.layoutWrap : "NO_WRAP";
+    const primaryAlign = "primaryAxisAlignItems" in frame ? frame.primaryAxisAlignItems : "MIN";
     const currentName = (frame.name || "").trim();
     const lowerName = currentName.toLowerCase();
-    if (isDirectRootChild && !hasContentAncestor) {
-      if (lowerName === "content" || isSlotLayer(frame)) {
-        if (lowerName.includes("lead") && lowerName.includes("slot")) return "LeadingSlot";
-        if (lowerName.includes("trail") && lowerName.includes("slot")) return "TrailingSlot";
-        if (lowerName.includes("bottom") && lowerName.includes("slot")) return "BottomSlot";
-        return "Content";
-      }
-    }
-    if (isSlotContainer(frame)) {
-      return "Slot";
-    }
+    const rootLower = (ctx.rootComponentName || "").toLowerCase();
+    const parentLower = (ctx.parentName || "").toLowerCase();
+    const ancestorLower = ctx.ancestorNames.map((a) => a.toLowerCase());
+    const containsText = nodeContainsText(frame);
+    const hasSurface = hasVisibleFillsOrStrokes(frame);
+    const hasPadding = "paddingTop" in frame && (frame.paddingTop || 0) > 0 || "paddingBottom" in frame && (frame.paddingBottom || 0) > 0 || "paddingLeft" in frame && (frame.paddingLeft || 0) > 0 || "paddingRight" in frame && (frame.paddingRight || 0) > 0;
     const w = "width" in frame ? frame.width : 0;
     const h = "height" in frame ? frame.height : 0;
-    if (h === 1 && w > 1 || w === 1 && h > 1 || lowerName.includes("divider") || lowerName.includes("separator")) {
+    if (isSlotLayer(frame) && !isVagueFrameWorkingName(currentName)) {
+      if (lowerName.includes("lead") && lowerName.includes("slot")) return "LeadingSlot";
+      if (lowerName.includes("trail") && lowerName.includes("slot")) return "TrailingSlot";
+      if (lowerName.includes("bottom") && lowerName.includes("slot")) return "BottomSlot";
+      if (lowerName === "actions") return "Actions";
+    }
+    if (h > 0 && h <= 2 && w > 12 || w > 0 && w <= 2 && h > 12 || lowerName.includes("divider") || lowerName.includes("separator")) {
       return "Divider";
     }
-    if (w >= 36 && h > 0 && h <= 16 && w / h >= 2.5 || h >= 36 && w > 0 && w <= 16 && h / w >= 2.5) {
-      if (lowerName.includes("bar") || lowerName.includes("track") || lowerName.includes("progress")) {
-        return lowerName.includes("fill") ? "Fill" : "Bar";
+    const isHorizontalTrack = w >= 36 && h > 0 && h <= 16 && w / h >= 2.5;
+    const isVerticalTrack = h >= 36 && w > 0 && w <= 16 && h / w >= 2.5;
+    const isTrackContext = lowerName.includes("bar") || lowerName.includes("track") || lowerName.includes("progress") || rootLower.includes("progress") || rootLower.includes("slider") || rootLower.includes("scrollbar");
+    if ((isHorizontalTrack || isVerticalTrack) && isTrackContext) {
+      if (parentLower.includes("track") || lowerName.includes("fill") || lowerName.includes("range")) {
+        return "Fill";
       }
+      return lowerName.includes("progress") ? "ProgressBar" : "Track";
     }
-    if (lowerName === "bar") {
-      return "Bar";
+    if (parentLower.includes("track") && !containsText) {
+      return "Fill";
+    }
+    if (lowerName.includes("thumb") || lowerName.includes("handle") || lowerName.includes("knob") || !containsText && w > 0 && w <= 36 && h > 0 && h <= 36 && Math.abs(w - h) <= 6 && (rootLower.includes("switch") || rootLower.includes("slider"))) {
+      return "Thumb";
+    }
+    if (!containsText && (lowerName.includes("indicat") || h > 0 && h <= 4 && w >= 16 && rootLower.includes("tab"))) {
+      return "Indicator";
+    }
+    if (children.length === 0) {
+      if (lowerName.includes("overlay") || lowerName.includes("scrim")) return "Overlay";
+      if (lowerName.includes("placeholder")) return "PlaceholderBox";
+      if (w > 0 && h > 0 && w <= 20 && h <= 20 && Math.abs(w - h) <= 2) {
+        if (rootLower.includes("carousel") || rootLower.includes("pag") || parentLower.includes("indicat")) return "Dot";
+        if (rootLower.includes("step") || parentLower.includes("step")) return "StepItem";
+        return "Indicator";
+      }
+      return "Surface";
     }
     if (children.length === 1) {
       const ch = children[0];
-      if (ch.type === "INSTANCE") {
-        const chName = (ch.name || "") + " " + (((_a = ch.mainComponent) == null ? void 0 : _a.name) || "");
-        if (/icon/i.test(chName)) {
-          if (/lead|left|start/i.test(currentName)) return "LeadingIconWrapper";
-          if (/trail|right|end/i.test(currentName)) return "TrailingIconWrapper";
-          return "IconWrapper";
-        }
+      const isLeadingPos = ctx.parentLayoutMode === "HORIZONTAL" && ctx.siblingCount >= 2 && ctx.siblingIndex === 0;
+      const isTrailingPos = ctx.parentLayoutMode === "HORIZONTAL" && ctx.siblingCount >= 2 && ctx.siblingIndex === ctx.siblingCount - 1;
+      if (isIconLikeNode(ch)) {
+        if (/lead|left|start/i.test(currentName) || isLeadingPos) return "LeadingIconFrame";
+        if (/trail|right|end/i.test(currentName) || isTrailingPos) return "TrailingIconFrame";
+        return hasSurface ? "IconBadge" : "IconFrame";
       }
       const clips = "clipsContent" in frame ? Boolean(frame.clipsContent) : false;
-      const isMedia = ch.type === "RECTANGLE" || ch.type === "VECTOR" || /image|img|media|thumb|video|avatar|cover/i.test(ch.name || "");
-      if (clips && isMedia && w > 30 && h > 30) {
-        return "MediaWrapper";
+      if (isMediaLikeNode(ch) || clips && (ch.type === "RECTANGLE" || ch.type === "VECTOR") && w > 28 && h > 28) {
+        const isAvatar = /avatar|profile|user/i.test((ch.name || "") + " " + currentName) || w <= 80 && h <= 80 && Math.abs(w - h) <= 4 && "cornerRadius" in frame && typeof frame.cornerRadius === "number" && frame.cornerRadius >= w / 2 - 2;
+        return isAvatar ? "AvatarFrame" : "MediaFrame";
       }
-      return "Wrapper";
+      if (ch.type === "TEXT") {
+        const txt = ch;
+        const txtRole = getExistingSemanticRole(txt.name || "", txt.characters || "");
+        const txtRoleLower = (txtRole || "").toLowerCase();
+        const isNumeric = txtRoleLower === "number" || txtRoleLower === "stepnumber" || txtRoleLower === "counter" || txtRoleLower === "count" || txtRoleLower === "badgecount" || isStandaloneNumberPattern(txt.characters || "");
+        if (hasSurface) {
+          if (isNumeric) {
+            return rootLower.includes("step") ? "StepBadge" : "NumberBadge";
+          }
+          if (h > 0 && h <= 44 && w <= 220) {
+            return rootLower.includes("tag") ? "Tag" : "Badge";
+          }
+          return "LabelFrame";
+        }
+        if (txtRole && txtRole.length <= 14 && isSafeGeneratedFrameName(`${txtRole}Container`, false)) {
+          return finalizeGeneratedFrameName(`${txtRole}Container`, mode, true, ctx);
+        }
+        return finalizeGeneratedFrameName("TextContainer", mode, true, ctx);
+      }
+      if (ch.type === "INSTANCE") {
+        const base = sanitizePascalCase(getInstanceBaseName(ch));
+        if (base && base.length >= 2 && base.length <= 16) {
+          const candidate = `${base}Container`;
+          if (isSafeGeneratedFrameName(candidate, false)) {
+            return finalizeGeneratedFrameName(candidate, mode, containsText, ctx);
+          }
+        }
+        return finalizeGeneratedFrameName("ControlContainer", mode, containsText, ctx);
+      }
+      if (ch.type === "FRAME" || ch.type === "GROUP") {
+        if (ctx.isDirectRootChild && ctx.siblingCount === 1) {
+          return finalizeGeneratedFrameName("Body", mode, containsText, ctx);
+        }
+        if (isLeadingPos) return finalizeGeneratedFrameName("LeadingGroup", mode, containsText, ctx);
+        if (isTrailingPos) return finalizeGeneratedFrameName("TrailingGroup", mode, containsText, ctx);
+        return finalizeGeneratedFrameName(mode === "HORIZONTAL" ? "MainRow" : "Body", mode, containsText, ctx);
+      }
     }
     const homo = checkChildrenHomogeneity(children);
     if (homo.isHomogeneous && homo.itemKind !== "text") {
       if (wrap === "WRAP") {
         if (homo.itemKind === "card") return "CardGrid";
+        if (homo.itemKind === "badge") return "BadgeGroup";
         return "ItemGrid";
       }
-      if (homo.itemKind === "card") return "CardGroup";
-      if (homo.itemKind === "button") return "ButtonGroup";
+      if (homo.itemKind === "card") return mode === "VERTICAL" ? "CardList" : "CardGroup";
+      if (homo.itemKind === "button") {
+        if (ctx.isDirectRootChild || parentLower === "footer" || parentLower === "header") {
+          return finalizeGeneratedFrameName("Actions", mode, containsText, ctx);
+        }
+        return "ButtonGroup";
+      }
       if (homo.itemKind === "badge") return "BadgeGroup";
-      if (homo.itemKind === "input") return "InputGroup";
-      if (homo.itemKind === "tab") return "TabGroup";
-      return "ItemGroup";
+      if (homo.itemKind === "input") return "FieldGroup";
+      if (homo.itemKind === "tab") return "TabList";
+      if (rootLower.includes("step") || lowerName.includes("step")) return "StepList";
+      return mode === "VERTICAL" ? "ItemList" : "ItemGroup";
     }
-    if (mode === "VERTICAL" && children.length >= 2 && children.every((c) => c.type === "TEXT")) {
-      return "TextStack";
-    }
-    if (mode === "HORIZONTAL") {
-      const isTopInParent = frame.parent && "children" in frame.parent && (frame.parent.children[0] === frame || frame.parent.children.filter((c) => c.type === "FRAME" || c.type === "GROUP")[0] === frame);
-      const hasTextChild = children.some((c) => c.type === "TEXT" || c.type === "FRAME" && nodeContainsText(c));
-      const hasHeaderName = /header|title|head/i.test(currentName);
-      if (isTopInParent && hasTextChild || hasHeaderName) {
-        return "HeaderRow";
+    if (!containsText && children.length >= 3 && mode === "HORIZONTAL") {
+      const allSmall = children.every((c) => {
+        const cw = "width" in c ? c.width : 0;
+        const ch = "height" in c ? c.height : 0;
+        return cw <= 36 && ch <= 36;
+      });
+      if (allSmall) {
+        if (rootLower.includes("step") || lowerName.includes("step")) return "StepsGroup";
+        if (rootLower.includes("carousel") || rootLower.includes("pag") || lowerName.includes("dot") || lowerName.includes("indicat")) {
+          return "IndicatorsRow";
+        }
+        return "MarkersRow";
       }
     }
+    if (children.length >= 2 && children.every(isButtonLikeNode)) {
+      if (ctx.isDirectRootChild || parentLower === "footer" || parentLower === "header" || primaryAlign === "SPACE_BETWEEN") {
+        return finalizeGeneratedFrameName(primaryAlign === "SPACE_BETWEEN" ? "ActionBar" : "Actions", mode, containsText, ctx);
+      }
+      return "ButtonGroup";
+    }
+    if (children.length >= 2 && children.every(isBadgeOrTagLikeNode)) {
+      return "BadgeGroup";
+    }
+    const allTextChildren = children.length >= 2 && children.every((c) => c.type === "TEXT");
+    if (allTextChildren) {
+      const textChildren = children;
+      const hasPriceText = textChildren.some((t) => isPricePattern(t.characters || "") || /price|amount|total/i.test(t.name || ""));
+      if (hasPriceText) {
+        return finalizeGeneratedFrameName("PriceGroup", mode, true, ctx);
+      }
+      if (mode === "VERTICAL") {
+        const inHeaderContext = parentLower.includes("header") || ancestorLower.includes("header");
+        const hasHeadingOrTitle = textChildren.some((t) => {
+          const fs = typeof t.fontSize === "number" ? t.fontSize : 14;
+          return fs >= 16 || /title|heading|headline|display/i.test(t.name || "");
+        });
+        if (inHeaderContext || ctx.siblingIndex === 0 && ctx.siblingCount >= 2 && hasHeadingOrTitle && textChildren.length <= 3) {
+          return finalizeGeneratedFrameName("HeadingGroup", mode, true, ctx);
+        }
+        if (rootLower.includes("stat") || rootLower.includes("metric") || rootLower.includes("kpi")) {
+          return finalizeGeneratedFrameName("MetricGroup", mode, true, ctx);
+        }
+        return finalizeGeneratedFrameName("TextStack", mode, true, ctx);
+      }
+      if (mode === "HORIZONTAL") {
+        const isFormRoot = /input|field|form|select|textarea/.test(rootLower) || ancestorLower.some((a) => /field|input|form/.test(a));
+        if (isFormRoot) {
+          const hasReq = textChildren.some((t) => (t.characters || "").trim() === "*" || /required|optional/i.test(t.name || ""));
+          if (hasReq || ctx.siblingIndex === 0) return finalizeGeneratedFrameName("FieldLabel", mode, true, ctx);
+          return finalizeGeneratedFrameName("FieldFooter", mode, true, ctx);
+        }
+        if (primaryAlign === "SPACE_BETWEEN") {
+          return finalizeGeneratedFrameName("KeyValueRow", mode, true, ctx);
+        }
+        const allSmallTexts = textChildren.every((t) => (typeof t.fontSize === "number" ? t.fontSize : 14) <= 13);
+        if (allSmallTexts) {
+          return finalizeGeneratedFrameName("MetaRow", mode, true, ctx);
+        }
+        return finalizeGeneratedFrameName("TextRow", mode, true, ctx);
+      }
+    }
+    const isFormContext = /input|field|form|select|textarea|combobox|search/.test(rootLower);
+    if (isFormContext) {
+      if (hasSurface && mode === "HORIZONTAL" && containsText) {
+        return finalizeGeneratedFrameName("InputBox", mode, true, ctx);
+      }
+      if (ctx.isDirectRootChild && ctx.parentLayoutMode === "VERTICAL") {
+        if (ctx.siblingIndex === 0 && !hasSurface && containsText) {
+          return finalizeGeneratedFrameName("FieldLabel", mode, true, ctx);
+        }
+        if (ctx.siblingIndex === ctx.siblingCount - 1 && !hasSurface && containsText) {
+          return finalizeGeneratedFrameName("FieldFooter", mode, true, ctx);
+        }
+      }
+    }
+    const hasLeadingVisualChild = children.length >= 2 && isVisualOrLeadingAnchor(children[0]);
+    const hasTrailingControlChild = children.length >= 2 && (isButtonLikeNode(children[children.length - 1]) || isIconLikeNode(children[children.length - 1]));
+    const hasAnyButton = children.some(isButtonLikeNode);
+    if (ctx.isDirectRootChild && ctx.parentLayoutMode === "VERTICAL" && ctx.siblingCount >= 2) {
+      const isFirst = ctx.siblingIndex === 0;
+      const isLast = ctx.siblingIndex === ctx.siblingCount - 1;
+      if (isFirst) {
+        if (!containsText && children.some(isMediaLikeNode)) {
+          return finalizeGeneratedFrameName("Media", mode, false, ctx);
+        }
+        if (containsText) {
+          return finalizeGeneratedFrameName(mode === "HORIZONTAL" ? "HeaderRow" : "Header", mode, true, ctx);
+        }
+      }
+      if (isLast) {
+        if (hasAnyButton) {
+          return finalizeGeneratedFrameName(containsText && !children.every(isButtonLikeNode) ? "Footer" : "Actions", mode, containsText, ctx);
+        }
+        if (containsText && mode === "HORIZONTAL") {
+          return finalizeGeneratedFrameName("FooterRow", mode, true, ctx);
+        }
+        if (containsText) {
+          return finalizeGeneratedFrameName("Footer", mode, true, ctx);
+        }
+      }
+      if (!isFirst && !isLast) {
+        if (!containsText && children.some(isMediaLikeNode)) {
+          return finalizeGeneratedFrameName("Media", mode, false, ctx);
+        }
+        if (mode === "HORIZONTAL" && hasLeadingVisualChild && containsText) {
+          return finalizeGeneratedFrameName("InfoRow", mode, true, ctx);
+        }
+        return finalizeGeneratedFrameName("Body", mode, containsText, ctx);
+      }
+    }
+    if (ctx.isDirectRootChild && ctx.parentLayoutMode === "HORIZONTAL" && ctx.siblingCount >= 2) {
+      const isFirst = ctx.siblingIndex === 0;
+      const isLast = ctx.siblingIndex === ctx.siblingCount - 1;
+      if (isFirst && !containsText) {
+        return finalizeGeneratedFrameName("LeadingGroup", mode, false, ctx);
+      }
+      if (isLast && !containsText) {
+        return finalizeGeneratedFrameName(hasAnyButton ? "Actions" : "TrailingGroup", mode, false, ctx);
+      }
+      if (isLast && hasAnyButton && !children.some((c) => c.type === "TEXT")) {
+        return finalizeGeneratedFrameName("Actions", mode, containsText, ctx);
+      }
+      if (mode === "VERTICAL" && containsText) {
+        return finalizeGeneratedFrameName("Body", mode, true, ctx);
+      }
+      if (mode === "HORIZONTAL" && containsText) {
+        return finalizeGeneratedFrameName(isFirst ? "LeadingGroup" : "InfoRow", mode, true, ctx);
+      }
+    }
+    if (ctx.isDirectRootChild && ctx.siblingCount === 1) {
+      if (mode === "HORIZONTAL") {
+        if (primaryAlign === "SPACE_BETWEEN" && containsText) {
+          return finalizeGeneratedFrameName("HeaderRow", mode, true, ctx);
+        }
+        if (hasLeadingVisualChild && containsText) {
+          return finalizeGeneratedFrameName("MainRow", mode, true, ctx);
+        }
+        return finalizeGeneratedFrameName("MainRow", mode, containsText, ctx);
+      }
+      return finalizeGeneratedFrameName("Body", mode, containsText, ctx);
+    }
     if (mode === "HORIZONTAL") {
-      if (wrap === "WRAP") return "CardGrid";
-      return "RowStack";
+      if (wrap === "WRAP") {
+        return finalizeGeneratedFrameName(containsText ? "ItemGrid" : "CardGrid", mode, containsText, ctx);
+      }
+      const inHeader = parentLower === "header" || ancestorLower.includes("header");
+      const inFooter = parentLower === "footer" || ancestorLower.includes("footer");
+      if (inHeader) {
+        if (hasAnyButton && !children.some((c) => c.type === "TEXT")) {
+          return finalizeGeneratedFrameName("HeaderActions", mode, containsText, ctx);
+        }
+        if (hasLeadingVisualChild && containsText) {
+          return finalizeGeneratedFrameName("TitleGroup", mode, true, ctx);
+        }
+        if (primaryAlign === "SPACE_BETWEEN" && containsText) {
+          return finalizeGeneratedFrameName("HeaderRow", mode, true, ctx);
+        }
+      }
+      if (inFooter) {
+        if (hasAnyButton) {
+          return finalizeGeneratedFrameName("FooterActions", mode, containsText, ctx);
+        }
+        if (containsText) {
+          return finalizeGeneratedFrameName("MetaRow", mode, true, ctx);
+        }
+      }
+      if (ctx.siblingIndex === 0 && containsText && (hasTrailingControlChild || primaryAlign === "SPACE_BETWEEN" || /header|title|head/i.test(currentName))) {
+        return finalizeGeneratedFrameName("HeaderRow", mode, true, ctx);
+      }
+      if (ctx.siblingIndex === ctx.siblingCount - 1 && ctx.siblingCount >= 2 && containsText && (hasAnyButton || primaryAlign === "SPACE_BETWEEN")) {
+        return finalizeGeneratedFrameName("FooterRow", mode, true, ctx);
+      }
+      if (primaryAlign === "SPACE_BETWEEN" && containsText) {
+        return finalizeGeneratedFrameName("SplitRow", mode, true, ctx);
+      }
+      if (hasLeadingVisualChild && containsText) {
+        return finalizeGeneratedFrameName("InfoRow", mode, true, ctx);
+      }
+      if (containsText && children.some(isBadgeOrTagLikeNode)) {
+        return finalizeGeneratedFrameName("TitleGroup", mode, true, ctx);
+      }
+      return finalizeGeneratedFrameName("RowStack", mode, containsText, ctx);
     }
     if (mode === "VERTICAL") {
-      return "ColumnStack";
+      if (hasPadding && containsText && !ancestorLower.includes("body")) {
+        return finalizeGeneratedFrameName("Body", mode, true, ctx);
+      }
+      if (ancestorLower.includes("body") && containsText && children.length >= 2) {
+        return finalizeGeneratedFrameName("DetailsGroup", mode, true, ctx);
+      }
+      return finalizeGeneratedFrameName("ColumnStack", mode, containsText, ctx);
     }
-    return "ColumnStack";
+    return finalizeGeneratedFrameName("ColumnStack", mode, containsText, ctx);
   }
-  function sanitizeLayerNameByContext(rawNewName, node, rootCompName) {
+  function sanitizeLayerNameByContext(rawNewName, node, rootCompName, plannedNames) {
     if (node.parent && (node.parent.type === "PAGE" || node.parent.type === "SECTION")) {
       return toPascalCase(node.name || rawNewName);
     }
@@ -11926,42 +13860,106 @@ ${usageJsx}
       if (existingSemantic) {
         return existingSemantic;
       }
-      if (name.length > 20 || isNameDerivedFromCharacters(name, chars) || !isAllowedTextRole(name)) {
-        return classifyTextNodeDirectly(txt);
+      const parentResolved = txt.parent ? plannedNames && plannedNames.get(txt.parent.id) || txt.parent.name || "" : "";
+      if (!name || name.length > 28 || isVagueTextWorkingName(name) || isIgnoredName(name) || isNameDerivedFromCharacters(name, chars) || !isAllowedTextRole(name)) {
+        return classifyTextNodeDirectly(txt, parentResolved, rootCompName);
       }
       return name;
     }
     if (node.type === "FRAME" || node.type === "GROUP") {
       if (isSlotContainer(node)) {
+        const rawLower = (node.name || "").trim().toLowerCase();
+        if (rawLower.includes("lead") && rawLower.includes("slot")) return "LeadingSlot";
+        if (rawLower.includes("trail") && rawLower.includes("slot")) return "TrailingSlot";
+        if (rawLower.includes("bottom") && rawLower.includes("slot")) return "BottomSlot";
         return "Slot";
       }
       const frame = node;
-      const isDirectRootChild = Boolean(node.parent && (node.parent.type === "COMPONENT" || node.parent.type === "COMPONENT_SET"));
-      const hasContentAncestor = hasContentAncestorNode(node);
+      const isDirectRootChild = Boolean(
+        node.parent && (node.parent.type === "COMPONENT" || node.parent.type === "COMPONENT_SET")
+      );
+      const ctx = deriveContextFromNode(frame, isDirectRootChild, plannedNames);
+      if (rootCompName && !ctx.rootComponentName) {
+        ctx.rootComponentName = rootCompName;
+      }
+      const existingIntent = classifyFrameAuthorIntent(frame.name || "", false);
+      if (existingIntent.intent === "preserve" && existingIntent.normalizedName) {
+        return existingIntent.normalizedName;
+      }
       const lower = name.toLowerCase();
-      const isBanned = [
-        "containerstack",
-        "stack",
-        "row",
-        "contentstack",
-        "contentrow",
-        "rowwrapper"
-      ].includes(lower) || lower === "content" && hasContentAncestor;
-      if (isBanned || !name) {
-        name = classifyAutoLayoutFrame(frame, isDirectRootChild, hasContentAncestor);
-      } else {
-        const children = "children" in frame && Array.isArray(frame.children) ? frame.children : [];
-        const homo = checkChildrenHomogeneity(children);
-        if (homo.isHomogeneous && homo.itemKind !== "text") {
-          if (/stack|row/i.test(name) || name === "Group" || isGenericLayerName2(name)) {
-            name = classifyAutoLayoutFrame(frame, isDirectRootChild, hasContentAncestor);
-          }
+      const containsText = nodeContainsText(frame);
+      const mode = "layoutMode" in frame && (frame.layoutMode === "HORIZONTAL" || frame.layoutMode === "VERTICAL") ? frame.layoutMode : "NONE";
+      const isUnsafeOrBanned = !name || BANNED_OUTPUT_FRAME_NAMES.has(lower) || !isSafeGeneratedFrameName(name, false) || isVagueFrameWorkingName(name);
+      const hasTextWordWithoutText = !containsText && /text|title|heading|header|label|description|copy|body/i.test(lower);
+      if (isUnsafeOrBanned || hasTextWordWithoutText) {
+        return classifyAutoLayoutFrame(frame, isDirectRootChild, false, ctx);
+      }
+      const children = "children" in frame && Array.isArray(frame.children) ? frame.children : [];
+      const homo = checkChildrenHomogeneity(children);
+      if (homo.isHomogeneous && homo.itemKind !== "text") {
+        if (/stack|row/i.test(name) || isVagueFrameWorkingName(name)) {
+          return classifyAutoLayoutFrame(frame, isDirectRootChild, false, ctx);
         }
+      }
+      name = stripRedundantComponentPrefix(name, ctx.rootComponentName);
+      name = resolveAncestorCollision(name, ctx.ancestorNames, mode, containsText);
+      if (!isSafeGeneratedFrameName(name, false)) {
+        return classifyAutoLayoutFrame(frame, isDirectRootChild, false, ctx);
       }
     }
     return name;
   }
-  async function sanitizeLayerNames(node, isPascalCaseOnly = false, options) {
+  function disambiguateSiblingFrameNames(siblings) {
+    const byName = /* @__PURE__ */ new Map();
+    for (const s of siblings) {
+      const key = (s.name || "").trim().toLowerCase();
+      if (!key) continue;
+      if (!byName.has(key)) byName.set(key, []);
+      byName.get(key).push(s);
+    }
+    for (const [nameLower, group] of byName.entries()) {
+      if (group.length < 2) continue;
+      if (group.every((g) => g.locked)) continue;
+      if (group.length === 2) {
+        const first = group[0];
+        const second = group[1];
+        const pLayout = first.parentLayoutMode || "VERTICAL";
+        const ancestors = new Set((first.ancestorNames || []).map((a) => a.toLowerCase()));
+        if (pLayout === "HORIZONTAL") {
+          if (!first.locked && !ancestors.has("leadinggroup")) first.name = "LeadingGroup";
+          if (!second.locked && !ancestors.has("trailinggroup")) second.name = "TrailingGroup";
+          continue;
+        }
+        if (nameLower === "body" || nameLower === "columnstack" || nameLower === "detailsgroup") {
+          if (!first.locked && !ancestors.has("header") && first.containsText) {
+            first.name = "Header";
+          }
+          if (!second.locked && !ancestors.has("body")) {
+            second.name = first.name.toLowerCase() === "body" ? "DetailsGroup" : "Body";
+          }
+          continue;
+        }
+        if (nameLower === "rowstack" || nameLower === "inforow" || nameLower === "splitrow") {
+          if (!first.locked && !ancestors.has("headerrow") && first.containsText) {
+            first.name = "HeaderRow";
+          }
+          if (!second.locked && !ancestors.has("footerrow") && second.containsText) {
+            second.name = "FooterRow";
+          }
+          continue;
+        }
+      }
+      let idx = 1;
+      for (const item of group) {
+        if (item.locked) continue;
+        if (idx > 1) {
+          item.name = `${item.name}${idx}`;
+        }
+        idx++;
+      }
+    }
+  }
+  function sanitizeLayerNamesSync(node, isPascalCaseOnly = false, options) {
     if (!node) return;
     if (options == null ? void 0 : options.visited) {
       if (options.visited.has(node.id)) return;
@@ -11975,14 +13973,17 @@ ${usageJsx}
     }
     if (node.type === "TEXT") {
       const txt = node;
-      const rawName = (txt.name || "").trim();
-      const chars = txt.characters || "";
-      const existing = getExistingSemanticRole(rawName, chars);
-      if (existing) {
-        if (txt.name !== existing) txt.name = existing;
+      if (getBoundTextPropertyName(txt)) {
         return;
       }
-      if (isNameDerivedFromCharacters(rawName, chars) || rawName.length > 20 || isGenericLayerName2(rawName) || !isAllowedTextRole(rawName)) {
+      const rawName = (txt.name || "").trim();
+      const chars = txt.characters || "";
+      const intent = classifyTextAuthorIntent(rawName, chars);
+      if (intent.intent === "preserve" && intent.normalizedName) {
+        if (txt.name !== intent.normalizedName) txt.name = intent.normalizedName;
+        return;
+      }
+      if (isNameDerivedFromCharacters(rawName, chars) || rawName.length > 28 || isVagueTextWorkingName(rawName) || !isAllowedTextRole(rawName)) {
         const semantic = classifyTextNodeDirectly(txt);
         if (txt.name !== semantic) {
           txt.name = semantic;
@@ -12015,23 +14016,29 @@ ${usageJsx}
           if (node.name !== newName) {
             node.name = newName;
           }
-        } else {
-          if (!isPascalCaseOnly && /^frame(\s*\d+)?$/i.test(rawName)) {
-            node.name = "Container";
-          } else {
-            const pascal = toPascalCase(rawName);
-            if (pascal && node.name !== pascal) {
-              node.name = pascal;
+        } else if (!isPascalCaseOnly && (node.type === "FRAME" || node.type === "GROUP")) {
+          const intent = classifyFrameAuthorIntent(rawName, isSlotContainer(node));
+          if (intent.intent === "preserve" && intent.normalizedName) {
+            if (node.name !== intent.normalizedName) {
+              node.name = intent.normalizedName;
             }
+          }
+        } else {
+          const pascal = toPascalCase(rawName);
+          if (pascal && node.name !== pascal) {
+            node.name = pascal;
           }
         }
       }
     }
     if ((options == null ? void 0 : options.recursive) !== false && "children" in node && node.children) {
       for (const child of node.children) {
-        await sanitizeLayerNames(child, isPascalCaseOnly, options);
+        sanitizeLayerNamesSync(child, isPascalCaseOnly, options);
       }
     }
+  }
+  async function sanitizeLayerNames(node, isPascalCaseOnly = false, options) {
+    sanitizeLayerNamesSync(node, isPascalCaseOnly, options);
   }
 
   // src/components/atomic.ts
@@ -12436,11 +14443,10 @@ ${usageJsx}
         } catch (e) {
           console.warn("stripForeignVariablesFromNode error:", e);
         }
+        let appliedStandardLayout = false;
         try {
-          node.layoutMode = "VERTICAL";
-          node.layoutWrap = "NO_WRAP";
-          node.primaryAxisSizingMode = "AUTO";
-          node.counterAxisSizingMode = "AUTO";
+          appliedStandardLayout = preserveGridOrApplyComponentSetLayout(node, "VERTICAL");
+          enforceHugHeightOnComponentSet(node);
         } catch (layoutErr) {
           console.warn(`Could not set layoutMode on "${node.name}":`, layoutErr);
           errors.push(`${node.name} [layoutMode] -> ${(layoutErr == null ? void 0 : layoutErr.message) || layoutErr}`);
@@ -12457,8 +14463,10 @@ ${usageJsx}
             errors.push(`${node.name} [${prop}] -> ${e.message}`);
           }
         };
-        safeBind("itemSpacing", varGap);
-        safeBind("counterAxisSpacing", varGap);
+        if (appliedStandardLayout) {
+          safeBind("itemSpacing", varGap);
+          safeBind("counterAxisSpacing", varGap);
+        }
         safeBind("paddingTop", varPadding);
         safeBind("paddingBottom", varPadding);
         safeBind("paddingLeft", varPadding);
@@ -12519,8 +14527,12 @@ ${usageJsx}
             if (varNone) {
               try {
                 if (child.layoutMode !== "NONE") {
-                  await bindOrReplaceField(child, "itemSpacing", varNone, varCollectionCache);
-                  await bindOrReplaceField(child, "counterAxisSpacing", varNone, varCollectionCache);
+                  if (child.primaryAxisAlignItems !== "SPACE_BETWEEN") {
+                    await bindOrReplaceField(child, "itemSpacing", varNone, varCollectionCache);
+                  }
+                  if (child.counterAxisAlignContent !== "SPACE_BETWEEN") {
+                    await bindOrReplaceField(child, "counterAxisSpacing", varNone, varCollectionCache);
+                  }
                   if (child.paddingTop === 0) await bindOrReplaceField(child, "paddingTop", varNone, varCollectionCache);
                   if (child.paddingBottom === 0) await bindOrReplaceField(child, "paddingBottom", varNone, varCollectionCache);
                   if (child.paddingLeft === 0) await bindOrReplaceField(child, "paddingLeft", varNone, varCollectionCache);
@@ -12824,8 +14836,12 @@ ${usageJsx}
             }
             if (varNone) {
               if ("layoutMode" in node && node.layoutMode !== "NONE") {
-                await bindOrReplaceField(node, "itemSpacing", varNone, varCollectionCache);
-                await bindOrReplaceField(node, "counterAxisSpacing", varNone, varCollectionCache);
+                if (node.primaryAxisAlignItems !== "SPACE_BETWEEN") {
+                  await bindOrReplaceField(node, "itemSpacing", varNone, varCollectionCache);
+                }
+                if (node.counterAxisAlignContent !== "SPACE_BETWEEN") {
+                  await bindOrReplaceField(node, "counterAxisSpacing", varNone, varCollectionCache);
+                }
                 if (node.paddingTop === 0) await bindOrReplaceField(node, "paddingTop", varNone, varCollectionCache);
                 if (node.paddingBottom === 0) await bindOrReplaceField(node, "paddingBottom", varNone, varCollectionCache);
                 if (node.paddingLeft === 0) await bindOrReplaceField(node, "paddingLeft", varNone, varCollectionCache);
@@ -12844,8 +14860,12 @@ ${usageJsx}
           try {
             if ("layoutMode" in node && node.layoutMode !== "NONE") {
               if (varNone) {
-                await bindOrReplaceField(node, "itemSpacing", varNone, varCollectionCache);
-                await bindOrReplaceField(node, "counterAxisSpacing", varNone, varCollectionCache);
+                if (node.primaryAxisAlignItems !== "SPACE_BETWEEN") {
+                  await bindOrReplaceField(node, "itemSpacing", varNone, varCollectionCache);
+                }
+                if (node.counterAxisAlignContent !== "SPACE_BETWEEN") {
+                  await bindOrReplaceField(node, "counterAxisSpacing", varNone, varCollectionCache);
+                }
                 await bindOrReplaceField(node, "paddingTop", varNone, varCollectionCache);
                 await bindOrReplaceField(node, "paddingBottom", varNone, varCollectionCache);
                 await bindOrReplaceField(node, "paddingLeft", varNone, varCollectionCache);
@@ -13168,9 +15188,112 @@ ${usageJsx}
     await sendSelectionToUI();
     figma.notify("Renamed layers, frames, sections & variant properties to PascalCase! \u{1F524}");
   }
-  async function setupComponentSetOnlyHorizontal(nodes) {
-    await ensureTemporaryMetricsCollection();
-    const allVars = await getAllRelevantVariablesForComponentSet();
+  var COMPONENT_SET_LAYOUT_STORAGE_KEY = "component_set_layout_mode";
+  async function getComponentSetLayoutMode() {
+    try {
+      const saved = await figma.clientStorage.getAsync(COMPONENT_SET_LAYOUT_STORAGE_KEY);
+      if (saved === "HORIZONTAL" || saved === "VERTICAL") {
+        return saved;
+      }
+    } catch (e) {
+    }
+    return "VERTICAL";
+  }
+  async function setComponentSetLayoutMode(mode) {
+    try {
+      await figma.clientStorage.setAsync(COMPONENT_SET_LAYOUT_STORAGE_KEY, mode);
+    } catch (e) {
+      console.warn("Failed to save component set layout mode:", e);
+    }
+  }
+  function preserveGridOrApplyComponentSetLayout(cs, targetLayoutMode) {
+    if (cs.layoutMode === "GRID") {
+      return false;
+    }
+    cs.layoutMode = targetLayoutMode;
+    cs.layoutWrap = "NO_WRAP";
+    cs.primaryAxisSizingMode = "AUTO";
+    cs.counterAxisSizingMode = "AUTO";
+    return true;
+  }
+  function enforceHugHeightOnComponentSet(cs) {
+    var _a, _b;
+    try {
+      if ("layoutAlign" in cs && cs.layoutAlign === "STRETCH") {
+        cs.layoutAlign = "INHERIT";
+      }
+      if ("layoutGrow" in cs && cs.layoutGrow === 1) {
+        cs.layoutGrow = 0;
+      }
+      if (cs.layoutMode === "VERTICAL" || cs.layoutMode === "HORIZONTAL") {
+        cs.primaryAxisSizingMode = "AUTO";
+        cs.counterAxisSizingMode = "AUTO";
+        try {
+          cs.layoutSizingVertical = "HUG";
+        } catch (_) {
+        }
+      }
+    } catch (_) {
+    }
+    for (const child of cs.children) {
+      if (child.type !== "COMPONENT") continue;
+      try {
+        if (child.layoutMode === "NONE") {
+          child.layoutMode = "HORIZONTAL";
+        }
+        if ("layoutAlign" in child && child.layoutAlign === "STRETCH") {
+          try {
+            child.layoutAlign = "INHERIT";
+          } catch (_) {
+          }
+        }
+        if ("layoutGrow" in child && child.layoutGrow === 1) {
+          try {
+            child.layoutGrow = 0;
+          } catch (_) {
+          }
+        }
+        if (child.layoutMode === "VERTICAL") {
+          child.primaryAxisSizingMode = "AUTO";
+          child.counterAxisSizingMode = "FIXED";
+        } else if (child.layoutMode === "HORIZONTAL") {
+          child.primaryAxisSizingMode = "FIXED";
+          child.counterAxisSizingMode = "AUTO";
+        }
+        try {
+          if (((_a = child.boundVariables) == null ? void 0 : _a.width) && typeof child.setBoundVariable === "function") {
+            child.setBoundVariable("width", null);
+          }
+        } catch (_) {
+        }
+        try {
+          child.layoutSizingHorizontal = "FIXED";
+        } catch (_) {
+        }
+        const hasMaxWidthVar = Boolean((_b = child.boundVariables) == null ? void 0 : _b.maxWidth);
+        if (hasMaxWidthVar && typeof child.maxWidth === "number" && child.maxWidth > 0) {
+          try {
+            child.resizeWithoutConstraints(child.maxWidth, Math.max(1, child.height));
+          } catch (_) {
+            try {
+              child.resize(child.maxWidth, Math.max(1, child.height));
+            } catch (__) {
+            }
+          }
+          try {
+            child.layoutSizingHorizontal = "FIXED";
+          } catch (_) {
+          }
+        }
+        try {
+          child.layoutSizingVertical = "HUG";
+        } catch (_) {
+        }
+      } catch (_) {
+      }
+    }
+  }
+  function setupComponentSetSync(nodes, layoutMode = "HORIZONTAL", allVars = [], opts) {
     const varGap = findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
     const varPadding = findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
     const varRadius = findVariableWithPriority(allVars, "Radius/Container/Base", "Metrics") || findVariableWithPriority(allVars, "radius/container/base", "Metrics") || findVariableWithPriority(allVars, "Radius/Base", "Metrics") || findVariableWithPriority(allVars, "radius/base", "Metrics");
@@ -13192,10 +15315,8 @@ ${usageJsx}
     let totalSuccess = 0;
     for (const node of nodes) {
       try {
-        node.layoutMode = "HORIZONTAL";
-        node.layoutWrap = "NO_WRAP";
-        node.primaryAxisSizingMode = "AUTO";
-        node.counterAxisSizingMode = "AUTO";
+        const appliedStandardLayout = preserveGridOrApplyComponentSetLayout(node, layoutMode);
+        enforceHugHeightOnComponentSet(node);
         node.fills = [];
         const safeBind = (prop, variable) => {
           if (!variable) return;
@@ -13205,8 +15326,10 @@ ${usageJsx}
             console.warn(`[safeBind] Failed to bind ${prop} on ${node.name}:`, e);
           }
         };
-        safeBind("itemSpacing", varGap);
-        safeBind("counterAxisSpacing", varGap);
+        if (appliedStandardLayout) {
+          safeBind("itemSpacing", varGap);
+          safeBind("counterAxisSpacing", varGap);
+        }
         safeBind("paddingTop", varPadding);
         safeBind("paddingBottom", varPadding);
         safeBind("paddingLeft", varPadding);
@@ -13250,15 +15373,22 @@ ${usageJsx}
         console.error(`Failed to setup ComponentSet "${node.name}":`, err);
       }
     }
-    if (totalSuccess > 0) {
-      figma.notify(`Skonfigurowano ${totalSuccess} Component Set${totalSuccess > 1 ? "\xF3w" : ""} (Horizontal Auto Layout & tokeny)! \u26A1`);
+    if (!(opts == null ? void 0 : opts.silent) && totalSuccess > 0) {
+      const layoutLabel = layoutMode === "HORIZONTAL" ? "Horizontal" : "Vertical";
+      figma.notify(`Configured ${totalSuccess} Component Set${totalSuccess > 1 ? "s" : ""} (${layoutLabel} Auto Layout & tokens)! \u26A1`);
       sendSelectionToUI();
     }
+    return totalSuccess;
   }
-  async function runSetupComponentSetHorizontalLogic() {
+  async function setupComponentSetOnlyHorizontal(nodes, layoutMode = "HORIZONTAL") {
+    await ensureTemporaryMetricsCollection();
+    const allVars = await getAllRelevantVariablesForComponentSet();
+    setupComponentSetSync(nodes, layoutMode, allVars);
+  }
+  async function runSetupComponentSetHorizontalLogic(layoutMode) {
     const selection = figma.currentPage.selection;
     if (!selection || selection.length === 0) {
-      figma.notify("Zaznacz Component Set na canvasie.", { error: true });
+      figma.notify("Select a Component Set on the canvas.", { error: true });
       return;
     }
     const compSets = /* @__PURE__ */ new Set();
@@ -13278,15 +15408,13 @@ ${usageJsx}
     }
     const allSets = Array.from(compSets);
     if (allSets.length === 0) {
-      figma.notify("Nie znaleziono Component Set w zaznaczeniu.", { error: true });
+      figma.notify("No Component Set found in selection.", { error: true });
       return;
     }
-    await setupComponentSetOnlyHorizontal(allSets);
+    await setupComponentSetOnlyHorizontal(allSets, layoutMode || "HORIZONTAL");
   }
-  async function prepareContainersForMasterPipeline(selection) {
+  function prepareContainersForMasterPipelineSync(selection, resolvedSetLayoutMode, allVars, preloadedVars) {
     if (!selection || selection.length === 0) return [];
-    await ensureTemporaryMetricsCollection();
-    const allVars = await getAllRelevantVariablesForComponentSet();
     const varGap = findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
     const varPadding = findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
     const varRadius = findVariableWithPriority(allVars, "Radius/Container/Base", "Metrics") || findVariableWithPriority(allVars, "radius/container/base", "Metrics") || findVariableWithPriority(allVars, "Radius/Base", "Metrics") || findVariableWithPriority(allVars, "radius/base", "Metrics");
@@ -13300,7 +15428,7 @@ ${usageJsx}
     );
     for (const frame of standaloneFrames) {
       try {
-        const comp = convertFrameToComponentAtomic(frame, "replace-in-parent");
+        const comp = convertFrameToComponentAtomic(frame, "replace-in-parent", preloadedVars);
         standaloneComponents.push(comp);
       } catch (e) {
         console.warn("Could not convert standalone frame to component in setup:", e);
@@ -13371,18 +15499,15 @@ ${usageJsx}
     const allComponentSets = [...Array.from(existingComponentSets), ...newlyCreatedComponentSets];
     for (const cs of allComponentSets) {
       try {
-        await resolveComponentSetConflicts(cs);
+        resolveComponentSetConflictsSync(cs);
       } catch (e) {
       }
       try {
-        await sanitizeComponentProperties(cs);
+        sanitizeComponentPropertiesSync(cs);
       } catch (e) {
       }
       try {
-        cs.layoutMode = "VERTICAL";
-        cs.layoutWrap = "NO_WRAP";
-        cs.primaryAxisSizingMode = "AUTO";
-        cs.counterAxisSizingMode = "AUTO";
+        const appliedStandardLayout = preserveGridOrApplyComponentSetLayout(cs, resolvedSetLayoutMode);
         cs.fills = [];
         const safeBind = (prop, variable) => {
           if (!variable) return;
@@ -13391,8 +15516,10 @@ ${usageJsx}
           } catch (e) {
           }
         };
-        safeBind("itemSpacing", varGap);
-        safeBind("counterAxisSpacing", varGap);
+        if (appliedStandardLayout) {
+          safeBind("itemSpacing", varGap);
+          safeBind("counterAxisSpacing", varGap);
+        }
         safeBind("paddingTop", varPadding);
         safeBind("paddingBottom", varPadding);
         safeBind("paddingLeft", varPadding);
@@ -13440,6 +15567,7 @@ ${usageJsx}
             }
           }
         }
+        enforceHugHeightOnComponentSet(cs);
       } catch (e) {
       }
     }
@@ -13761,7 +15889,7 @@ ${usageJsx}
           componentName: schema.name,
           schema
         });
-        figma.notify(`\u26A0\uFE0F Nie odnaleziono stylu tekstu: ${missingList.join(", ")}`, { timeout: 6e3 });
+        figma.notify(`\u26A0\uFE0F Text style not found: ${missingList.join(", ")}`, { timeout: 6e3 });
         return;
       }
     }
@@ -14228,7 +16356,7 @@ ${usageJsx}
   async function handleConvertCase(caseType, skipInstances) {
     const selection = figma.currentPage.selection;
     if (!selection || selection.length === 0) {
-      figma.notify("Zaznacz warstw\u0119 tekstow\u0105 lub ramk\u0119!", { error: true });
+      figma.notify("Select a text layer or frame!", { error: true });
       return;
     }
     const collectedTextNodes = [];
@@ -14265,7 +16393,7 @@ ${usageJsx}
     };
     const modeName = caseNameMap[caseType] || caseType;
     if (collectedTextNodes.length === 0) {
-      figma.notify("Nie znaleziono odblokowanych warstw tekstowych w zaznaczeniu.", { error: true });
+      figma.notify("No unlocked text layers found in selection.", { error: true });
       return;
     }
     let convertedCount = 0;
@@ -14367,7 +16495,53 @@ ${usageJsx}
   // src/renamer/scanner.ts
   var lastAiRenamerPeerMap = /* @__PURE__ */ new Map();
   var lastAiRenamerRootIds = [];
-  async function scanLayersForAiRenaming() {
+  function getPositionInParent(index, count) {
+    if (count <= 1) return "only";
+    if (index <= 0) return "first";
+    if (index >= count - 1) return "last";
+    return "middle";
+  }
+  function buildAncestorChain(node, resolvedFrameNames) {
+    const chain = [];
+    let curr = node.parent;
+    while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+      if (curr.type === "COMPONENT" || curr.type === "COMPONENT_SET") break;
+      const resolved = resolvedFrameNames.get(curr.id) || curr.name || "";
+      if (resolved) chain.unshift(resolved);
+      curr = curr.parent;
+    }
+    return chain;
+  }
+  function buildChildrenSummary(frame) {
+    const childrenSummary = [];
+    if ("children" in frame && Array.isArray(frame.children)) {
+      for (const ch of frame.children) {
+        if (isSystemOrIgnoredNode(ch)) continue;
+        const sItem = {
+          type: ch.type,
+          name: ch.name || ""
+        };
+        if (ch.type === "TEXT") {
+          const txt = ch;
+          sItem.characters = (txt.characters || "").slice(0, 40);
+          sItem.fontSize = typeof txt.fontSize === "number" ? txt.fontSize : "mixed";
+          sItem.fontStyle = txt.fontName && typeof txt.fontName === "object" && "style" in txt.fontName ? txt.fontName.style : "";
+        } else if (ch.type === "INSTANCE") {
+          const inst = ch;
+          if (inst.mainComponent) {
+            sItem.mainComponentName = inst.mainComponent.name || "";
+            if (inst.mainComponent.parent && inst.mainComponent.parent.type === "COMPONENT_SET") {
+              sItem.parentComponentName = inst.mainComponent.parent.name;
+            }
+          }
+          sItem.componentBaseName = getInstanceBaseName(inst);
+        }
+        childrenSummary.push(sItem);
+      }
+    }
+    return childrenSummary;
+  }
+  function scanLayersForAiRenamingSync() {
     lastAiRenamerPeerMap.clear();
     lastAiRenamerRootIds = [];
     const selection = figma.currentPage.selection;
@@ -14407,29 +16581,265 @@ ${usageJsx}
     const collectedItems = [];
     let totalVariants = 0;
     const resolvedFrameNames = /* @__PURE__ */ new Map();
-    async function resolveTextStyleLabel(styleId) {
+    const itemByNodeId = /* @__PURE__ */ new Map();
+    function resolveTextStyleLabelSync(styleId) {
       if (!styleId) return "";
       const cached = CACHED_STYLE_ID_TO_LABEL_MAP.get(styleId);
       if (cached) return cached;
       try {
-        const style = await figma.getStyleByIdAsync(styleId);
+        const style = figma.getStyleById(styleId);
         if (style) {
           const label = style.description ? `${style.name} ${style.description}` : style.name;
           CACHED_STYLE_ID_TO_LABEL_MAP.set(styleId, label);
           return label;
         }
       } catch (_) {
-        try {
-          const style = figma.getStyleById(styleId);
-          if (style) {
-            const label = style.description ? `${style.name} ${style.description}` : style.name;
-            CACHED_STYLE_ID_TO_LABEL_MAP.set(styleId, label);
-            return label;
-          }
-        } catch (_2) {
-        }
       }
       return "";
+    }
+    function processTextNode(txt, peerNodes, peerIds, rootCompName, depth, parentPathPrefix) {
+      let inheritedLockedName = null;
+      let resolvedIntent = "default";
+      for (const peer of peerNodes) {
+        const boundPropName = getBoundTextPropertyName(peer);
+        if (boundPropName) {
+          const baseBound = boundPropName.replace(/\s+\d+$/, "").trim();
+          inheritedLockedName = peer.name && peer.name.trim().toLowerCase() === baseBound.toLowerCase() ? peer.name.trim() : baseBound || boundPropName;
+          resolvedIntent = "preserve";
+          break;
+        }
+      }
+      if (!inheritedLockedName) {
+        for (const peer of peerNodes) {
+          const peerIntent = classifyTextAuthorIntent(peer.name || "", peer.characters || "");
+          if (peerIntent.intent === "preserve" && peerIntent.normalizedName) {
+            inheritedLockedName = peerIntent.normalizedName;
+            resolvedIntent = "preserve";
+            break;
+          }
+          if (peer === txt) {
+            resolvedIntent = peerIntent.intent;
+          }
+        }
+      }
+      if (inheritedLockedName && peerNodes.every((p) => p.name === inheritedLockedName)) {
+        return;
+      }
+      for (const pid of peerIds) {
+        lastAiRenamerPeerMap.set(pid, peerIds);
+      }
+      const parent = txt.parent;
+      const ancestorPath = buildAncestorChain(txt, resolvedFrameNames);
+      const parentName = ancestorPath.length > 0 ? ancestorPath[ancestorPath.length - 1] : parent ? resolvedFrameNames.get(parent.id) || parent.name || "" : "";
+      const parentLayoutMode = parent && "layoutMode" in parent ? parent.layoutMode : "NONE";
+      const parentChildren = parent && "children" in parent && Array.isArray(parent.children) ? parent.children.filter((c) => !isSystemOrIgnoredNode(c)) : [];
+      const indexInParent = Math.max(0, parentChildren.indexOf(txt));
+      const siblingCount = Math.max(1, parentChildren.length);
+      const positionInParent = getPositionInParent(indexInParent, siblingCount);
+      const hasInstanceSibling = parentChildren.some((c) => c !== txt && c.type === "INSTANCE");
+      const isLooseText = parentChildren.some((c) => c !== txt && c.type !== "TEXT");
+      const prevSibling = indexInParent > 0 ? parentChildren[indexInParent - 1] : null;
+      const nextSibling = indexInParent >= 0 && indexInParent < parentChildren.length - 1 ? parentChildren[indexInParent + 1] : null;
+      const prevSiblingType = prevSibling ? prevSibling.type : "";
+      const nextSiblingType = nextSibling ? nextSibling.type : "";
+      const textSiblings = parentChildren.filter((c) => c.type === "TEXT");
+      const totalSiblingTexts = textSiblings.length || 1;
+      let siblingIndex = textSiblings.indexOf(txt);
+      if (siblingIndex < 0) siblingIndex = 0;
+      const siblingTexts = textSiblings.map((s) => {
+        let sStyleName = "";
+        if (typeof s.textStyleId === "string" && s.textStyleId) {
+          sStyleName = CACHED_STYLE_ID_TO_LABEL_MAP.get(s.textStyleId) || "";
+          if (!sStyleName) {
+            try {
+              const st = figma.getStyleById(s.textStyleId);
+              if (st) sStyleName = st.description ? `${st.name} ${st.description}` : st.name;
+            } catch (_) {
+            }
+          }
+        }
+        const sFontStyle = s.fontName && typeof s.fontName === "object" && "style" in s.fontName ? s.fontName.style : "";
+        return {
+          name: s.name || "",
+          characters: s.characters || "",
+          fontSize: typeof s.fontSize === "number" ? s.fontSize : 14,
+          fontStyle: sFontStyle,
+          textStyleName: sStyleName,
+          isMuted: isMutedColorOrStyle("", sStyleName),
+          isLocked: Boolean(getExistingSemanticRole(s.name || "", s.characters || ""))
+        };
+      });
+      const textStyleName = typeof txt.textStyleId === "string" && txt.textStyleId ? resolveTextStyleLabelSync(txt.textStyleId) : "";
+      const fillTokenName = getNodeFillTokenNameSync(txt);
+      let componentPropertyName = "";
+      if (txt.componentPropertyReferences && typeof txt.componentPropertyReferences === "object") {
+        const charRef = txt.componentPropertyReferences.characters;
+        if (charRef && typeof charRef === "string") {
+          const rawProp = charRef.split("#")[0].trim();
+          if (rawProp) {
+            componentPropertyName = sanitizePascalCase(rawProp);
+          }
+        }
+      }
+      const fontStyle = txt.fontName && typeof txt.fontName === "object" && "style" in txt.fontName ? txt.fontName.style : "";
+      const fontFamily = txt.fontName && typeof txt.fontName === "object" && "family" in txt.fontName ? txt.fontName.family : "";
+      const suggestedName = inheritedLockedName || classifyTextLayerSemantic({
+        currentName: txt.name || "",
+        characters: (txt.characters || "").slice(0, 100),
+        fontSize: typeof txt.fontSize === "number" ? txt.fontSize : 14,
+        fontStyle,
+        fontFamily,
+        textStyleName,
+        fillTokenName,
+        parentName,
+        parentLayoutMode,
+        siblingIndex,
+        totalSiblingTexts,
+        siblingTexts,
+        componentPropertyName,
+        rootComponentName: rootCompName,
+        isLooseText,
+        hasInstanceSibling,
+        prevSiblingType,
+        nextSiblingType,
+        indexInParent
+      });
+      const fullParentPath = ancestorPath.length > 0 ? `${parentPathPrefix} > ${ancestorPath.join(" > ")}` : parentPathPrefix;
+      const scanItem = {
+        id: txt.id,
+        name: txt.name || "",
+        type: "TEXT",
+        authorIntent: resolvedIntent,
+        lockedName: inheritedLockedName || void 0,
+        containsText: true,
+        rootComponentName: rootCompName,
+        width: Math.round("width" in txt ? txt.width : 0),
+        height: Math.round("height" in txt ? txt.height : 0),
+        characters: (txt.characters || "").slice(0, 100),
+        fontSize: typeof txt.fontSize === "number" ? txt.fontSize : "mixed",
+        fontStyle,
+        textStyleName,
+        fillTokenName,
+        isLooseText,
+        hasInstanceSibling,
+        prevSiblingType,
+        nextSiblingType,
+        indexInParent,
+        positionInParent,
+        siblingCount,
+        suggestedName,
+        parentName,
+        parentLayoutMode,
+        ancestorPath,
+        siblingIndex,
+        totalSiblingTexts,
+        componentPropertyName,
+        parentPath: fullParentPath,
+        depth,
+        peerIds
+      };
+      collectedItems.push(scanItem);
+      itemByNodeId.set(txt.id, scanItem);
+    }
+    function processFrameNode(frame, peerNodes, peerIds, rootCompName, depth, isDirectRootChild, parentPathPrefix) {
+      let inheritedLockedName = null;
+      let resolvedIntent = "upgrade";
+      for (const peer of peerNodes) {
+        const peerIntent = classifyFrameAuthorIntent(peer.name || "", isSlotContainer(peer));
+        if (peerIntent.intent === "preserve" && peerIntent.normalizedName) {
+          inheritedLockedName = peerIntent.normalizedName;
+          resolvedIntent = "preserve";
+          break;
+        }
+        if (peer === frame) {
+          resolvedIntent = peerIntent.intent;
+        }
+      }
+      if (inheritedLockedName && peerNodes.every((p) => p.name === inheritedLockedName)) {
+        for (const pid of peerIds) {
+          resolvedFrameNames.set(pid, inheritedLockedName);
+        }
+        return;
+      }
+      for (const pid of peerIds) {
+        lastAiRenamerPeerMap.set(pid, peerIds);
+      }
+      const parent = frame.parent;
+      const ancestorPath = buildAncestorChain(frame, resolvedFrameNames);
+      const parentName = ancestorPath.length > 0 ? ancestorPath[ancestorPath.length - 1] : parent ? resolvedFrameNames.get(parent.id) || parent.name || "" : "";
+      const parentLayoutMode = parent && "layoutMode" in parent ? parent.layoutMode : "NONE";
+      const parentChildren = parent && "children" in parent && Array.isArray(parent.children) ? parent.children.filter((c) => !isSystemOrIgnoredNode(c)) : [];
+      const siblingIndex = Math.max(0, parentChildren.indexOf(frame));
+      const siblingCount = Math.max(1, parentChildren.length);
+      const positionInParent = getPositionInParent(siblingIndex, siblingCount);
+      const siblingNames = parentChildren.map((s) => resolvedFrameNames.get(s.id) || s.name || "");
+      const classificationContext = {
+        depth,
+        isDirectRootChild,
+        rootComponentName: rootCompName,
+        parentName,
+        parentLayoutMode,
+        ancestorNames: ancestorPath,
+        siblingIndex,
+        siblingCount,
+        siblingNames
+      };
+      const containsText = nodeContainsText(frame);
+      const layoutMode = "layoutMode" in frame ? frame.layoutMode : "NONE";
+      const layoutWrap = "layoutWrap" in frame ? frame.layoutWrap : "NO_WRAP";
+      const primaryAxisAlignItems = "primaryAxisAlignItems" in frame ? frame.primaryAxisAlignItems : void 0;
+      const counterAxisAlignItems = "counterAxisAlignItems" in frame ? frame.counterAxisAlignItems : void 0;
+      const paddingTop = "paddingTop" in frame ? frame.paddingTop : 0;
+      const paddingBottom = "paddingBottom" in frame ? frame.paddingBottom : 0;
+      const paddingLeft = "paddingLeft" in frame ? frame.paddingLeft : 0;
+      const paddingRight = "paddingRight" in frame ? frame.paddingRight : 0;
+      const itemSpacing = "itemSpacing" in frame ? frame.itemSpacing : 0;
+      const clipsContent = "clipsContent" in frame ? frame.clipsContent : false;
+      const hasVisualSurface = hasVisibleFillsOrStrokes(frame);
+      const isSlot = isSlotLayer(frame);
+      const suggestedName = inheritedLockedName || classifyAutoLayoutFrame(frame, isDirectRootChild, false, classificationContext);
+      for (const pid of peerIds) {
+        resolvedFrameNames.set(pid, suggestedName);
+      }
+      const fullParentPath = ancestorPath.length > 0 ? `${parentPathPrefix} > ${ancestorPath.join(" > ")}` : parentPathPrefix;
+      const scanItem = {
+        id: frame.id,
+        name: frame.name || "",
+        type: frame.type,
+        authorIntent: resolvedIntent,
+        lockedName: inheritedLockedName || void 0,
+        containsText,
+        rootComponentName: rootCompName,
+        width: Math.round("width" in frame ? frame.width : 0),
+        height: Math.round("height" in frame ? frame.height : 0),
+        layoutMode,
+        layoutWrap,
+        primaryAxisAlignItems,
+        counterAxisAlignItems,
+        paddingTop,
+        paddingBottom,
+        paddingLeft,
+        paddingRight,
+        itemSpacing,
+        clipsContent,
+        hasVisualSurface,
+        isSlot,
+        parentName,
+        parentLayoutMode,
+        ancestorPath,
+        parentPath: fullParentPath,
+        depth,
+        indexInParent: siblingIndex,
+        positionInParent,
+        siblingCount,
+        childrenSummary: buildChildrenSummary(frame),
+        peerIds,
+        suggestedName,
+        isDirectRootChild,
+        hasContentAncestor: false
+      };
+      collectedItems.push(scanItem);
+      itemByNodeId.set(frame.id, scanItem);
     }
     for (const root of targetRoots) {
       if (root.type === "COMPONENT_SET") {
@@ -14444,17 +16854,33 @@ ${usageJsx}
       if (root.type === "COMPONENT_SET") {
         const compSet = root;
         const rootCompName = compSet.name || "";
-        const variants = compSet.children.filter((c) => c.type === "COMPONENT");
-        totalVariants += variants.length;
-        const nodesByRelPath = /* @__PURE__ */ new Map();
+        const rawVariants = compSet.children.filter((c) => c.type === "COMPONENT");
+        totalVariants += rawVariants.length;
+        let defaultVariant = null;
+        try {
+          defaultVariant = compSet.defaultVariant || null;
+        } catch (_) {
+        }
+        const variants = [];
+        if (defaultVariant && rawVariants.includes(defaultVariant)) {
+          variants.push(defaultVariant);
+        }
+        for (const v of rawVariants) {
+          if (!variants.includes(v)) variants.push(v);
+        }
+        const nodesByPeerKey = /* @__PURE__ */ new Map();
         const collectVariantTree = (node, relPath, depth) => {
-          if (node.type === "INSTANCE" || isSlotContainer(node)) {
+          if (node.type === "INSTANCE" || isSlotContainer(node) || isSystemOrIgnoredNode(node, compSet) || node.name && isSystemOrIgnoredPropName(node.name)) {
             return;
           }
           if (node.type === "FRAME" || node.type === "GROUP" || node.type === "TEXT") {
-            const list = nodesByRelPath.get(relPath) || [];
-            list.push(node);
-            nodesByRelPath.set(relPath, list);
+            const peerKey = `${relPath}::${node.type}`;
+            const existing = nodesByPeerKey.get(peerKey);
+            if (existing) {
+              existing.nodes.push(node);
+            } else {
+              nodesByPeerKey.set(peerKey, { relPath, depth, nodes: [node] });
+            }
           }
           if ("children" in node && Array.isArray(node.children)) {
             node.children.forEach((child, index) => {
@@ -14468,392 +16894,70 @@ ${usageJsx}
             collectVariantTree(child, `${index}`, 1);
           });
         }
-        for (const [relPath, peerNodes] of nodesByRelPath.entries()) {
+        const orderedPeerGroups = Array.from(nodesByPeerKey.values()).sort((a, b) => a.depth - b.depth);
+        for (const group of orderedPeerGroups) {
+          const peerNodes = group.nodes;
           if (!peerNodes || peerNodes.length === 0) continue;
           const rep = peerNodes[0];
           const peerIds = peerNodes.map((p) => p.id);
-          for (const pid of peerIds) {
-            lastAiRenamerPeerMap.set(pid, peerIds);
-          }
           if (rep.type === "TEXT") {
-            const txt = rep;
-            const existingTextRole = getExistingSemanticRole(txt.name || "", txt.characters || "");
-            const allPeersAlreadyNamed = existingTextRole && peerNodes.every((p) => p.name === existingTextRole);
-            if (allPeersAlreadyNamed) {
-              continue;
-            }
-            const parent = txt.parent;
-            const parentName = parent ? resolvedFrameNames.get(parent.id) || parent.name || "" : "";
-            const parentLayoutMode = parent && "layoutMode" in parent ? parent.layoutMode : "NONE";
-            const parentChildren = parent && "children" in parent && Array.isArray(parent.children) ? parent.children : [];
-            const indexInParent = parentChildren.indexOf(txt);
-            const hasInstanceSibling = parentChildren.some((c) => c !== txt && c.type === "INSTANCE");
-            const isLooseText = parentChildren.some((c) => c !== txt && c.type !== "TEXT");
-            const prevSibling = indexInParent > 0 ? parentChildren[indexInParent - 1] : null;
-            const nextSibling = indexInParent >= 0 && indexInParent < parentChildren.length - 1 ? parentChildren[indexInParent + 1] : null;
-            const prevSiblingType = prevSibling ? prevSibling.type : "";
-            const nextSiblingType = nextSibling ? nextSibling.type : "";
-            let siblingIndex = 0;
-            let totalSiblingTexts = 1;
-            const textSiblings = parentChildren.filter((c) => c.type === "TEXT");
-            totalSiblingTexts = textSiblings.length || 1;
-            siblingIndex = textSiblings.indexOf(txt);
-            if (siblingIndex < 0) siblingIndex = 0;
-            const siblingTexts = textSiblings.map((s) => {
-              let sStyleName = "";
-              if (typeof s.textStyleId === "string" && s.textStyleId) {
-                sStyleName = CACHED_STYLE_ID_TO_LABEL_MAP.get(s.textStyleId) || "";
-                if (!sStyleName) {
-                  try {
-                    const st = figma.getStyleById(s.textStyleId);
-                    if (st) sStyleName = st.description ? `${st.name} ${st.description}` : st.name;
-                  } catch (_) {
-                  }
-                }
-              }
-              const sFontStyle = s.fontName && typeof s.fontName === "object" && "style" in s.fontName ? s.fontName.style : "";
-              return {
-                name: s.name || "",
-                characters: s.characters || "",
-                fontSize: typeof s.fontSize === "number" ? s.fontSize : 14,
-                fontStyle: sFontStyle,
-                textStyleName: sStyleName,
-                isMuted: /muted|subtle|secondary|tertiary/i.test(sStyleName)
-              };
-            });
-            const textStyleName = typeof txt.textStyleId === "string" && txt.textStyleId ? await resolveTextStyleLabel(txt.textStyleId) : "";
-            const fillTokenName = await getNodeFillTokenName(txt);
-            let componentPropertyName = "";
-            if (txt.componentPropertyReferences && typeof txt.componentPropertyReferences === "object") {
-              const charRef = txt.componentPropertyReferences.characters;
-              if (charRef && typeof charRef === "string") {
-                const rawProp = charRef.split("#")[0].trim();
-                if (rawProp) {
-                  componentPropertyName = sanitizePascalCase(rawProp);
-                }
-              }
-            }
-            const fontStyle = txt.fontName && typeof txt.fontName === "object" && "style" in txt.fontName ? txt.fontName.style : "";
-            const fontFamily = txt.fontName && typeof txt.fontName === "object" && "family" in txt.fontName ? txt.fontName.family : "";
-            const suggestedName = classifyTextLayerSemantic({
-              currentName: txt.name || "",
-              characters: (txt.characters || "").slice(0, 100),
-              fontSize: typeof txt.fontSize === "number" ? txt.fontSize : 14,
-              fontStyle,
-              fontFamily,
-              textStyleName,
-              fillTokenName,
-              parentName,
-              parentLayoutMode,
-              siblingIndex,
-              totalSiblingTexts,
-              siblingTexts,
-              componentPropertyName,
-              rootComponentName: rootCompName,
-              isLooseText,
-              hasInstanceSibling,
-              prevSiblingType,
-              nextSiblingType,
-              indexInParent
-            });
-            collectedItems.push({
-              id: txt.id,
-              name: txt.name || "",
-              type: "TEXT",
-              containsText: true,
-              rootComponentName: rootCompName,
-              width: Math.round("width" in txt ? txt.width : 0),
-              height: Math.round("height" in txt ? txt.height : 0),
-              characters: (txt.characters || "").slice(0, 100),
-              fontSize: typeof txt.fontSize === "number" ? txt.fontSize : "mixed",
-              fontStyle,
-              textStyleName,
-              fillTokenName,
-              isLooseText,
-              hasInstanceSibling,
-              prevSiblingType,
-              nextSiblingType,
-              indexInParent,
-              suggestedName,
-              parentName,
-              parentLayoutMode,
-              siblingIndex,
-              totalSiblingTexts,
-              componentPropertyName,
-              parentPath: `${compSet.name} [Variant AL] > ${parentName}`,
-              depth: relPath.split(".").length,
-              peerIds
-            });
-          } else {
-            const frame = rep;
-            const isDirectRootChild = relPath.split(".").length === 1;
-            const hasContentAncestor = hasContentAncestorNode(frame);
-            const existingFrameRole = getExistingSemanticFrameName(frame, isDirectRootChild, hasContentAncestor);
-            const allPeersAlreadyNamed = existingFrameRole && peerNodes.every((p) => p.name === existingFrameRole);
-            if (allPeersAlreadyNamed) {
-              for (const pid of peerIds) resolvedFrameNames.set(pid, existingFrameRole);
-              continue;
-            }
-            const containsText = nodeContainsText(frame);
-            const layoutMode = "layoutMode" in frame ? frame.layoutMode : "NONE";
-            const layoutWrap = "layoutWrap" in frame ? frame.layoutWrap : "NO_WRAP";
-            const paddingTop = "paddingTop" in frame ? frame.paddingTop : 0;
-            const paddingBottom = "paddingBottom" in frame ? frame.paddingBottom : 0;
-            const paddingLeft = "paddingLeft" in frame ? frame.paddingLeft : 0;
-            const paddingRight = "paddingRight" in frame ? frame.paddingRight : 0;
-            const itemSpacing = "itemSpacing" in frame ? frame.itemSpacing : 0;
-            const clipsContent = "clipsContent" in frame ? frame.clipsContent : false;
-            const isSlot = isSlotLayer(frame);
-            const suggestedName = classifyAutoLayoutFrame(frame, isDirectRootChild, hasContentAncestor);
-            for (const pid of peerIds) resolvedFrameNames.set(pid, suggestedName);
-            const childrenSummary = [];
-            if ("children" in frame && Array.isArray(frame.children)) {
-              for (const ch of frame.children) {
-                const sItem = { type: ch.type, name: ch.name || "" };
-                if (ch.type === "TEXT") {
-                  const txt = ch;
-                  sItem.characters = (txt.characters || "").slice(0, 40);
-                  sItem.fontSize = typeof txt.fontSize === "number" ? txt.fontSize : "mixed";
-                  sItem.fontStyle = txt.fontName && typeof txt.fontName === "object" && "style" in txt.fontName ? txt.fontName.style : "";
-                } else if (ch.type === "INSTANCE") {
-                  const inst = ch;
-                  if (inst.mainComponent) {
-                    sItem.mainComponentName = inst.mainComponent.name || "";
-                    if (inst.mainComponent.parent && inst.mainComponent.parent.type === "COMPONENT_SET") {
-                      sItem.parentComponentName = inst.mainComponent.parent.name;
-                    }
-                  }
-                  sItem.componentBaseName = getInstanceBaseName(inst);
-                }
-                childrenSummary.push(sItem);
-              }
-            }
-            collectedItems.push({
-              id: frame.id,
-              name: frame.name || "",
-              type: frame.type,
-              containsText,
-              rootComponentName: rootCompName,
-              width: Math.round("width" in frame ? frame.width : 0),
-              height: Math.round("height" in frame ? frame.height : 0),
-              layoutMode,
-              layoutWrap,
-              paddingTop,
-              paddingBottom,
-              paddingLeft,
-              paddingRight,
-              itemSpacing,
-              clipsContent,
-              isSlot,
-              parentPath: `${compSet.name} [Variant AL]`,
-              depth: relPath.split(".").length,
-              childrenSummary,
+            processTextNode(
+              rep,
+              peerNodes,
               peerIds,
-              suggestedName,
-              isDirectRootChild,
-              hasContentAncestor
-            });
+              rootCompName,
+              group.depth,
+              `${compSet.name} [Variant]`
+            );
+          } else {
+            processFrameNode(
+              rep,
+              peerNodes,
+              peerIds,
+              rootCompName,
+              group.depth,
+              group.depth === 1,
+              `${compSet.name} [Variant]`
+            );
           }
         }
       } else {
-        const isStandaloneComp = root.type === "COMPONENT";
         const rootCompName = root.name || "";
-        const scanSubtree = async (node, pathLabel, depth, isRootNode) => {
-          if (node.type === "INSTANCE" || isSlotContainer(node) || isSystemOrIgnoredNode(node) || node.name && isSystemOrIgnoredPropName(node.name)) {
+        const scanSubtree = (node, depth) => {
+          if (node.type === "INSTANCE" || isSlotContainer(node) || isSystemOrIgnoredNode(node, root) || node.name && isSystemOrIgnoredPropName(node.name)) {
             return;
           }
-          const isQualifyingFrame = (node.type === "FRAME" || node.type === "GROUP") && !(isRootNode && isStandaloneComp);
-          const isQualifyingText = node.type === "TEXT";
-          if (isQualifyingFrame) {
+          if (node.type === "FRAME" || node.type === "GROUP") {
             const frame = node;
-            const isDirectRootChild = depth === 1 && !isRootNode || isRootNode && !isStandaloneComp;
-            const hasContentAncestor = hasContentAncestorNode(frame);
-            const existingFrameRole = getExistingSemanticFrameName(frame, isDirectRootChild, hasContentAncestor);
-            if (existingFrameRole && frame.name === existingFrameRole) {
-              resolvedFrameNames.set(frame.id, existingFrameRole);
-            } else {
-              const containsText = nodeContainsText(frame);
-              const peerIds = [frame.id];
-              lastAiRenamerPeerMap.set(frame.id, peerIds);
-              const layoutMode = "layoutMode" in frame ? frame.layoutMode : "NONE";
-              const layoutWrap = "layoutWrap" in frame ? frame.layoutWrap : "NO_WRAP";
-              const paddingTop = "paddingTop" in frame ? frame.paddingTop : 0;
-              const paddingBottom = "paddingBottom" in frame ? frame.paddingBottom : 0;
-              const paddingLeft = "paddingLeft" in frame ? frame.paddingLeft : 0;
-              const paddingRight = "paddingRight" in frame ? frame.paddingRight : 0;
-              const itemSpacing = "itemSpacing" in frame ? frame.itemSpacing : 0;
-              const clipsContent = "clipsContent" in frame ? frame.clipsContent : false;
-              const isSlot = isSlotLayer(frame);
-              const suggestedName = classifyAutoLayoutFrame(frame, isDirectRootChild, hasContentAncestor);
-              resolvedFrameNames.set(frame.id, suggestedName);
-              const childrenSummary = [];
-              if ("children" in frame && Array.isArray(frame.children)) {
-                for (const ch of frame.children) {
-                  const sItem = { type: ch.type, name: ch.name || "" };
-                  if (ch.type === "TEXT") {
-                    const txt = ch;
-                    sItem.characters = (txt.characters || "").slice(0, 40);
-                    sItem.fontSize = typeof txt.fontSize === "number" ? txt.fontSize : "mixed";
-                    sItem.fontStyle = txt.fontName && typeof txt.fontName === "object" && "style" in txt.fontName ? txt.fontName.style : "";
-                  } else if (ch.type === "INSTANCE") {
-                    const inst = ch;
-                    if (inst.mainComponent) {
-                      sItem.mainComponentName = inst.mainComponent.name || "";
-                      if (inst.mainComponent.parent && inst.mainComponent.parent.type === "COMPONENT_SET") {
-                        sItem.parentComponentName = inst.mainComponent.parent.name;
-                      }
-                    }
-                    sItem.componentBaseName = getInstanceBaseName(inst);
-                  }
-                  childrenSummary.push(sItem);
-                }
-              }
-              collectedItems.push({
-                id: frame.id,
-                name: frame.name || "",
-                type: frame.type,
-                containsText,
-                rootComponentName: rootCompName,
-                width: Math.round("width" in frame ? frame.width : 0),
-                height: Math.round("height" in frame ? frame.height : 0),
-                layoutMode,
-                layoutWrap,
-                paddingTop,
-                paddingBottom,
-                paddingLeft,
-                paddingRight,
-                itemSpacing,
-                clipsContent,
-                isSlot,
-                parentPath: pathLabel || root.name || "Component",
-                depth,
-                childrenSummary,
-                peerIds,
-                suggestedName,
-                isDirectRootChild,
-                hasContentAncestor
-              });
-            }
-          } else if (isQualifyingText) {
+            processFrameNode(
+              frame,
+              [frame],
+              [frame.id],
+              rootCompName,
+              depth,
+              depth === 1,
+              rootCompName || "Component"
+            );
+          } else if (node.type === "TEXT") {
             const txt = node;
-            const existingTextRole = getExistingSemanticRole(txt.name || "", txt.characters || "");
-            if (!existingTextRole || txt.name !== existingTextRole) {
-              const peerIds = [txt.id];
-              lastAiRenamerPeerMap.set(txt.id, peerIds);
-              const parent = txt.parent;
-              const parentName = parent ? resolvedFrameNames.get(parent.id) || parent.name || "" : "";
-              const parentLayoutMode = parent && "layoutMode" in parent ? parent.layoutMode : "NONE";
-              const parentChildren = parent && "children" in parent && Array.isArray(parent.children) ? parent.children : [];
-              const indexInParent = parentChildren.indexOf(txt);
-              const hasInstanceSibling = parentChildren.some((c) => c !== txt && c.type === "INSTANCE");
-              const isLooseText = parentChildren.some((c) => c !== txt && c.type !== "TEXT");
-              const prevSibling = indexInParent > 0 ? parentChildren[indexInParent - 1] : null;
-              const nextSibling = indexInParent >= 0 && indexInParent < parentChildren.length - 1 ? parentChildren[indexInParent + 1] : null;
-              const prevSiblingType = prevSibling ? prevSibling.type : "";
-              const nextSiblingType = nextSibling ? nextSibling.type : "";
-              let siblingIndex = 0;
-              let totalSiblingTexts = 1;
-              const textSiblings = parentChildren.filter((c) => c.type === "TEXT");
-              totalSiblingTexts = textSiblings.length || 1;
-              siblingIndex = textSiblings.indexOf(txt);
-              if (siblingIndex < 0) siblingIndex = 0;
-              const siblingTexts = textSiblings.map((s) => {
-                let sStyleName = "";
-                if (typeof s.textStyleId === "string" && s.textStyleId) {
-                  sStyleName = CACHED_STYLE_ID_TO_LABEL_MAP.get(s.textStyleId) || "";
-                  if (!sStyleName) {
-                    try {
-                      const st = figma.getStyleById(s.textStyleId);
-                      if (st) sStyleName = st.description ? `${st.name} ${st.description}` : st.name;
-                    } catch (_) {
-                    }
-                  }
-                }
-                const sFontStyle = s.fontName && typeof s.fontName === "object" && "style" in s.fontName ? s.fontName.style : "";
-                return {
-                  name: s.name || "",
-                  characters: s.characters || "",
-                  fontSize: typeof s.fontSize === "number" ? s.fontSize : 14,
-                  fontStyle: sFontStyle,
-                  textStyleName: sStyleName,
-                  isMuted: /muted|subtle|secondary|tertiary/i.test(sStyleName)
-                };
-              });
-              const textStyleName = typeof txt.textStyleId === "string" && txt.textStyleId ? await resolveTextStyleLabel(txt.textStyleId) : "";
-              const fillTokenName = await getNodeFillTokenName(txt);
-              let componentPropertyName = "";
-              if (txt.componentPropertyReferences && typeof txt.componentPropertyReferences === "object") {
-                const charRef = txt.componentPropertyReferences.characters;
-                if (charRef && typeof charRef === "string") {
-                  const rawProp = charRef.split("#")[0].trim();
-                  if (rawProp) {
-                    componentPropertyName = sanitizePascalCase(rawProp);
-                  }
-                }
-              }
-              const fontStyle = txt.fontName && typeof txt.fontName === "object" && "style" in txt.fontName ? txt.fontName.style : "";
-              const fontFamily = txt.fontName && typeof txt.fontName === "object" && "family" in txt.fontName ? txt.fontName.family : "";
-              const suggestedName = classifyTextLayerSemantic({
-                currentName: txt.name || "",
-                characters: (txt.characters || "").slice(0, 100),
-                fontSize: typeof txt.fontSize === "number" ? txt.fontSize : 14,
-                fontStyle,
-                fontFamily,
-                textStyleName,
-                fillTokenName,
-                parentName,
-                parentLayoutMode,
-                siblingIndex,
-                totalSiblingTexts,
-                siblingTexts,
-                componentPropertyName,
-                rootComponentName: rootCompName,
-                isLooseText,
-                hasInstanceSibling,
-                prevSiblingType,
-                nextSiblingType,
-                indexInParent
-              });
-              collectedItems.push({
-                id: txt.id,
-                name: txt.name || "",
-                type: "TEXT",
-                containsText: true,
-                rootComponentName: rootCompName,
-                width: Math.round("width" in txt ? txt.width : 0),
-                height: Math.round("height" in txt ? txt.height : 0),
-                characters: (txt.characters || "").slice(0, 100),
-                fontSize: typeof txt.fontSize === "number" ? txt.fontSize : "mixed",
-                fontStyle,
-                textStyleName,
-                fillTokenName,
-                isLooseText,
-                hasInstanceSibling,
-                prevSiblingType,
-                nextSiblingType,
-                indexInParent,
-                suggestedName,
-                parentName,
-                parentLayoutMode,
-                siblingIndex,
-                totalSiblingTexts,
-                componentPropertyName,
-                parentPath: pathLabel || root.name || "Component",
-                depth,
-                peerIds
-              });
-            }
+            processTextNode(
+              txt,
+              [txt],
+              [txt.id],
+              rootCompName,
+              depth,
+              rootCompName || "Component"
+            );
           }
           if ("children" in node && Array.isArray(node.children)) {
-            const nextParent = isRootNode && isStandaloneComp ? root.name || "" : `${pathLabel} > ${node.name || ""}`;
             for (const ch of node.children) {
-              await scanSubtree(ch, nextParent, depth + 1, false);
+              scanSubtree(ch, depth + 1);
             }
           }
         };
         if ("children" in root && Array.isArray(root.children)) {
           for (const ch of root.children) {
-            await scanSubtree(ch, root.name || "", 1, false);
+            scanSubtree(ch, 1);
           }
         }
       }
@@ -14861,7 +16965,7 @@ ${usageJsx}
     const textsByParent = /* @__PURE__ */ new Map();
     for (const it of collectedItems) {
       if (it.type === "TEXT") {
-        const key = it.parentPath || "";
+        const key = `${it.rootComponentName}::${it.parentPath || ""}::d${it.depth}`;
         if (!textsByParent.has(key)) textsByParent.set(key, []);
         textsByParent.get(key).push(it);
       }
@@ -14873,6 +16977,8 @@ ${usageJsx}
           fontSize: typeof g.fontSize === "number" ? g.fontSize : 14,
           fontStyle: g.fontStyle || "",
           textStyleName: g.textStyleName || "",
+          isMuted: isMutedColorOrStyle(g.fillTokenName || "", g.textStyleName || ""),
+          locked: g.authorIntent === "preserve",
           item: g
         }));
         guardContainerTextSiblingsDeduplication(mapped);
@@ -14881,7 +16987,68 @@ ${usageJsx}
         }
       }
     }
+    const framesByParent = /* @__PURE__ */ new Map();
+    for (const it of collectedItems) {
+      if (it.type === "FRAME" || it.type === "GROUP") {
+        const key = `${it.rootComponentName}::${it.parentPath || ""}::d${it.depth}`;
+        if (!framesByParent.has(key)) framesByParent.set(key, []);
+        framesByParent.get(key).push(it);
+      }
+    }
+    for (const group of framesByParent.values()) {
+      if (group.length > 1) {
+        const mapped = group.map((g) => ({
+          name: g.suggestedName || g.name,
+          layoutMode: g.layoutMode,
+          containsText: g.containsText,
+          locked: g.authorIntent === "preserve",
+          positionInParent: g.positionInParent,
+          parentLayoutMode: g.parentLayoutMode,
+          ancestorNames: g.ancestorPath || [],
+          item: g
+        }));
+        disambiguateSiblingFrameNames(mapped);
+        for (const m of mapped) {
+          m.item.suggestedName = m.name;
+        }
+      }
+    }
     return { items: collectedItems, totalVariantsCount: totalVariants, targetRoots };
+  }
+  async function scanLayersForAiRenaming() {
+    const selection = figma.currentPage.selection;
+    if (selection && selection.length > 0) {
+      const preloadStyleAndFillCaches = async (node) => {
+        if (!node || node.removed) return;
+        if (node.type === "TEXT") {
+          const txt = node;
+          if (typeof txt.textStyleId === "string" && txt.textStyleId && !CACHED_STYLE_ID_TO_LABEL_MAP.has(txt.textStyleId)) {
+            try {
+              const st = await figma.getStyleByIdAsync(txt.textStyleId);
+              if (st) {
+                CACHED_STYLE_ID_TO_LABEL_MAP.set(txt.textStyleId, st.description ? `${st.name} ${st.description}` : st.name);
+              }
+            } catch (_) {
+            }
+          }
+          try {
+            await getNodeFillTokenName(txt);
+          } catch (_) {
+          }
+          return;
+        }
+        if (node.type === "INSTANCE" || isSlotContainer(node)) return;
+        if ("children" in node && Array.isArray(node.children)) {
+          for (const ch of node.children) {
+            await preloadStyleAndFillCaches(ch);
+          }
+        }
+      };
+      for (const root of selection) {
+        await preloadStyleAndFillCaches(root);
+      }
+    }
+    return scanLayersForAiRenamingSync();
   }
 
   // src/auto-props/autoProps.ts
@@ -14920,7 +17087,7 @@ ${usageJsx}
     }
     return runs;
   }
-  async function applyNestedInstancesExposure(propertyHost, variants, options) {
+  function applyNestedInstancesExposureSync(propertyHost, variants, options) {
     let exposedCount = 0;
     if (!propertyHost || variants.length === 0) return 0;
     try {
@@ -15099,13 +17266,14 @@ ${usageJsx}
     }
     return variantNames;
   }
-  async function autoCreateTextPropsAndExtractItemsSync(roots, preloadedVars, options) {
+  function autoCreateTextPropsAndExtractItemsAtomic(roots, preloadedVars, options, preloadedRelevantVars = []) {
     let extractedItemsCount = 0;
     let textPropsCount = 0;
     let instanceSwapPropsCount = 0;
     let booleanPropsCount = 0;
     let slotsCreatedCount = 0;
     let nestedInstancesCount = 0;
+    const preferredSetLayoutMode = (options == null ? void 0 : options.componentSetLayoutMode) === "HORIZONTAL" || (options == null ? void 0 : options.componentSetLayoutMode) === "VERTICAL" ? options.componentSetLayoutMode : "VERTICAL";
     if (roots.length === 0) {
       return {
         extractedItemsCount: 0,
@@ -15186,7 +17354,7 @@ ${usageJsx}
           comp.name = "State=Default";
           const compSet = figma.combineAsVariants([comp], parent);
           compSet.name = originalName;
-          await setupComponentSetOnlyHorizontal([compSet]);
+          setupComponentSetSync([compSet], preferredSetLayoutMode, preloadedRelevantVars, { silent: true });
           propertyHost = compSet;
           compSetParent = compSet;
           rootComponent = compSet;
@@ -15198,7 +17366,7 @@ ${usageJsx}
       if (propertyHost) {
         allMasterNodes.add(propertyHost);
         try {
-          await purgeIgnoredPropertiesAndReferences(propertyHost);
+          purgeIgnoredPropertiesAndReferencesSync(propertyHost);
         } catch (_) {
         }
       }
@@ -15258,22 +17426,23 @@ ${usageJsx}
                   placeY = compSetParent.y;
                 }
                 if (clusters.size <= 1) {
-                  const cloned = templateNode.clone();
-                  figma.currentPage.appendChild(cloned);
-                  cloned.x = placeX;
-                  cloned.y = placeY;
-                  const singleComp = figma.createComponentFromNode(cloned);
+                  const singleComp = convertFrameToComponentAtomic(
+                    templateNode,
+                    "clone-to-page",
+                    preloadedVars,
+                    { x: placeX, y: placeY }
+                  );
                   singleComp.name = "State=Default";
                   const itemSet = figma.combineAsVariants([singleComp], figma.currentPage);
                   itemSet.name = targetItemName;
                   itemSet.x = placeX;
                   itemSet.y = placeY;
-                  await setupComponentSetOnlyHorizontal([itemSet]);
+                  setupComponentSetSync([itemSet], preferredSetLayoutMode, preloadedRelevantVars, { silent: true });
                   const itemRebuild = cleanRebuildComponentProperties(itemSet, [singleComp], options);
                   textPropsCount += itemRebuild.textPropsCount;
                   instanceSwapPropsCount += itemRebuild.instanceSwapPropsCount;
                   booleanPropsCount += itemRebuild.booleanPropsCount;
-                  const exposedNested = await applyNestedInstancesExposure(itemSet, [singleComp], options);
+                  const exposedNested = applyNestedInstancesExposureSync(itemSet, [singleComp], options);
                   nestedInstancesCount += exposedNested;
                   extractedItemsCount++;
                   allCreatedItemSets.push(itemSet);
@@ -15310,11 +17479,12 @@ ${usageJsx}
                   for (let i = 0; i < clusterEntries.length; i++) {
                     const entry = clusterEntries[i];
                     const repNode = entry.nodes[0];
-                    const cloned = repNode.clone();
-                    figma.currentPage.appendChild(cloned);
-                    cloned.x = placeX + i * 120;
-                    cloned.y = placeY;
-                    const comp = figma.createComponentFromNode(cloned);
+                    const comp = convertFrameToComponentAtomic(
+                      repNode,
+                      "clone-to-page",
+                      preloadedVars,
+                      { x: placeX + i * 120, y: placeY }
+                    );
                     comp.name = variantNames[i];
                     createdItemComponents.push(comp);
                     clusterToVariantComp.set(entry.sig, comp);
@@ -15328,12 +17498,12 @@ ${usageJsx}
                   itemSet.name = targetItemName;
                   itemSet.x = placeX;
                   itemSet.y = placeY;
-                  await setupComponentSetOnlyHorizontal([itemSet]);
+                  setupComponentSetSync([itemSet], preferredSetLayoutMode, preloadedRelevantVars, { silent: true });
                   const itemRebuild = cleanRebuildComponentProperties(itemSet, createdItemComponents, options);
                   textPropsCount += itemRebuild.textPropsCount;
                   instanceSwapPropsCount += itemRebuild.instanceSwapPropsCount;
                   booleanPropsCount += itemRebuild.booleanPropsCount;
-                  const exposedNested = await applyNestedInstancesExposure(itemSet, createdItemComponents, options);
+                  const exposedNested = applyNestedInstancesExposureSync(itemSet, createdItemComponents, options);
                   nestedInstancesCount += exposedNested;
                   extractedItemsCount += createdItemComponents.length;
                   allCreatedItemSets.push(itemSet);
@@ -15358,15 +17528,13 @@ ${usageJsx}
                 for (const fn of repeatingNodes) {
                   const sig = getVisualSignature(fn);
                   if (!cachedItem.clusterToVariantComp.has(sig)) {
-                    const cloned = fn.clone();
-                    figma.currentPage.appendChild(cloned);
-                    const comp = figma.createComponentFromNode(cloned);
+                    const comp = convertFrameToComponentAtomic(fn, "clone-to-page", preloadedVars);
                     let vNum = cachedItem.createdItemComponents.length + 1;
                     comp.name = `State=Variant${vNum}`;
                     cachedItem.itemSet.appendChild(comp);
                     cachedItem.createdItemComponents.push(comp);
                     cachedItem.clusterToVariantComp.set(sig, comp);
-                    await setupComponentSetOnlyHorizontal([cachedItem.itemSet]);
+                    setupComponentSetSync([cachedItem.itemSet], preferredSetLayoutMode, preloadedRelevantVars, { silent: true });
                     cleanRebuildComponentProperties(cachedItem.itemSet, cachedItem.createdItemComponents, options);
                     extractedItemsCount++;
                   }
@@ -15416,52 +17584,82 @@ ${usageJsx}
                 }
                 oldContainer.remove();
               }
-              if (runParent && "children" in runParent) {
+              if (runParent && "children" in runParent && newlyCreatedInstances.length > 0) {
+                const owningComp = findOwningComponent(runParent);
                 const nonItemChildren = runParent.children.filter(
                   (c) => !newlyCreatedInstances.includes(c)
                 );
-                if (nonItemChildren.length === 0) {
+                if (nonItemChildren.length === 0 && runParent.type === "FRAME") {
                   runParent.name = "Slot";
-                  sanitizeSlotFrame(runParent, runParent.parent);
-                  applySlotMetricsAndVariables(runParent, runParent.parent, preloadedVars);
+                  const upgradedSlot = upgradeFrameToNativeSlot(runParent, owningComp, preloadedVars);
                   slotsCreatedCount++;
-                  for (const ch of runParent.children) {
-                    if ("componentPropertyReferences" in ch) {
-                      try {
-                        ch.componentPropertyReferences = null;
-                      } catch (_) {
+                  if (upgradedSlot && "children" in upgradedSlot && Array.isArray(upgradedSlot.children)) {
+                    for (const ch of upgradedSlot.children) {
+                      if ("componentPropertyReferences" in ch) {
+                        try {
+                          ch.componentPropertyReferences = null;
+                        } catch (_) {
+                        }
                       }
-                    }
-                    if (ch.type === "INSTANCE") {
-                      try {
-                        ch.isExposedInstance = false;
-                      } catch (_) {
+                      if (ch.type === "INSTANCE") {
+                        try {
+                          ch.isExposedInstance = false;
+                        } catch (_) {
+                        }
                       }
                     }
                   }
-                } else if (newlyCreatedInstances.length > 0) {
+                } else {
                   const firstChild = newlyCreatedInstances[0];
                   const firstIdx = runParent.children.indexOf(firstChild);
-                  const slotFrame = figma.createFrame();
-                  slotFrame.name = "Slot";
+                  const slotNode = createNativeSlotNode(owningComp);
+                  slotNode.name = "Slot";
                   const parentMode = "layoutMode" in runParent ? runParent.layoutMode : "HORIZONTAL";
-                  slotFrame.layoutMode = parentMode === "VERTICAL" ? "VERTICAL" : "HORIZONTAL";
-                  if ("itemSpacing" in runParent && typeof runParent.itemSpacing === "number") {
-                    slotFrame.itemSpacing = runParent.itemSpacing;
+                  let effectiveMode = parentMode === "VERTICAL" ? "VERTICAL" : "HORIZONTAL";
+                  if (newlyCreatedInstances.length >= 2) {
+                    const dy = Math.abs(newlyCreatedInstances[1].y - newlyCreatedInstances[0].y);
+                    const dx = Math.abs(newlyCreatedInstances[1].x - newlyCreatedInstances[0].x);
+                    if (dy > dx) effectiveMode = "VERTICAL";
+                    else if (dx > dy) effectiveMode = "HORIZONTAL";
                   }
-                  slotFrame.paddingLeft = 0;
-                  slotFrame.paddingRight = 0;
-                  slotFrame.paddingTop = 0;
-                  slotFrame.paddingBottom = 0;
-                  slotFrame.fills = [];
-                  slotFrame.strokes = [];
+                  try {
+                    slotNode.layoutMode = effectiveMode;
+                  } catch (_) {
+                  }
+                  if ("itemSpacing" in runParent && typeof runParent.itemSpacing === "number") {
+                    try {
+                      slotNode.itemSpacing = runParent.itemSpacing;
+                    } catch (_) {
+                    }
+                  }
+                  try {
+                    slotNode.paddingLeft = 0;
+                    slotNode.paddingRight = 0;
+                    slotNode.paddingTop = 0;
+                    slotNode.paddingBottom = 0;
+                    slotNode.fills = [];
+                    slotNode.strokes = [];
+                  } catch (_) {
+                  }
                   if (firstIdx !== -1) {
-                    runParent.insertChild(firstIdx, slotFrame);
+                    runParent.insertChild(firstIdx, slotNode);
                   } else {
-                    runParent.appendChild(slotFrame);
+                    runParent.appendChild(slotNode);
+                  }
+                  try {
+                    if (runParent.layoutSizingHorizontal === "HUG") {
+                      slotNode.layoutSizingHorizontal = "HUG";
+                    } else {
+                      slotNode.layoutSizingHorizontal = "FILL";
+                    }
+                  } catch (_) {
+                  }
+                  try {
+                    slotNode.layoutSizingVertical = "HUG";
+                  } catch (_) {
                   }
                   for (const inst of newlyCreatedInstances) {
-                    slotFrame.appendChild(inst);
+                    slotNode.appendChild(inst);
                     if ("componentPropertyReferences" in inst) {
                       try {
                         inst.componentPropertyReferences = null;
@@ -15473,8 +17671,8 @@ ${usageJsx}
                     } catch (_) {
                     }
                   }
-                  sanitizeSlotFrame(slotFrame, runParent);
-                  applySlotMetricsAndVariables(slotFrame, runParent, preloadedVars);
+                  sanitizeSlotFrame(slotNode, runParent);
+                  applySlotMetricsAndVariables(slotNode, runParent, preloadedVars);
                   slotsCreatedCount++;
                 }
               }
@@ -15495,7 +17693,7 @@ ${usageJsx}
           comp.name = "State=Default";
           const compSet = figma.combineAsVariants([comp], parent);
           compSet.name = origName;
-          await setupComponentSetOnlyHorizontal([compSet]);
+          setupComponentSetSync([compSet], preferredSetLayoutMode, preloadedRelevantVars, { silent: true });
           propertyHost = compSet;
           variants = [comp];
           allMasterNodes.add(compSet);
@@ -15526,10 +17724,10 @@ ${usageJsx}
         textPropsCount += rebuildRes.textPropsCount;
         instanceSwapPropsCount += rebuildRes.instanceSwapPropsCount;
         booleanPropsCount += rebuildRes.booleanPropsCount;
-        const exposedNested = await applyNestedInstancesExposure(propertyHost, variants, options);
+        const exposedNested = applyNestedInstancesExposureSync(propertyHost, variants, options);
         nestedInstancesCount += exposedNested;
         try {
-          await purgeIgnoredPropertiesAndReferences(propertyHost);
+          purgeIgnoredPropertiesAndReferencesSync(propertyHost);
         } catch (_) {
         }
       }
@@ -15544,6 +17742,15 @@ ${usageJsx}
       createdItemSets: allCreatedItemSets,
       masterNodes: Array.from(allMasterNodes)
     };
+  }
+  async function autoCreateTextPropsAndExtractItemsSync(roots, preloadedVars, options) {
+    const preferredSetLayoutMode = (options == null ? void 0 : options.componentSetLayoutMode) === "HORIZONTAL" || (options == null ? void 0 : options.componentSetLayoutMode) === "VERTICAL" ? options.componentSetLayoutMode : await getComponentSetLayoutMode();
+    const preloadedRelevantVars = await getAllRelevantVariablesForComponentSet();
+    const mergedOptions = {
+      ...options || {},
+      componentSetLayoutMode: preferredSetLayoutMode
+    };
+    return autoCreateTextPropsAndExtractItemsAtomic(roots, preloadedVars, mergedOptions, preloadedRelevantVars);
   }
   function collectAutoPropsPreviewData(roots) {
     const result = [];
@@ -15986,7 +18193,7 @@ ${usageJsx}
     }
     figma.currentPage.selection = createdInstances;
     const count = createdInstances.length;
-    const msg = count === 1 ? `Podmieniono na instancj\u0119 z zachowaniem ${totalOverrides} nadpisa\u0144! \u2728` : `Podmieniono ${count} obiekt\xF3w na instancje z zachowaniem ${totalOverrides} nadpisa\u0144! \u2728`;
+    const msg = count === 1 ? `Swapped to instance preserving ${totalOverrides} overrides! \u2728` : `Swapped ${count} objects to instances preserving ${totalOverrides} overrides! \u2728`;
     figma.notify(msg);
     return {
       success: true,
@@ -16351,6 +18558,371 @@ ${usageJsx}
     return {
       updatedLayersCount: touchedNodeIds.size,
       summaryText: fontPairsUsed.join(", ")
+    };
+  }
+
+  // src/variables/destroyer.ts
+  var INDIRECT_BOUND_VARIABLE_CONTAINERS = /* @__PURE__ */ new Set([
+    "fills",
+    "strokes",
+    "effects",
+    "layoutGrids",
+    "componentProperties"
+  ]);
+  var TEXT_BINDABLE_FIELDS = /* @__PURE__ */ new Set([
+    "fontFamily",
+    "fontSize",
+    "fontStyle",
+    "fontWeight",
+    "letterSpacing",
+    "lineHeight",
+    "paragraphSpacing",
+    "paragraphIndent"
+  ]);
+  function collectNodesRecursively(roots, collected = [], visitedIds = /* @__PURE__ */ new Set()) {
+    for (const node of roots) {
+      if (!node || node.removed) continue;
+      if (visitedIds.has(node.id)) continue;
+      visitedIds.add(node.id);
+      collected.push(node);
+      if ("children" in node && Array.isArray(node.children)) {
+        collectNodesRecursively(node.children, collected, visitedIds);
+      }
+    }
+    return collected;
+  }
+  function stripPaintsVariables(paints) {
+    let count = 0;
+    const next = paints.map((paint) => {
+      if (paint.type === "SOLID") {
+        const boundVars = paint.boundVariables;
+        if (boundVars && Object.keys(boundVars).length > 0) {
+          count += Object.keys(boundVars).length;
+          try {
+            return figma.variables.setBoundVariableForPaint(paint, "color", null);
+          } catch (e) {
+            const clone = { ...paint };
+            delete clone.boundVariables;
+            return clone;
+          }
+        }
+        return paint;
+      }
+      if ((paint.type === "GRADIENT_LINEAR" || paint.type === "GRADIENT_RADIAL" || paint.type === "GRADIENT_ANGULAR" || paint.type === "GRADIENT_DIAMOND") && Array.isArray(paint.gradientStops)) {
+        let stopsChanged = false;
+        const cleanedStops = paint.gradientStops.map((stop) => {
+          const stopBound = stop.boundVariables;
+          if (stopBound && Object.keys(stopBound).length > 0) {
+            stopsChanged = true;
+            count += Object.keys(stopBound).length;
+            return {
+              color: stop.color,
+              position: stop.position
+            };
+          }
+          return stop;
+        });
+        if (stopsChanged) {
+          return {
+            ...paint,
+            gradientStops: cleanedStops
+          };
+        }
+      }
+      return paint;
+    });
+    return { next, count };
+  }
+  function stripEffectsVariables(effects) {
+    let count = 0;
+    const next = effects.map((effect) => {
+      const boundVars = effect.boundVariables;
+      if (!boundVars || typeof boundVars !== "object") return effect;
+      const fields = Object.keys(boundVars);
+      if (fields.length === 0) return effect;
+      let current = effect;
+      for (const field of fields) {
+        if (!boundVars[field]) continue;
+        try {
+          current = figma.variables.setBoundVariableForEffect(
+            current,
+            field,
+            null
+          );
+          count++;
+        } catch (e) {
+        }
+      }
+      return current;
+    });
+    return { next, count };
+  }
+  function stripLayoutGridVariables(grids) {
+    let count = 0;
+    const next = grids.map((grid) => {
+      const boundVars = grid.boundVariables;
+      if (!boundVars || typeof boundVars !== "object") return grid;
+      const fields = Object.keys(boundVars);
+      if (fields.length === 0) return grid;
+      let current = grid;
+      for (const field of fields) {
+        if (!boundVars[field]) continue;
+        try {
+          current = figma.variables.setBoundVariableForLayoutGrid(current, field, null);
+          count++;
+        } catch (e) {
+        }
+      }
+      return current;
+    });
+    return { next, count };
+  }
+  async function detachNodeStyles(node, ensureTextFontsLoaded) {
+    let detached = 0;
+    if (node.type === "TEXT") {
+      const textNode = node;
+      if (textNode.textStyleId === figma.mixed) {
+        await ensureTextFontsLoaded();
+        try {
+          const segments = textNode.getStyledTextSegments(["textStyleId"]);
+          for (const seg of segments) {
+            if (seg.textStyleId) {
+              await textNode.setRangeTextStyleIdAsync(seg.start, seg.end, "");
+              detached++;
+            }
+          }
+        } catch (e) {
+        }
+      } else if (typeof textNode.textStyleId === "string" && textNode.textStyleId.length > 0) {
+        await ensureTextFontsLoaded();
+        try {
+          await textNode.setTextStyleIdAsync("");
+          detached++;
+        } catch (e) {
+        }
+      }
+      if (textNode.fillStyleId === figma.mixed) {
+        await ensureTextFontsLoaded();
+        try {
+          const segments = textNode.getStyledTextSegments(["fillStyleId"]);
+          for (const seg of segments) {
+            if (seg.fillStyleId) {
+              await textNode.setRangeFillStyleIdAsync(seg.start, seg.end, "");
+              detached++;
+            }
+          }
+        } catch (e) {
+        }
+      } else if (typeof textNode.fillStyleId === "string" && textNode.fillStyleId.length > 0) {
+        await ensureTextFontsLoaded();
+        try {
+          await textNode.setFillStyleIdAsync("");
+          detached++;
+        } catch (e) {
+        }
+      }
+    } else {
+      if ("fillStyleId" in node && typeof node.fillStyleId === "string" && node.fillStyleId.length > 0) {
+        try {
+          if (typeof node.setFillStyleIdAsync === "function") {
+            await node.setFillStyleIdAsync("");
+            detached++;
+          }
+        } catch (e) {
+        }
+      }
+    }
+    const styleChannels = [
+      ["strokeStyleId", "setStrokeStyleIdAsync"],
+      ["effectStyleId", "setEffectStyleIdAsync"],
+      ["gridStyleId", "setGridStyleIdAsync"]
+    ];
+    for (const [propKey, setterKey] of styleChannels) {
+      if (propKey in node && typeof node[propKey] === "string" && node[propKey].length > 0) {
+        try {
+          if (typeof node[setterKey] === "function") {
+            await node[setterKey]("");
+            detached++;
+          }
+        } catch (e) {
+        }
+      }
+    }
+    return detached;
+  }
+  async function unbindNodeAndRangeVariables(node, ensureTextFontsLoaded) {
+    let unbound = 0;
+    if (node.type === "TEXT") {
+      const textNode = node;
+      if (textNode.fills === figma.mixed) {
+        try {
+          const segments = textNode.getStyledTextSegments(["fills"]);
+          for (const seg of segments) {
+            if (Array.isArray(seg.fills)) {
+              const { next, count } = stripPaintsVariables(seg.fills);
+              if (count > 0) {
+                await ensureTextFontsLoaded();
+                textNode.setRangeFills(seg.start, seg.end, next);
+                unbound += count;
+              }
+            }
+          }
+        } catch (e) {
+        }
+      } else if (Array.isArray(textNode.fills)) {
+        const { next, count } = stripPaintsVariables(textNode.fills);
+        if (count > 0) {
+          await ensureTextFontsLoaded();
+          textNode.fills = next;
+          unbound += count;
+        }
+      }
+    } else if ("fills" in node && Array.isArray(node.fills)) {
+      const { next, count } = stripPaintsVariables(node.fills);
+      if (count > 0) {
+        try {
+          node.fills = next;
+          unbound += count;
+        } catch (e) {
+        }
+      }
+    }
+    if ("strokes" in node && Array.isArray(node.strokes)) {
+      const { next, count } = stripPaintsVariables(node.strokes);
+      if (count > 0) {
+        try {
+          node.strokes = next;
+          unbound += count;
+        } catch (e) {
+        }
+      }
+    }
+    if ("effects" in node && Array.isArray(node.effects)) {
+      const { next, count } = stripEffectsVariables(node.effects);
+      if (count > 0) {
+        try {
+          node.effects = next;
+          unbound += count;
+        } catch (e) {
+        }
+      }
+    }
+    if ("layoutGrids" in node && Array.isArray(node.layoutGrids)) {
+      const { next, count } = stripLayoutGridVariables(node.layoutGrids);
+      if (count > 0) {
+        try {
+          node.layoutGrids = next;
+          unbound += count;
+        } catch (e) {
+        }
+      }
+    }
+    if (node.type === "TEXT") {
+      const textNode = node;
+      if (textNode.characters.length > 0 && typeof textNode.getStyledTextSegments === "function") {
+        try {
+          const segments = textNode.getStyledTextSegments(["boundVariables"]);
+          for (const seg of segments) {
+            const segVars = seg.boundVariables;
+            if (!segVars) continue;
+            for (const field of Object.keys(segVars)) {
+              if (!TEXT_BINDABLE_FIELDS.has(field)) continue;
+              if (!segVars[field]) continue;
+              await ensureTextFontsLoaded();
+              try {
+                textNode.setRangeBoundVariable(seg.start, seg.end, field, null);
+                unbound++;
+              } catch (e) {
+              }
+            }
+          }
+        } catch (e) {
+        }
+      }
+    }
+    const boundVars = "boundVariables" in node ? node.boundVariables : null;
+    if (boundVars && typeof boundVars === "object" && "setBoundVariable" in node) {
+      for (const field of Object.keys(boundVars)) {
+        if (INDIRECT_BOUND_VARIABLE_CONTAINERS.has(field)) continue;
+        if (!boundVars[field]) continue;
+        try {
+          if (node.type === "TEXT" && TEXT_BINDABLE_FIELDS.has(field)) {
+            await ensureTextFontsLoaded();
+          }
+          node.setBoundVariable(field, null);
+          unbound++;
+        } catch (e) {
+        }
+      }
+    }
+    if (node.type === "INSTANCE") {
+      const inst = node;
+      try {
+        const props = inst.componentProperties;
+        if (props && typeof props === "object") {
+          const overridesToReset = {};
+          let propUnbindCount = 0;
+          for (const [propName, propData] of Object.entries(props)) {
+            if ((propData == null ? void 0 : propData.boundVariables) && Object.keys(propData.boundVariables).length > 0) {
+              overridesToReset[propName] = propData.value;
+              propUnbindCount++;
+            }
+          }
+          if (propUnbindCount > 0) {
+            inst.setProperties(overridesToReset);
+            unbound += propUnbindCount;
+          }
+        }
+      } catch (e) {
+      }
+    }
+    return unbound;
+  }
+  async function clearExplicitModes(node) {
+    if (!("explicitVariableModes" in node) || !node.explicitVariableModes || typeof node.clearExplicitVariableModeForCollection !== "function") {
+      return 0;
+    }
+    const colIds = Object.keys(node.explicitVariableModes);
+    let cleared = 0;
+    for (const colId of colIds) {
+      try {
+        const collection = await figma.variables.getVariableCollectionByIdAsync(colId);
+        if (collection) {
+          node.clearExplicitVariableModeForCollection(collection);
+          cleared++;
+        }
+      } catch (e) {
+      }
+    }
+    return cleared;
+  }
+  async function runDestroyerOnSelection() {
+    const selection = figma.currentPage.selection;
+    if (!selection || selection.length === 0) {
+      figma.notify("Select at least one element on canvas.", { error: true });
+      return { processedNodes: 0, unboundVariables: 0, detachedStyles: 0, clearedModes: 0 };
+    }
+    const allNodes = collectNodesRecursively(selection);
+    let unboundVariables = 0;
+    let detachedStyles = 0;
+    let clearedModes = 0;
+    for (const node of allNodes) {
+      if (node.removed) continue;
+      let fontsLoaded = false;
+      const ensureTextFontsLoaded = async () => {
+        if (fontsLoaded || node.type !== "TEXT") return;
+        fontsLoaded = true;
+        await loadFontsForTextNode(node);
+      };
+      detachedStyles += await detachNodeStyles(node, ensureTextFontsLoaded);
+      unboundVariables += await unbindNodeAndRangeVariables(node, ensureTextFontsLoaded);
+      clearedModes += await clearExplicitModes(node);
+    }
+    return {
+      processedNodes: allNodes.length,
+      unboundVariables,
+      detachedStyles,
+      clearedModes
     };
   }
 
@@ -17457,6 +20029,67 @@ ${usageJsx}
             detected.smPhoneModel = `${w}x${h}`;
           }
         }
+        const builtinLayoutSizeNorms = /* @__PURE__ */ new Set([
+          "maxwidth/screen",
+          "maxheight/screen",
+          "maxwidth/content",
+          "minwidth/element",
+          "maxwidth/element"
+        ]);
+        const modeIdFor = (modeNames) => {
+          const found = layoutCol.modes.find((m) => modeNames.includes(m.name.toLowerCase()));
+          return found ? found.modeId : null;
+        };
+        const smId = modeIdFor(["sm"]);
+        const mdId = modeIdFor(["md"]);
+        const lgId = modeIdFor(["lg"]);
+        const xlId = modeIdFor(["xl"]);
+        const xxlId = modeIdFor(["2xl", "xxl"]);
+        const resolveNumVal = (v, mId) => {
+          if (!mId) return null;
+          const raw = v.valuesByMode[mId];
+          if (typeof raw === "number") return raw;
+          if (raw && typeof raw === "object" && raw.type === "VARIABLE_ALIAS" && raw.id) {
+            const aliased = allLocalVars.find((av) => av.id === raw.id);
+            if (aliased && aliased.valuesByMode) {
+              const firstMode = Object.keys(aliased.valuesByMode)[0];
+              if (firstMode && typeof aliased.valuesByMode[firstMode] === "number") {
+                return aliased.valuesByMode[firstMode];
+              }
+            }
+          }
+          return null;
+        };
+        const detectedCustomSizes = [];
+        for (const lv of allLocalVars) {
+          if (lv.variableCollectionId !== layoutCol.id || lv.removed || lv.resolvedType !== "FLOAT") continue;
+          const normName = normalizePathForMatch(lv.name);
+          if (builtinLayoutSizeNorms.has(normName)) continue;
+          const parts = lv.name.split("/");
+          if (parts.length !== 2) continue;
+          const grpLower = parts[0].trim().toLowerCase();
+          const grpMap = {
+            maxwidth: "MaxWidth",
+            minwidth: "MinWidth",
+            maxheight: "MaxHeight",
+            minheight: "MinHeight"
+          };
+          const group = grpMap[grpLower];
+          const rawItemName = parts[1].trim();
+          if (!group || !rawItemName) continue;
+          detectedCustomSizes.push({
+            group,
+            name: rawItemName,
+            sm: resolveNumVal(lv, smId),
+            md: resolveNumVal(lv, mdId),
+            lg: resolveNumVal(lv, lgId),
+            xl: resolveNumVal(lv, xlId),
+            xxl: resolveNumVal(lv, xxlId)
+          });
+        }
+        if (detectedCustomSizes.length > 0) {
+          detected.customLayoutSizes = detectedCustomSizes;
+        }
       }
       const localStyles = await figma.getLocalTextStylesAsync();
       const displayStyle = localStyles.find((s) => s.name.toLowerCase().startsWith("display/") || s.name.toLowerCase().includes("/display/"));
@@ -17724,6 +20357,7 @@ ${usageJsx}
       const savedHeadersStyles = await figma.clientStorage.getAsync("pluginHeadersStyles");
       const savedBodyStyles = await figma.clientStorage.getAsync("pluginBodyStyles");
       const savedCustomGradients = await figma.clientStorage.getAsync("pluginCustomGradients");
+      const savedCustomLayoutSizes = await figma.clientStorage.getAsync("pluginCustomLayoutSizes");
       try {
         await figma.clientStorage.deleteAsync("pluginCustomColors");
       } catch (e) {
@@ -17742,7 +20376,7 @@ ${usageJsx}
       const initialVars = await figma.variables.getLocalVariablesAsync();
       ensureLayoutStringVariable(initialCollections, initialVars);
       if (updatedModesCount > 0) {
-        figma.notify(`Zaktualizowano ${updatedModesCount} tryb\xF3w (modes) w kolekcjach na PascalCase / ALLCAPS. \u2728`);
+        figma.notify(`Updated ${updatedModesCount} collection mode(s) to PascalCase / ALLCAPS. \u2728`);
       }
       const detectedSeeds = await detectColorsFromDocument();
       const detectedCustomColors = Array.isArray(detectedSeeds._customColors) ? detectedSeeds._customColors : [];
@@ -17775,6 +20409,19 @@ ${usageJsx}
       };
       const legacyRadius = savedStylePreset && legacyMap[savedStylePreset] ? legacyMap[savedStylePreset].radius : "default";
       const legacySpacing = savedStylePreset && legacyMap[savedStylePreset] ? legacyMap[savedStylePreset].spacing : "default";
+      const mergedCustomLayoutSizes = Array.isArray(savedCustomLayoutSizes) ? [...savedCustomLayoutSizes] : [];
+      if (Array.isArray(detectedTypo.customLayoutSizes)) {
+        const seenKeys = new Set(
+          mergedCustomLayoutSizes.map((s) => `${String(s.group || "").toLowerCase()}/${String(s.name || "").trim().toLowerCase()}`)
+        );
+        for (const ds of detectedTypo.customLayoutSizes) {
+          const key = `${String(ds.group || "").toLowerCase()}/${String(ds.name || "").trim().toLowerCase()}`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            mergedCustomLayoutSizes.push(ds);
+          }
+        }
+      }
       figma.ui.postMessage({
         type: "load-settings",
         seeds,
@@ -17808,6 +20455,7 @@ ${usageJsx}
         layoutMarginLg: detectedTypo.layoutMarginLg !== void 0 ? detectedTypo.layoutMarginLg : savedLayoutMarginLg !== void 0 ? savedLayoutMarginLg : null,
         layoutMargin2xl: detectedTypo.layoutMargin2xl !== void 0 ? detectedTypo.layoutMargin2xl : savedLayoutMargin2xl !== void 0 ? savedLayoutMargin2xl : null,
         smPhoneModel: detectedTypo.smPhoneModel || savedSmPhoneModel || "393x852",
+        customLayoutSizes: mergedCustomLayoutSizes,
         customGradients: savedCustomGradients || [],
         customColors: detectedCustomColors,
         includeMaterialIcons: detectedTypo.includeMaterialIcons !== void 0 ? detectedTypo.includeMaterialIcons : savedIncludeMaterialIcons !== void 0 ? savedIncludeMaterialIcons : true,
@@ -18108,7 +20756,7 @@ ${usageJsx}
 
   // src/ds-generator/generator/createPalette.ts
   async function handleCreatePalette(msg) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d, _e, _f, _g;
     const seeds = msg.seeds;
     const remValue = 16;
     const {
@@ -18133,6 +20781,7 @@ ${usageJsx}
       layoutMarginLg,
       layoutMargin2xl,
       smPhoneModel,
+      customLayoutSizes,
       customGradients,
       customColors,
       includeMaterialIcons: msgIncludeMaterialIcons,
@@ -18259,6 +20908,7 @@ ${usageJsx}
       await figma.clientStorage.setAsync("pluginLayoutMarginLg", layoutMarginLg);
       await figma.clientStorage.setAsync("pluginLayoutMargin2xl", layoutMargin2xl);
       await figma.clientStorage.setAsync("pluginSmPhoneModel", smPhoneModel || "393x852");
+      await figma.clientStorage.setAsync("pluginCustomLayoutSizes", Array.isArray(customLayoutSizes) ? customLayoutSizes : []);
       await figma.clientStorage.setAsync("pluginCustomGradients", customGradients || []);
       try {
         await figma.clientStorage.deleteAsync("pluginCustomColors");
@@ -19850,10 +22500,12 @@ ${usageJsx}
       ];
       let constantNoneVar = null;
       let constantOneVar = null;
+      const metricsVarsByName = /* @__PURE__ */ new Map();
       for (const item of semanticMetrics) {
         const pascalName = toPascalCase3(item.name);
         const oldNames = item.oldName ? Array.isArray(item.oldName) ? [...item.oldName, item.name] : [item.oldName, item.name] : [item.name];
         let semVar = ensureVariable(pascalName, metricsCol, "FLOAT", varLookupMap, oldNames);
+        metricsVarsByName.set(pascalName, semVar);
         if (pascalName === "Constant/None" || item.name === "constant/none") constantNoneVar = semVar;
         if (pascalName === "Constant/1" || item.name === "constant/1" || item.name === "constant/one") constantOneVar = semVar;
         const isHidden = item.hidden || pascalName.toLowerCase().includes("_focus") || pascalName.toLowerCase().includes("_negative");
@@ -21121,13 +23773,118 @@ ${usageJsx}
       const smMargin = 16;
       const smContentWidth = smWidth - 2 * smMargin;
       const layoutConfigs = [
-        { name: "2XL", oldName: "2xl", platform: "Desktop", range: ">= 1920", count: 16, margin: m_2xl, gutter: 16, maxWidth: 1920, maxHeight: 1080, maxElementWidth: 640 },
-        { name: "XL", oldName: "xl", platform: "Desktop", range: "1536 - 1919", count: 16, margin: m_xl, gutter: 16, maxWidth: 1536, maxHeight: 960, maxElementWidth: 640 },
-        { name: "LG", oldName: "lg", platform: "Desktop", range: "801 - 1535", count: 12, margin: m_lg, gutter: 16, maxWidth: 1366, maxHeight: 768, maxElementWidth: 560 },
-        { name: "MD", oldName: "md", platform: "Tablet", range: `${smWidth + 1} - 800`, count: 8, margin: 32, gutter: 16, maxWidth: 800, maxHeight: 1280, maxElementWidth: 480 },
-        { name: "SM", oldName: "sm", platform: "Mobile", range: `<= ${smWidth}`, count: 4, margin: smMargin, gutter: 16, maxWidth: smWidth, maxHeight: smHeight, maxElementWidth: smContentWidth }
+        { name: "2XL", oldName: "2xl", key: "xxl", platform: "Desktop", range: ">= 1920", count: 16, margin: m_2xl, gutter: 16, maxWidth: 1920, maxHeight: 1080, maxElementWidth: 640 },
+        { name: "XL", oldName: "xl", key: "xl", platform: "Desktop", range: "1536 - 1919", count: 16, margin: m_xl, gutter: 16, maxWidth: 1536, maxHeight: 960, maxElementWidth: 640 },
+        { name: "LG", oldName: "lg", key: "lg", platform: "Desktop", range: "801 - 1535", count: 12, margin: m_lg, gutter: 16, maxWidth: 1366, maxHeight: 768, maxElementWidth: 560 },
+        { name: "MD", oldName: "md", key: "md", platform: "Tablet", range: `${smWidth + 1} - 800`, count: 8, margin: 32, gutter: 16, maxWidth: 800, maxHeight: 1280, maxElementWidth: 480 },
+        { name: "SM", oldName: "sm", key: "sm", platform: "Mobile", range: `<= ${smWidth}`, count: 4, margin: smMargin, gutter: 16, maxWidth: smWidth, maxHeight: smHeight, maxElementWidth: smContentWidth }
       ];
+      const validCustomSizeGroups = /* @__PURE__ */ new Map([
+        ["maxwidth", "MaxWidth"],
+        ["minwidth", "MinWidth"],
+        ["maxheight", "MaxHeight"],
+        ["minheight", "MinHeight"]
+      ]);
+      const normalizedCustomSizes = /* @__PURE__ */ new Map();
+      if (Array.isArray(customLayoutSizes)) {
+        for (const entry of customLayoutSizes) {
+          if (!entry || typeof entry !== "object") continue;
+          const group = validCustomSizeGroups.get(String(entry.group || "").trim().toLowerCase());
+          const cleanName = toPascalCase3(String(entry.name || "").trim());
+          if (!group || !cleanName) continue;
+          const rawValues = {};
+          const keys = ["sm", "md", "lg", "xl", "xxl"];
+          for (const k of keys) {
+            if (entry[k] !== void 0 && entry[k] !== null && entry[k] !== "") {
+              const parsedVal = parseFloat(String(entry[k]));
+              if (!isNaN(parsedVal) && parsedVal >= 0) {
+                rawValues[k] = parsedVal;
+              }
+            }
+          }
+          if (Object.keys(rawValues).length === 0) continue;
+          const varName = `${group}/${cleanName}`;
+          normalizedCustomSizes.set(varName, { varName, group, rawValues });
+        }
+      }
+      const builtinCustomSizeNames = /* @__PURE__ */ new Set([
+        "MaxWidth/Screen",
+        "MaxHeight/Screen",
+        "MaxWidth/Content",
+        "MinWidth/Element",
+        "MaxWidth/Element"
+      ]);
+      const customLayoutSizeSpecs = Array.from(normalizedCustomSizes.values()).filter((cs) => !builtinCustomSizeNames.has(cs.varName)).map((cs) => ({
+        name: cs.varName,
+        type: "FLOAT",
+        oldName: [cs.varName, `${cs.group.charAt(0).toLowerCase() + cs.group.slice(1)}/${cs.varName.split("/")[1]}`],
+        hidden: false,
+        scopes: ["WIDTH_HEIGHT"],
+        description: `Custom responsive ${cs.group} size for ${cs.varName.split("/")[1]}.`
+      }));
       const localGridStyles = await figma.getLocalGridStylesAsync();
+      const responsiveGapDefs = [
+        {
+          name: "Gap/Element",
+          oldName: ["gap/element", "Gap/Element"],
+          description: "Responsive gap between tightly related sibling elements (form items, list rows, card headers).",
+          metricsByMode: {
+            SM: { metricName: "Layout/Small", presetKey: "layoutSmall" },
+            MD: { metricName: "Layout/Base", presetKey: "layoutBase" },
+            LG: { metricName: "Layout/Base", presetKey: "layoutBase" },
+            XL: { metricName: "Layout/Medium", presetKey: "layoutMedium" },
+            "2XL": { metricName: "Layout/Medium", presetKey: "layoutMedium" }
+          }
+        },
+        {
+          name: "Gap/Block",
+          oldName: ["gap/block", "Gap/Block"],
+          description: "Responsive gap inside cards, split media-text blocks, and compact grids.",
+          metricsByMode: {
+            SM: { metricName: "Layout/Base", presetKey: "layoutBase" },
+            MD: { metricName: "Layout/Medium", presetKey: "layoutMedium" },
+            LG: { metricName: "Layout/SemiLarge", presetKey: "layoutSemiLarge" },
+            XL: { metricName: "Layout/Large", presetKey: "layoutLarge" },
+            "2XL": { metricName: "Layout/Large", presetKey: "layoutLarge" }
+          }
+        },
+        {
+          name: "Gap/Content",
+          oldName: ["gap/content", "Gap/Content"],
+          description: "Responsive gap between content groups, multi-column grids, and card collections.",
+          metricsByMode: {
+            SM: { metricName: "Layout/SemiLarge", presetKey: "layoutSemiLarge" },
+            MD: { metricName: "Layout/SemiLarge", presetKey: "layoutSemiLarge" },
+            LG: { metricName: "Layout/Large", presetKey: "layoutLarge" },
+            XL: { metricName: "Layout/ExtraLarge", presetKey: "layoutExtraLarge" },
+            "2XL": { metricName: "Layout/Huge", presetKey: "layoutHuge" }
+          }
+        },
+        {
+          name: "Gap/Section",
+          oldName: ["gap/section", "Gap/Section"],
+          description: "Responsive vertical spacing between page or slide sections (e.g. Large on SM to Massive on 2XL).",
+          metricsByMode: {
+            SM: { metricName: "Layout/Large", presetKey: "layoutLarge" },
+            MD: { metricName: "Layout/ExtraLarge", presetKey: "layoutExtraLarge" },
+            LG: { metricName: "Layout/Huge", presetKey: "layoutHuge" },
+            XL: { metricName: "Layout/ExtraHuge", presetKey: "layoutExtraHuge" },
+            "2XL": { metricName: "Layout/Massive", presetKey: "layoutMassive" }
+          }
+        },
+        {
+          name: "Gap/Page",
+          oldName: ["gap/page", "Gap/Page"],
+          description: "Responsive macro spacing between top-level page regions and hero landmarks.",
+          metricsByMode: {
+            SM: { metricName: "Layout/Huge", presetKey: "layoutHuge" },
+            MD: { metricName: "Layout/ExtraHuge", presetKey: "layoutExtraHuge" },
+            LG: { metricName: "Layout/Massive", presetKey: "layoutMassive" },
+            XL: { metricName: "Layout/Colossal", presetKey: "layoutColossal" },
+            "2XL": { metricName: "Layout/Monumental", presetKey: "layoutMonumental" }
+          }
+        }
+      ];
       const layoutVarsMap = {};
       const varSpecs = [
         { name: "Layout", type: "STRING", oldName: ["layout", "Layout"], hidden: false, scopes: ["ALL_SCOPES"], description: "Layout mode name identifier." },
@@ -21143,6 +23900,15 @@ ${usageJsx}
         { name: "MaxWidth/Content", oldName: ["maxWidth/content", "MaxWidth/Content"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
         { name: "MinWidth/Element", oldName: ["minWidth/element", "MinWidth/Element"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
         { name: "MaxWidth/Element", oldName: ["maxWidth/element", "MaxWidth/Element"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
+        ...customLayoutSizeSpecs,
+        ...responsiveGapDefs.map((def) => ({
+          name: def.name,
+          type: "FLOAT",
+          oldName: def.oldName,
+          hidden: false,
+          scopes: ["GAP"],
+          description: def.description
+        })),
         { name: "MinMax/ExtraSmall", oldName: ["min-max/extraSmall", "MinMax/ExtraSmall", "minMax/extraSmall"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
         { name: "MinMax/Small", oldName: ["min-max/small", "MinMax/Small", "minMax/small"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
         { name: "MinMax/Base", oldName: ["min-max/base", "min-max/regular", "MinMax/Base", "minMax/base"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
@@ -21211,14 +23977,52 @@ ${usageJsx}
         smartSetValueForMode(layoutVarsMap["Margin"], modeId, marginAlias ? { type: "VARIABLE_ALIAS", id: marginAlias } : conf.margin);
         const gutterAlias = await resolveMetric(conf.gutter, null, null);
         smartSetValueForMode(layoutVarsMap["Gutter"], modeId, gutterAlias ? { type: "VARIABLE_ALIAS", id: gutterAlias } : conf.gutter);
-        const maxWidthAlias = await resolveMetric(conf.maxWidth, null, null);
-        smartSetValueForMode(layoutVarsMap["MaxWidth/Screen"], modeId, maxWidthAlias ? { type: "VARIABLE_ALIAS", id: maxWidthAlias } : conf.maxWidth);
-        const maxHeightAlias = await resolveMetric(conf.maxHeight, null, null);
-        smartSetValueForMode(layoutVarsMap["MaxHeight/Screen"], modeId, maxHeightAlias ? { type: "VARIABLE_ALIAS", id: maxHeightAlias } : conf.maxHeight);
-        const contentWidth = conf.maxWidth - 2 * conf.margin;
-        smartSetValueForMode(layoutVarsMap["MaxWidth/Content"], modeId, contentWidth);
-        smartSetValueForMode(layoutVarsMap["MinWidth/Element"], modeId, 328);
-        smartSetValueForMode(layoutVarsMap["MaxWidth/Element"], modeId, conf.maxElementWidth);
+        const getOverriddenSize = (varName, modeKey2, fallbackVal) => {
+          const entry = normalizedCustomSizes.get(varName);
+          if (!entry) return fallbackVal;
+          const v = entry.rawValues[modeKey2];
+          return typeof v === "number" ? v : fallbackVal;
+        };
+        const effectiveMaxWidth = getOverriddenSize("MaxWidth/Screen", conf.key, conf.maxWidth);
+        const maxWidthAlias = await resolveMetric(effectiveMaxWidth, null, null);
+        smartSetValueForMode(layoutVarsMap["MaxWidth/Screen"], modeId, maxWidthAlias ? { type: "VARIABLE_ALIAS", id: maxWidthAlias } : effectiveMaxWidth);
+        const effectiveMaxHeight = getOverriddenSize("MaxHeight/Screen", conf.key, conf.maxHeight);
+        const maxHeightAlias = await resolveMetric(effectiveMaxHeight, null, null);
+        smartSetValueForMode(layoutVarsMap["MaxHeight/Screen"], modeId, maxHeightAlias ? { type: "VARIABLE_ALIAS", id: maxHeightAlias } : effectiveMaxHeight);
+        const defaultContentWidth = effectiveMaxWidth - 2 * conf.margin;
+        const effectiveContentWidth = getOverriddenSize("MaxWidth/Content", conf.key, defaultContentWidth);
+        smartSetValueForMode(layoutVarsMap["MaxWidth/Content"], modeId, effectiveContentWidth);
+        const effectiveMinElementWidth = getOverriddenSize("MinWidth/Element", conf.key, 328);
+        smartSetValueForMode(layoutVarsMap["MinWidth/Element"], modeId, effectiveMinElementWidth);
+        const effectiveMaxElementWidth = getOverriddenSize("MaxWidth/Element", conf.key, conf.maxElementWidth);
+        smartSetValueForMode(layoutVarsMap["MaxWidth/Element"], modeId, effectiveMaxElementWidth);
+        const orderedModeKeys = ["sm", "md", "lg", "xl", "xxl"];
+        const resolveCustomModeVal = (entry, key) => {
+          const direct = entry.rawValues[key];
+          if (typeof direct === "number") return { value: direct, isAuto: false };
+          const idx = orderedModeKeys.indexOf(key);
+          for (let offset = 1; offset < orderedModeKeys.length; offset++) {
+            if (idx - offset >= 0 && typeof entry.rawValues[orderedModeKeys[idx - offset]] === "number") {
+              return { value: entry.rawValues[orderedModeKeys[idx - offset]], isAuto: true };
+            }
+            if (idx + offset < orderedModeKeys.length && typeof entry.rawValues[orderedModeKeys[idx + offset]] === "number") {
+              return { value: entry.rawValues[orderedModeKeys[idx + offset]], isAuto: true };
+            }
+          }
+          return null;
+        };
+        for (const spec of customLayoutSizeSpecs) {
+          const entry = normalizedCustomSizes.get(spec.name);
+          const targetVar = layoutVarsMap[spec.name];
+          if (!entry || !targetVar) continue;
+          const resolved = resolveCustomModeVal(entry, conf.key);
+          if (resolved !== null) {
+            const isWidthGroup = entry.group === "MaxWidth" || entry.group === "MinWidth";
+            const finalVal = resolved.isAuto && isWidthGroup ? Math.min(resolved.value, effectiveContentWidth) : resolved.value;
+            const metricAlias = await resolveMetric(finalVal, null, null);
+            smartSetValueForMode(targetVar, modeId, metricAlias ? { type: "VARIABLE_ALIAS", id: metricAlias } : finalVal);
+          }
+        }
         smartSetValueForMode(layoutVarsMap["MinMax/ExtraSmall"], modeId, 16);
         smartSetValueForMode(layoutVarsMap["MinMax/Small"], modeId, 20);
         smartSetValueForMode(layoutVarsMap["MinMax/Base"], modeId, 24);
@@ -21232,6 +24036,20 @@ ${usageJsx}
         smartSetValueForMode(layoutVarsMap["MinMax/Gigantic"], modeId, 112);
         smartSetValueForMode(layoutVarsMap["MinMax/Colossal"], modeId, 128);
         smartSetValueForMode(layoutVarsMap["MinMax/Titanic"], modeId, 144);
+        const modeKey = conf.name;
+        for (const def of responsiveGapDefs) {
+          const targetVar = layoutVarsMap[def.name];
+          const mapping = def.metricsByMode[modeKey];
+          if (!targetVar || !mapping) continue;
+          const metricVar = metricsVarsByName.get(mapping.metricName);
+          if (metricVar) {
+            smartSetValueForMode(targetVar, modeId, { type: "VARIABLE_ALIAS", id: metricVar.id });
+          } else {
+            const presetCfg = presetConfigs[mapping.presetKey];
+            const fallbackVal = (_g = presetCfg && ((_f = (_d = presetCfg[gapPreset]) == null ? void 0 : _d.default) != null ? _f : (_e = presetCfg.default) == null ? void 0 : _e.default)) != null ? _g : 16;
+            smartSetValueForMode(targetVar, modeId, fallbackVal);
+          }
+        }
       }
       const mainStyleName = "Layout/Main";
       const mainStyleNorm = normalizePathForMatch(mainStyleName);
@@ -21296,17 +24114,18 @@ ${usageJsx}
   }
 
   // src/main.ts
-  var currentPluginMode = "components";
+  var currentPluginMode = "master";
+  var currentUiBundle = null;
   var isSmartSwapDrawerOpen = false;
   var selectionSyncTimer = null;
   function scheduleSelectionSync() {
-    if (currentPluginMode !== "components" || areSelectionEventsSuppressed()) return;
+    if (currentPluginMode === "generator" || areSelectionEventsSuppressed()) return;
     if (selectionSyncTimer !== null) {
       clearTimeout(selectionSyncTimer);
     }
     selectionSyncTimer = setTimeout(() => {
       selectionSyncTimer = null;
-      if (currentPluginMode !== "components" || areSelectionEventsSuppressed()) return;
+      if (currentPluginMode === "generator" || areSelectionEventsSuppressed()) return;
       sendSelectionToUI();
       sendSmartSwapSelectionToUI();
     }, 80);
@@ -21322,14 +24141,26 @@ ${usageJsx}
       console.warn("Failed to send library styles cache count:", e);
     }
   }
+  function normalizePluginTabMode(raw) {
+    if (raw === "generator") return "generator";
+    if (raw === "utilities") return "utilities";
+    return "master";
+  }
   async function launchPluginMode(mode) {
-    currentPluginMode = mode;
+    const normalized = normalizePluginTabMode(mode);
+    currentPluginMode = normalized;
     try {
-      await figma.clientStorage.setAsync("last_active_plugin_mode", mode);
+      await figma.clientStorage.setAsync("last_active_plugin_mode", normalized);
     } catch (e) {
     }
-    const html = typeof __uiFiles__ !== "undefined" && __uiFiles__ && __uiFiles__[mode] ? __uiFiles__[mode] : __html__;
-    if (mode === "generator") {
+    const targetBundle = normalized === "generator" ? "generator" : "components";
+    if (currentUiBundle === "components" && targetBundle === "components") {
+      figma.ui.postMessage({ type: "active-tab-changed", tab: normalized });
+      return;
+    }
+    currentUiBundle = targetBundle;
+    const html = typeof __uiFiles__ !== "undefined" && __uiFiles__ && __uiFiles__[targetBundle] ? __uiFiles__[targetBundle] : __html__;
+    if (targetBundle === "generator") {
       figma.showUI(html, { width: 640, height: 1024, themeColors: true });
       figma.ui.onmessage = handleUiMessage;
       await initDsGeneratorUI();
@@ -21337,10 +24168,68 @@ ${usageJsx}
     } else {
       figma.showUI(html, { width: 640, height: 1024, themeColors: true });
       figma.ui.onmessage = handleUiMessage;
-      await sendInitialData();
+      await sendInitialData(normalized === "utilities" ? "utilities" : "master");
       await sendSmartSwapSelectionToUI();
       sendLibraryStylesCacheCount();
     }
+  }
+  function collectDescriptionTargets(nodes) {
+    const result = [];
+    const seenIds = /* @__PURE__ */ new Set();
+    for (const rawNode of nodes) {
+      if (!rawNode || rawNode.removed) continue;
+      let host = null;
+      if (rawNode.type === "COMPONENT_SET") {
+        host = rawNode;
+      } else if (rawNode.type === "COMPONENT") {
+        host = rawNode.parent && rawNode.parent.type === "COMPONENT_SET" ? rawNode.parent : rawNode;
+      } else if (rawNode.type === "INSTANCE") {
+        const main = rawNode.mainComponent;
+        if (main) {
+          host = main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : main;
+        }
+      } else {
+        let curr = rawNode.parent;
+        while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+          if (curr.type === "COMPONENT_SET") {
+            host = curr;
+            break;
+          }
+          if (curr.type === "COMPONENT") {
+            host = curr.parent && curr.parent.type === "COMPONENT_SET" ? curr.parent : curr;
+            break;
+          }
+          curr = curr.parent;
+        }
+      }
+      if (!host || seenIds.has(host.id)) continue;
+      seenIds.add(host.id);
+      if (host.type === "COMPONENT_SET") {
+        const variants = host.children.filter((c) => c.type === "COMPONENT").map((v) => ({
+          id: v.id,
+          name: v.name || "Default",
+          variantProperties: v.variantProperties || null
+        }));
+        result.push({
+          nodeId: host.id,
+          name: host.name || "Component",
+          type: "COMPONENT_SET",
+          variants
+        });
+      } else {
+        result.push({
+          nodeId: host.id,
+          name: host.name || "Component",
+          type: "COMPONENT",
+          variants: [{
+            id: host.id,
+            name: host.name || "Default",
+            variantProperties: null
+          }]
+        });
+      }
+    }
+    return result;
   }
   figma.on("selectionchange", () => {
     scheduleSelectionSync();
@@ -21435,26 +24324,16 @@ ${usageJsx}
     try {
       const selection = figma.currentPage.selection;
       if (!selection || selection.length === 0) {
-        figma.notify("Zaznacz komponent, Component Set lub ramk\u0119 na canvasie.", { error: true });
+        figma.notify("Select a component, Component Set, or frame on the canvas.", { error: true });
         figma.ui.postMessage({ type: "master-setup-complete", success: false });
         return;
       }
-      for (const node of selection) {
-        if (node.removed) continue;
-        if (node.type === "COMPONENT_SET") {
-          try {
-            repairComponentSetVariants(node);
-          } catch (_) {
-          }
-        } else if (node.parent && node.parent.type === "COMPONENT_SET") {
-          try {
-            repairComponentSetVariants(node.parent);
-          } catch (_) {
-          }
-        }
-      }
       const step1Setup = msg.step1Setup !== false;
       const step1Mode = msg.step1Mode === "set-only" ? "set-only" : "full";
+      const componentSetLayoutMode = msg.componentSetLayoutMode === "HORIZONTAL" ? "HORIZONTAL" : msg.componentSetLayoutMode === "VERTICAL" ? "VERTICAL" : await getComponentSetLayoutMode();
+      if (msg.componentSetLayoutMode === "HORIZONTAL" || msg.componentSetLayoutMode === "VERTICAL") {
+        await setComponentSetLayoutMode(componentSetLayoutMode);
+      }
       const step2BindTokens = msg.step2BindTokens !== false;
       const step2Mode = msg.step2Mode === "exact" ? "exact" : "snap";
       const bindMetrics = msg.bindMetrics !== false;
@@ -21466,21 +24345,49 @@ ${usageJsx}
       const step4Props = msg.step4Props !== false;
       const reviewAutoProps = Boolean(msg.reviewAutoProps);
       const moveToComponentsPage = msg.moveToComponentsPage !== false;
-      const autoPropsOptions = typeof msg.autoProps === "object" && msg.autoProps !== null ? msg.autoProps : void 0;
+      const autoPropsOptions = typeof msg.autoProps === "object" && msg.autoProps !== null ? { ...msg.autoProps, componentSetLayoutMode } : { componentSetLayoutMode };
       if (step1Setup && step1Mode === "set-only" && !step2BindTokens && !step3Naming && !step4Props) {
-        await runSetupComponentSetHorizontalLogic();
+        await ensureTemporaryMetricsCollection();
+        const allRelevantVars2 = await getAllRelevantVariablesForComponentSet();
+        const preloadedTargetPage = moveToComponentsPage && !isLibraryComponentsPage(figma.currentPage) ? findExistingTargetPage("components") : null;
+        if (preloadedTargetPage && typeof preloadedTargetPage.loadAsync === "function") {
+          await preloadedTargetPage.loadAsync();
+        }
+        const compSets = /* @__PURE__ */ new Set();
+        for (const node of selection) {
+          if (node.type === "COMPONENT_SET") {
+            compSets.add(node);
+          } else {
+            let curr = node;
+            while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+              if (curr.type === "COMPONENT_SET") {
+                compSets.add(curr);
+                break;
+              }
+              curr = curr.parent;
+            }
+          }
+        }
+        const allSets = Array.from(compSets);
+        if (allSets.length === 0) {
+          figma.notify("No Component Set found in selection.", { error: true });
+          figma.ui.postMessage({ type: "master-setup-complete", success: false });
+          return;
+        }
+        setupComponentSetSync(allSets, componentSetLayoutMode, allRelevantVars2, { silent: false });
+        const aiDescriptionTargets2 = collectDescriptionTargets(allSets);
         if (moveToComponentsPage) {
           await moveSelectedToComponentsPage();
         }
         await sendSelectionToUI();
         await sendSmartSwapSelectionToUI();
-        figma.ui.postMessage({ type: "master-setup-complete", success: true });
+        figma.ui.postMessage({ type: "master-setup-complete", success: true, aiDescriptionTargets: aiDescriptionTargets2 });
         return;
       }
       figma.ui.postMessage({
         type: "master-setup-progress",
         step: 0,
-        label: "Running Phase 0/4: Pre-fetching variables, styles & fonts..."
+        label: "Running Master Setup: pre-fetching variables, styles & fonts..."
       });
       await new Promise((r) => setTimeout(r, 10));
       const uniqueFontKeys = /* @__PURE__ */ new Set();
@@ -21528,8 +24435,23 @@ ${usageJsx}
       for (const n of selection) {
         collectPreloadTargets(n);
       }
-      await Promise.all([
-        preloadAutoBinderCaches(),
+      const effectiveBindTokens = step2BindTokens && (bindMetrics || bindColors || bindTextStyles);
+      const binderOptions = {
+        mode: step2Mode,
+        ignoreFontFamily,
+        notify: false,
+        setupContainers: step1Setup && step1Mode === "full",
+        bindTokens: effectiveBindTokens,
+        bindMetrics,
+        bindColors,
+        bindTextStyles
+      };
+      const existingComponentsTargetPage = moveToComponentsPage && !isLibraryComponentsPage(figma.currentPage) ? findExistingTargetPage("components") : null;
+      const existingScreensTargetPage = moveToComponentsPage && !isLibraryScreensPage(figma.currentPage) ? findExistingTargetPage("screens") : null;
+      const [allRelevantVars, autoBinderPreload, preloadedBoundVars] = await Promise.all([
+        ensureTemporaryMetricsCollection().then(() => getAllRelevantVariablesForComponentSet()),
+        preloadForAtomicAutoBinder(selection, binderOptions),
+        preloadBoundVariablesForRoots(selection),
         Promise.all(
           uniqueFonts.map(async (f) => {
             try {
@@ -21547,47 +24469,101 @@ ${usageJsx}
               }
             }
           })
-        )
+        ),
+        existingComponentsTargetPage && typeof existingComponentsTargetPage.loadAsync === "function" ? existingComponentsTargetPage.loadAsync().catch(() => {
+        }) : Promise.resolve(),
+        existingScreensTargetPage && typeof existingScreensTargetPage.loadAsync === "function" ? existingScreensTargetPage.loadAsync().catch(() => {
+        }) : Promise.resolve()
       ]);
-      let binderStats = { metricsBound: 0, colorsBound: 0, textStylesBound: 0 };
-      if (step1Setup || step2BindTokens) {
-        figma.ui.postMessage({
-          type: "master-setup-progress",
-          step: 1,
-          label: "Running Step 1-2/4: Container Setup & Token/Style Auto-Binder..."
-        });
-        await new Promise((r) => setTimeout(r, 10));
-        if (step1Setup) {
-          if (step1Mode === "set-only") {
-            await runSetupComponentSetHorizontalLogic();
-          } else {
-            await prepareContainersForMasterPipeline(figma.currentPage.selection);
+      for (const node of selection) {
+        if (node.removed) continue;
+        if (node.type === "COMPONENT_SET") {
+          try {
+            repairComponentSetVariants(node);
+          } catch (_) {
+          }
+        } else if (node.parent && node.parent.type === "COMPONENT_SET") {
+          try {
+            repairComponentSetVariants(node.parent);
+          } catch (_) {
           }
         }
-        const effectiveBindTokens = step2BindTokens && (bindMetrics || bindColors || bindTextStyles);
+      }
+      const normalizeInstanceNamesToLastSlugSync = (roots) => {
+        const visit = (node) => {
+          if (node.removed) return;
+          if (node.type === "INSTANCE") {
+            if (node.name && node.name.includes("/")) {
+              const segments = node.name.split("/").map((s) => s.trim()).filter(Boolean);
+              const lastSlug = segments.length > 0 ? segments[segments.length - 1] : "";
+              if (lastSlug && node.name !== lastSlug) {
+                try {
+                  node.name = lastSlug;
+                } catch (_) {
+                }
+              }
+            }
+            return;
+          }
+          if ("children" in node) {
+            for (const child of node.children) {
+              visit(child);
+            }
+          }
+        };
+        for (const root of roots) {
+          if (!root || root.removed || root.type === "INSTANCE") continue;
+          if ("children" in root) {
+            for (const child of root.children) {
+              visit(child);
+            }
+          }
+        }
+      };
+      normalizeInstanceNamesToLastSlugSync(selection);
+      let binderStats = { metricsBound: 0, colorsBound: 0, textStylesBound: 0 };
+      if (step1Setup || step2BindTokens) {
+        if (step1Setup) {
+          if (step1Mode === "set-only") {
+            const compSets = /* @__PURE__ */ new Set();
+            for (const node of figma.currentPage.selection) {
+              if (node.type === "COMPONENT_SET") {
+                compSets.add(node);
+              } else {
+                let curr = node;
+                while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+                  if (curr.type === "COMPONENT_SET") {
+                    compSets.add(curr);
+                    break;
+                  }
+                  curr = curr.parent;
+                }
+              }
+            }
+            if (compSets.size > 0) {
+              setupComponentSetSync(Array.from(compSets), componentSetLayoutMode, allRelevantVars, { silent: true });
+            }
+          } else {
+            prepareContainersForMasterPipelineSync(
+              figma.currentPage.selection,
+              componentSetLayoutMode,
+              allRelevantVars,
+              preloadedBoundVars
+            );
+          }
+        }
         if (effectiveBindTokens || step1Setup && step1Mode === "full") {
-          binderStats = await runSmartTokenAutoBinder(figma.currentPage.selection, {
-            mode: step2Mode,
-            ignoreFontFamily,
-            notify: false,
-            setupContainers: step1Setup && step1Mode === "full",
-            bindTokens: effectiveBindTokens,
-            bindMetrics,
-            bindColors,
-            bindTextStyles
-          });
+          binderStats = runSmartTokenAutoBinderSync(
+            figma.currentPage.selection,
+            binderOptions,
+            autoBinderPreload
+          );
         }
       }
       let renamedCount = 0;
       let scannedTargetRoots = [];
       if (step3Naming) {
-        figma.ui.postMessage({
-          type: "master-setup-progress",
-          step: 2,
-          label: "Running Step 3/4: Smart Layer Naming..."
-        });
-        await new Promise((r) => setTimeout(r, 10));
-        const { items, totalVariantsCount, targetRoots } = await scanLayersForAiRenaming();
+        const { items, totalVariantsCount, targetRoots } = scanLayersForAiRenamingSync();
         scannedTargetRoots = targetRoots || [];
         if (namingMode === "ai" && items && items.length > 0) {
           figma.ui.postMessage({
@@ -21600,28 +24576,36 @@ ${usageJsx}
           return;
         }
         if (items && items.length > 0) {
+          const orderedItems = [...items].sort((a, b) => (a.depth || 0) - (b.depth || 0));
           const seenNodeIds = /* @__PURE__ */ new Set();
-          for (const item of items) {
-            const suggested = sanitizePascalCase(item.suggestedName || "");
+          const plannedNames = /* @__PURE__ */ new Map();
+          for (const item of orderedItems) {
+            const baseName = item.authorIntent === "preserve" && item.lockedName ? item.lockedName : item.suggestedName || "";
+            const suggested = sanitizePascalCase(baseName);
             if (!suggested) continue;
             const peerIds = lastAiRenamerPeerMap.get(item.id) || [item.id];
             for (const tId of peerIds) {
               if (seenNodeIds.has(tId)) continue;
               seenNodeIds.add(tId);
               if (lastAiRenamerRootIds.includes(tId)) continue;
-              const node = figma.getNodeById(tId) || await figma.getNodeByIdAsync(tId);
+              const node = figma.getNodeById(tId);
               if (node && (node.type === "FRAME" || node.type === "GROUP" || node.type === "TEXT")) {
                 if (isSystemOrIgnoredNode(node) || isSystemOrIgnoredPropName(node.name)) continue;
                 let detectedRoot = "";
                 let curr = node.parent;
                 while (curr) {
-                  if (curr.type === "COMPONENT_SET" || curr.type === "COMPONENT") {
+                  if (curr.type === "COMPONENT_SET") {
                     detectedRoot = curr.name || "";
+                    break;
+                  }
+                  if (curr.type === "COMPONENT") {
+                    detectedRoot = curr.parent && curr.parent.type === "COMPONENT_SET" ? curr.parent.name || "" : curr.name || "";
                     break;
                   }
                   curr = curr.parent;
                 }
-                const finalizedName = sanitizeLayerNameByContext(suggested, node, detectedRoot);
+                const finalizedName = sanitizeLayerNameByContext(suggested, node, detectedRoot, plannedNames);
+                plannedNames.set(node.id, finalizedName);
                 if (node.name !== finalizedName) {
                   node.name = finalizedName;
                   renamedCount++;
@@ -21633,7 +24617,7 @@ ${usageJsx}
         for (const n of figma.currentPage.selection) {
           try {
             if (!isSystemOrIgnoredNode(n) && !isSystemOrIgnoredPropName(n.name)) {
-              sanitizeLayerNames(n);
+              sanitizeLayerNamesSync(n);
             }
           } catch (e) {
           }
@@ -21671,17 +24655,11 @@ ${usageJsx}
         for (const r of validRoots) {
           if (r.type === "COMPONENT_SET" || r.type === "COMPONENT") {
             try {
-              await purgeIgnoredPropertiesAndReferences(r);
+              purgeIgnoredPropertiesAndReferencesSync(r);
             } catch (_) {
             }
           }
         }
-        figma.ui.postMessage({
-          type: "master-setup-progress",
-          step: 3,
-          label: "Running Step 4/4: Props, Slots & ../Item Extraction..."
-        });
-        await new Promise((r) => setTimeout(r, 10));
         if (reviewAutoProps) {
           const previewData = collectAutoPropsPreviewData(validRoots);
           figma.ui.postMessage({
@@ -21690,13 +24668,17 @@ ${usageJsx}
             renamedCount
           });
           figma.ui.postMessage({ type: "master-setup-complete", success: true });
-          figma.notify("Skonfigurowano tokeny i warstwy! Przejrzyj w\u0142a\u015Bciwo\u015Bci przed wdro\u017Ceniem... \u2728");
+          figma.notify("Configured tokens & layers! Review properties before applying... \u2728");
           await sendSelectionToUI();
           await sendSmartSwapSelectionToUI();
           return;
         }
-        const loadedVars = await preloadBoundVariablesForRoots(validRoots);
-        const autoRes = await autoCreateTextPropsAndExtractItemsSync(validRoots, loadedVars, autoPropsOptions);
+        const autoRes = autoCreateTextPropsAndExtractItemsAtomic(
+          validRoots,
+          preloadedBoundVars,
+          autoPropsOptions,
+          allRelevantVars
+        );
         createdItemSets = autoRes.createdItemSets || [];
         const candidateMasters = autoRes.masterNodes && autoRes.masterNodes.length > 0 ? autoRes.masterNodes : validRoots.filter((r) => r.type === "COMPONENT_SET" || r.type === "COMPONENT");
         for (const m of candidateMasters) {
@@ -21730,7 +24712,7 @@ ${usageJsx}
         for (const r of validRoots) {
           if (r.type === "COMPONENT_SET" || r.type === "COMPONENT") {
             try {
-              await purgeIgnoredPropertiesAndReferences(r);
+              purgeIgnoredPropertiesAndReferencesSync(r);
             } catch (_) {
             }
           }
@@ -21775,107 +24757,158 @@ ${usageJsx}
         }
       }
       if (masterNodesToTransfer.length > 0) {
-        const isAlreadyOnLib = isLibraryComponentsPage(figma.currentPage);
-        if (!moveToComponentsPage || isAlreadyOnLib) {
+        const isAlreadyOnComponents = isLibraryComponentsPage(figma.currentPage);
+        const isAlreadyOnScreens = isLibraryScreensPage(figma.currentPage);
+        const positionMatchingItemSetsInline = (master) => {
+          const cleanMasterName = master.name.split(",")[0].trim();
+          const matchingItemSets = createdItemSets.filter((is) => is.name.startsWith(cleanMasterName));
+          let currentItemX = master.x + master.width + 64;
+          for (const itemSet of matchingItemSets) {
+            itemSet.x = currentItemX;
+            itemSet.y = master.y;
+            currentItemX += itemSet.width + 64;
+          }
+        };
+        if (!moveToComponentsPage) {
           for (const master of masterNodesToTransfer) {
-            const cleanMasterName = master.name.split(",")[0].trim();
-            const matchingItemSets = createdItemSets.filter((is) => is.name.startsWith(cleanMasterName));
-            let currentItemX = master.x + master.width + 64;
-            for (const itemSet of matchingItemSets) {
-              itemSet.x = currentItemX;
-              itemSet.y = master.y;
-              currentItemX += itemSet.width + 64;
-            }
+            positionMatchingItemSetsInline(master);
           }
         } else {
-          const targetPage = getOrCreateTargetPage("components");
-          if (typeof targetPage.loadAsync === "function") {
-            await targetPage.loadAsync();
-          }
-          let maxX = 0;
-          for (const ch of targetPage.children) {
-            if ("x" in ch && "width" in ch) {
-              const r = ch.x + ch.width;
-              if (r > maxX) maxX = r;
-            }
-          }
-          let currentTargetX = maxX > 0 ? maxX + 120 : 0;
-          let currentTargetY = 0;
-          const leftBehindInstances = [];
+          const nodesToTransferToScreens = [];
+          const nodesToTransferToComponents = [];
+          const nodesStayingInPlace = [];
           for (const masterNode of masterNodesToTransfer) {
             if (masterNode.removed) continue;
-            const originalParent = masterNode.parent;
-            let leftBehindInstance = null;
-            if (originalParent && "children" in originalParent) {
-              const originalIndex = originalParent.children.indexOf(masterNode);
-              const originalX = masterNode.x;
-              const originalY = masterNode.y;
-              const originalWidth = masterNode.width;
-              const originalHeight = masterNode.height;
-              const originalName = masterNode.name;
-              const sizingH = masterNode.layoutSizingHorizontal;
-              const sizingV = masterNode.layoutSizingVertical;
-              const layoutAlign = masterNode.layoutAlign;
-              const layoutGrow = masterNode.layoutGrow;
-              const layoutPositioning = masterNode.layoutPositioning;
-              let compToInstantiate = null;
-              if (masterNode.type === "COMPONENT") {
-                compToInstantiate = masterNode;
-              } else if (masterNode.type === "COMPONENT_SET") {
-                const compSet = masterNode;
-                compToInstantiate = compSet.defaultVariant || compSet.children.find((c) => c.type === "COMPONENT") || null;
+            if (isScreenLibraryNode(masterNode)) {
+              if (isAlreadyOnScreens) {
+                nodesStayingInPlace.push(masterNode);
+              } else {
+                nodesToTransferToScreens.push(masterNode);
               }
-              if (compToInstantiate) {
-                try {
-                  leftBehindInstance = compToInstantiate.createInstance();
-                  if ("insertChild" in originalParent && originalIndex !== -1) {
-                    originalParent.insertChild(originalIndex, leftBehindInstance);
-                  } else if ("appendChild" in originalParent) {
-                    originalParent.appendChild(leftBehindInstance);
-                  }
-                  leftBehindInstance.x = originalX;
-                  leftBehindInstance.y = originalY;
-                  try {
-                    leftBehindInstance.resize(originalWidth, originalHeight);
-                  } catch (_) {
-                  }
-                  try {
-                    if (sizingH) leftBehindInstance.layoutSizingHorizontal = sizingH;
-                    if (sizingV) leftBehindInstance.layoutSizingVertical = sizingV;
-                    if (layoutAlign) leftBehindInstance.layoutAlign = layoutAlign;
-                    if (typeof layoutGrow === "number") leftBehindInstance.layoutGrow = layoutGrow;
-                    if (layoutPositioning) leftBehindInstance.layoutPositioning = layoutPositioning;
-                  } catch (_) {
-                  }
-                  leftBehindInstance.name = originalName.split(",")[0].trim();
-                  leftBehindInstances.push(leftBehindInstance);
-                } catch (instErr) {
-                  console.warn(`[MasterSetup] Could not leave instance for "${masterNode.name}":`, instErr);
-                }
+            } else {
+              if (isAlreadyOnComponents) {
+                nodesStayingInPlace.push(masterNode);
+              } else {
+                nodesToTransferToComponents.push(masterNode);
               }
-            }
-            try {
-              targetPage.appendChild(masterNode);
-              masterNode.x = currentTargetX;
-              masterNode.y = currentTargetY;
-              let nextX = masterNode.x + masterNode.width + 64;
-              const cleanMasterName = masterNode.name.split(",")[0].trim();
-              const matchingItemSets = createdItemSets.filter((is) => is.name.startsWith(cleanMasterName));
-              for (const itemSet of matchingItemSets) {
-                try {
-                  targetPage.appendChild(itemSet);
-                  itemSet.x = nextX;
-                  itemSet.y = currentTargetY;
-                  nextX += itemSet.width + 64;
-                } catch (e) {
-                  console.warn(`[MasterSetup] Could not move itemSet "${itemSet.name}":`, e);
-                }
-              }
-              currentTargetX = nextX + 120;
-            } catch (moveErr) {
-              console.error(`[MasterSetup] Could not move masterNode "${masterNode.name}" to targetPage:`, moveErr);
             }
           }
+          for (const master of nodesStayingInPlace) {
+            positionMatchingItemSetsInline(master);
+          }
+          const screensTargetPage = nodesToTransferToScreens.length > 0 ? existingScreensTargetPage || getOrCreateTargetPage("screens") : null;
+          const componentsTargetPage = nodesToTransferToComponents.length > 0 ? existingComponentsTargetPage || getOrCreateTargetPage("components") : null;
+          if (nodesToTransferToScreens.length > 0 && !screensTargetPage || nodesToTransferToComponents.length > 0 && !componentsTargetPage) {
+            for (const master of [
+              ...screensTargetPage ? [] : nodesToTransferToScreens,
+              ...componentsTargetPage ? [] : nodesToTransferToComponents
+            ]) {
+              positionMatchingItemSetsInline(master);
+            }
+            figma.notify("Figma Starter plan 3-page limit \u2014 Master Component stayed on the current page.");
+          }
+          const computeNextXForPage = (page) => {
+            let maxX = 0;
+            for (const ch of page.children) {
+              if ("x" in ch && "width" in ch) {
+                const r = ch.x + ch.width;
+                if (r > maxX) maxX = r;
+              }
+            }
+            return maxX > 0 ? maxX + 120 : 0;
+          };
+          const leftBehindInstances = [];
+          let movedToScreensCount = 0;
+          let movedToComponentsCount = 0;
+          const transferGroupToPage = (groupNodes, targetPage, expectedName, isScreensGroup) => {
+            if (!targetPage || groupNodes.length === 0) return;
+            if (targetPage.name !== expectedName) {
+              try {
+                targetPage.name = expectedName;
+              } catch (_) {
+              }
+            }
+            let currentTargetX = computeNextXForPage(targetPage);
+            const currentTargetY = 0;
+            for (const masterNode of groupNodes) {
+              if (masterNode.removed) continue;
+              const originalParent = masterNode.parent;
+              let leftBehindInstance = null;
+              if (originalParent && "children" in originalParent) {
+                const originalIndex = originalParent.children.indexOf(masterNode);
+                const originalX = masterNode.x;
+                const originalY = masterNode.y;
+                const originalWidth = masterNode.width;
+                const originalHeight = masterNode.height;
+                const originalName = masterNode.name;
+                const sizingH = masterNode.layoutSizingHorizontal;
+                const sizingV = masterNode.layoutSizingVertical;
+                const layoutAlign = masterNode.layoutAlign;
+                const layoutGrow = masterNode.layoutGrow;
+                const layoutPositioning = masterNode.layoutPositioning;
+                let compToInstantiate = null;
+                if (masterNode.type === "COMPONENT") {
+                  compToInstantiate = masterNode;
+                } else if (masterNode.type === "COMPONENT_SET") {
+                  const compSet = masterNode;
+                  compToInstantiate = compSet.defaultVariant || compSet.children.find((c) => c.type === "COMPONENT") || null;
+                }
+                if (compToInstantiate) {
+                  try {
+                    leftBehindInstance = compToInstantiate.createInstance();
+                    if ("insertChild" in originalParent && originalIndex !== -1) {
+                      originalParent.insertChild(originalIndex, leftBehindInstance);
+                    } else if ("appendChild" in originalParent) {
+                      originalParent.appendChild(leftBehindInstance);
+                    }
+                    leftBehindInstance.x = originalX;
+                    leftBehindInstance.y = originalY;
+                    try {
+                      leftBehindInstance.resize(originalWidth, originalHeight);
+                    } catch (_) {
+                    }
+                    try {
+                      if (sizingH) leftBehindInstance.layoutSizingHorizontal = sizingH;
+                      if (sizingV) leftBehindInstance.layoutSizingVertical = sizingV;
+                      if (layoutAlign) leftBehindInstance.layoutAlign = layoutAlign;
+                      if (typeof layoutGrow === "number") leftBehindInstance.layoutGrow = layoutGrow;
+                      if (layoutPositioning) leftBehindInstance.layoutPositioning = layoutPositioning;
+                    } catch (_) {
+                    }
+                    leftBehindInstance.name = originalName.split(",")[0].trim();
+                    leftBehindInstances.push(leftBehindInstance);
+                  } catch (instErr) {
+                    console.warn(`[MasterSetup] Could not leave instance for "${masterNode.name}":`, instErr);
+                  }
+                }
+              }
+              try {
+                targetPage.appendChild(masterNode);
+                masterNode.x = currentTargetX;
+                masterNode.y = currentTargetY;
+                if (isScreensGroup) movedToScreensCount++;
+                else movedToComponentsCount++;
+                let nextX = masterNode.x + masterNode.width + 64;
+                const cleanMasterName = masterNode.name.split(",")[0].trim();
+                const matchingItemSets = createdItemSets.filter((is) => is.name.startsWith(cleanMasterName));
+                for (const itemSet of matchingItemSets) {
+                  try {
+                    targetPage.appendChild(itemSet);
+                    itemSet.x = nextX;
+                    itemSet.y = currentTargetY;
+                    nextX += itemSet.width + 64;
+                  } catch (e) {
+                    console.warn(`[MasterSetup] Could not move itemSet "${itemSet.name}":`, e);
+                  }
+                }
+                currentTargetX = nextX + 120;
+              } catch (moveErr) {
+                console.error(`[MasterSetup] Could not move masterNode "${masterNode.name}" to targetPage:`, moveErr);
+              }
+            }
+          };
+          transferGroupToPage(nodesToTransferToComponents, componentsTargetPage, "    \u{1F537} Components", false);
+          transferGroupToPage(nodesToTransferToScreens, screensTargetPage, "    \u{1F537} Screens", true);
           if (leftBehindInstances.length > 0) {
             figma.currentPage.selection = leftBehindInstances;
             try {
@@ -21883,7 +24916,8 @@ ${usageJsx}
             } catch (_) {
             }
           }
-          propsSummaryParts.push("\u{1F537} Components");
+          if (movedToComponentsCount > 0) propsSummaryParts.push("\u{1F537} Components");
+          if (movedToScreensCount > 0) propsSummaryParts.push("\u{1F537} Screens");
         }
       }
       const summaryTokens = [];
@@ -21947,7 +24981,24 @@ ${usageJsx}
       } catch (phase5Err) {
         console.warn("[MasterSetup Phase 5 Purge]", phase5Err);
       }
-      figma.notify(`[v2.5 PURGE] Master Setup gotowy! Usuni\u0119to wykluczone: ${deletedProps.join(", ") || "0"}`);
+      for (const nodeToHug of [...masterNodesToTransfer, ...createdItemSets, ...validRoots]) {
+        if (nodeToHug && !nodeToHug.removed) {
+          if (nodeToHug.type === "COMPONENT_SET") {
+            enforceHugHeightOnComponentSet(nodeToHug);
+          }
+          if (nodeToHug.type === "COMPONENT_SET" || nodeToHug.type === "COMPONENT") {
+            try {
+              nodeToHug.setPluginData("masterSetupVersion", "2");
+              nodeToHug.setPluginData("masterSetupAt", String(Date.now()));
+            } catch (_) {
+            }
+          }
+        }
+      }
+      const aiDescriptionTargets = collectDescriptionTargets(
+        masterNodesToTransfer.length > 0 ? masterNodesToTransfer : validRoots
+      );
+      figma.notify(`Master Setup complete! Purged excluded: ${deletedProps.join(", ") || "0"}`);
       await sendSelectionToUI();
       await sendSmartSwapSelectionToUI();
       figma.ui.postMessage({
@@ -21955,13 +25006,14 @@ ${usageJsx}
         success: true,
         binderStats,
         renamedCount,
-        propsSummaryParts
+        propsSummaryParts,
+        aiDescriptionTargets
       });
     } catch (err) {
       console.error("[MasterSetup] Error:", err);
       const stack = err && err.stack ? String(err.stack) : "";
       const topStack = stack.split("\n").filter(Boolean).slice(0, 3).join(" > ");
-      figma.notify(`B\u0142\u0105d Master Setup: ${(err == null ? void 0 : err.message) || String(err)}${topStack ? ` [${topStack}]` : ""}`, { error: true, timeout: 25e3 });
+      figma.notify(`Master Setup error: ${(err == null ? void 0 : err.message) || String(err)}${topStack ? ` [${topStack}]` : ""}`, { error: true, timeout: 25e3 });
       figma.ui.postMessage({
         type: "master-setup-complete",
         success: false,
@@ -21970,14 +25022,21 @@ ${usageJsx}
     }
   }
   var handleUiMessage = async (msg) => {
-    var _a, _b;
+    var _a, _b, _c, _d;
     if (msg.type === "subview-state-change") {
       setRetextifierDrawerOpen(!!msg.retextifierOpen);
       isSmartSwapDrawerOpen = !!msg.smartSwapOpen;
       return;
     } else if (msg.type === "switch-plugin-mode") {
-      const targetMode = msg.mode === "generator" ? "generator" : "components";
+      const targetMode = normalizePluginTabMode(msg.mode);
       await launchPluginMode(targetMode);
+      return;
+    } else if (msg.type === "collect-ai-description-targets") {
+      const targets = collectDescriptionTargets(figma.currentPage.selection);
+      figma.ui.postMessage({
+        type: "ai-description-targets-ready",
+        targets
+      });
       return;
     } else if (msg.type === "resize") {
       figma.ui.resize(640, 1024);
@@ -21991,7 +25050,7 @@ ${usageJsx}
         const allVars = await figma.variables.getLocalVariablesAsync();
         const count = updateExistingCollectionModes(cols);
         ensureLayoutStringVariable(cols, allVars);
-        figma.notify(`Zaktualizowano ${count} tryb\xF3w (modes) w kolekcjach na PascalCase / ALLCAPS. \u2728`);
+        figma.notify(`Updated ${count} collection mode(s) to PascalCase / ALLCAPS. \u2728`);
       } catch (err) {
         figma.notify("Error updating modes: " + err.message, { error: true });
       }
@@ -22034,12 +25093,12 @@ ${usageJsx}
         const count = await syncLibraryTextStylesToCache();
         await sendLibraryStylesCacheCount();
         if (count > 0) {
-          figma.notify(`Zapisano ${count} styl\xF3w tekstowych z biblioteki do pami\u0119ci podr\u0119cznej! \u{1F4E5}\u2728`);
+          figma.notify(`Cached ${count} text styles from library! \u{1F4E5}\u2728`);
         } else {
-          figma.notify("Nie znaleziono lokalnych styl\xF3w tekstowych w bie\u017C\u0105cym pliku. Otw\xF3rz plik biblioteki DS i spr\xF3buj ponownie.", { error: true });
+          figma.notify("No local text styles found in the current file. Open your DS library file and try again.", { error: true });
         }
       } catch (e) {
-        figma.notify(`B\u0142\u0105d synchronizacji styl\xF3w: ${e.message}`, { error: true });
+        figma.notify(`Style sync error: ${e.message}`, { error: true });
       }
       return;
     } else if (msg.type === "get-library-styles-cache-count") {
@@ -22061,7 +25120,7 @@ ${usageJsx}
         }
       }
       const count = nodeIds.length;
-      const msgText = ignored ? `Zignorowano problem (${category}) dla ${count} warstw${count === 1 ? "y" : ""} (zapisano w pliku) \u{1F441}\uFE0F` : `Przywr\xF3cono problem (${category}) dla ${count} warstw${count === 1 ? "y" : ""} \u21A9\uFE0F`;
+      const msgText = ignored ? `Ignored issue (${category}) for ${count} layer${count === 1 ? "" : "s"} (saved in file) \u{1F441}\uFE0F` : `Restored issue (${category}) for ${count} layer${count === 1 ? "" : "s"} \u21A9\uFE0F`;
       figma.notify(msgText);
       await runAuditTokens(msg.scope || "selection");
     } else if (msg.type === "trust-audit-library") {
@@ -22071,13 +25130,13 @@ ${usageJsx}
           label: String(msg.label || msg.key),
           source: msg.source === "remote" ? "remote" : "local-other"
         });
-        figma.notify(`Oznaczono bibliotek\u0119 "${msg.label || msg.key}" jako zaufan\u0105 (pomijana w audycie) \u2713`);
+        figma.notify(`Marked library "${msg.label || msg.key}" as trusted (excluded from audit) \u2713`);
       }
       await runAuditTokens(msg.scope || "selection");
     } else if (msg.type === "untrust-audit-library") {
       if (msg.key) {
         removeTrustedAuditLibrary(String(msg.key));
-        figma.notify(`Usuni\u0119to bibliotek\u0119 z zaufanych \u2014 jej zmienne zn\xF3w b\u0119d\u0105 audytowane \u21A9\uFE0F`);
+        figma.notify(`Removed library from trusted list \u2014 its variables will be audited again \u21A9\uFE0F`);
       }
       await runAuditTokens(msg.scope || "selection");
     } else if (msg.type === "restore-all-audit-ignored") {
@@ -22091,7 +25150,7 @@ ${usageJsx}
         } catch (e) {
         }
       }
-      figma.notify(`Przywr\xF3cono wszystkie zignorowane regu\u0142y (${nodeIds.length} warstw) \u21A9\uFE0F`);
+      figma.notify(`Restored all ignored rules (${nodeIds.length} layers) \u21A9\uFE0F`);
       await runAuditTokens(msg.scope || "selection");
     } else if (msg.type === "arrange-grid") {
       await organizeElementsOnCanvas();
@@ -22105,7 +25164,7 @@ ${usageJsx}
         const roots = findExportableComponentsAndSets(selection);
         const validRoots = roots.filter((n) => !n.removed && isNodeOnCurrentPage(n));
         if (!validRoots || validRoots.length === 0) {
-          figma.notify("Nie znaleziono komponent\xF3w ani Component Set\xF3w w zaznaczeniu ani na stronie.", { error: true });
+          figma.notify("No components or Component Sets found in selection or on this page.", { error: true });
           return;
         }
         try {
@@ -22148,7 +25207,7 @@ ${usageJsx}
         });
       } catch (err) {
         console.error("[Sync] Error in open-sync-components-modal:", err);
-        figma.notify(`B\u0142\u0105d otwierania listy: ${err && err.message ? err.message : String(err)}`, { error: true });
+        figma.notify(`Error opening list: ${err && err.message ? err.message : String(err)}`, { error: true });
       }
     } else if (msg.type === "sync-selection-from-ui") {
       try {
@@ -22186,7 +25245,7 @@ ${usageJsx}
           }
         }
         if (roots.length === 0) {
-          figma.notify("Nie wybrano \u017Cadnego komponentu do eksportu.", { error: true });
+          figma.notify("No component selected for export.", { error: true });
           return;
         }
         try {
@@ -22217,6 +25276,9 @@ ${usageJsx}
     } else if (msg.type === "set-organize-layout-mode") {
       const mode = msg.mode === "rows" ? "rows" : "columns";
       await setOrganizeLayoutMode(mode);
+    } else if (msg.type === "set-component-set-layout-mode") {
+      const mode = msg.mode === "HORIZONTAL" ? "HORIZONTAL" : "VERTICAL";
+      await setComponentSetLayoutMode(mode);
     } else if (msg.type === "move-to-components-page") {
       const layoutMode = msg.layoutMode === "rows" || msg.layoutMode === "columns" ? msg.layoutMode : void 0;
       await moveSelectedToComponentsPage(layoutMode);
@@ -22318,6 +25380,33 @@ ${usageJsx}
       await runSetupComponentSetHorizontalLogic();
     } else if (msg.type === "rename-pascal-case") {
       await runRenamePascalCaseLogic();
+    } else if (msg.type === "destroy-variables-and-styles") {
+      try {
+        const result = await runDestroyerOnSelection();
+        if (result.processedNodes > 0) {
+          const totalDetached = result.unboundVariables + result.detachedStyles + result.clearedModes;
+          if (totalDetached > 0) {
+            figma.notify(
+              `Destroyer: detached ${result.unboundVariables} var(s), ${result.detachedStyles} style(s) across ${result.processedNodes} layer(s).`
+            );
+          } else {
+            figma.notify(`Destroyer: scanned ${result.processedNodes} layer(s) \u2014 already raw.`);
+          }
+          sendSelectionToUI();
+        }
+        figma.ui.postMessage({
+          type: "destroyer-complete",
+          success: result.processedNodes > 0,
+          result
+        });
+      } catch (e) {
+        figma.notify(`Destroyer error: ${(e == null ? void 0 : e.message) || e}`, { error: true });
+        figma.ui.postMessage({
+          type: "destroyer-complete",
+          success: false,
+          error: (e == null ? void 0 : e.message) || String(e)
+        });
+      }
     } else if (msg.type === "save-description") {
       const descText = typeof msg.description === "string" ? msg.description.trim() : "";
       if (!descText) {
@@ -22580,7 +25669,7 @@ ${usageJsx}
         }
       }
       if (updatedCount > 0) {
-        figma.notify(`Zaktualizowano ${updatedCount} ${updatedCount === 1 ? "warstw\u0119 tekstow\u0105" : "warstw tekstowych"}! \u2728`);
+        figma.notify(`Updated ${updatedCount} text ${updatedCount === 1 ? "layer" : "layers"}! \u2728`);
         sendSelectionToUI();
         figma.ui.postMessage({
           type: "retextifier-applied",
@@ -22588,9 +25677,9 @@ ${usageJsx}
           layers: await scanDeepTextLayers()
         });
       } else if (errorCount > 0) {
-        figma.notify("Nie uda\u0142o si\u0119 zaktualizowa\u0107 warstw (brak czcionki lub b\u0142\u0105d warstwy).", { error: true });
+        figma.notify("Failed to update layers (missing font or layer error).", { error: true });
       } else {
-        figma.notify("Brak zmian \u2013 \u017Cadne pole nie zosta\u0142o wype\u0142nione.");
+        figma.notify("No changes \u2014 no fields were filled.");
       }
     } else if (msg.type === "scan-layers-for-ai-renaming") {
       try {
@@ -22612,7 +25701,7 @@ ${usageJsx}
                 previewData,
                 renamedCount: 0
               });
-              figma.notify("Warstwy s\u0105 ju\u017C poprawne. Skonfiguruj w\u0142a\u015Bciwo\u015Bci... \u2728");
+              figma.notify("Layers are already valid. Configure properties... \u2728");
               sendSelectionToUI();
               return;
             }
@@ -22647,14 +25736,14 @@ ${usageJsx}
             const autoRes = await autoCreateTextPropsAndExtractItemsSync(validRoots, loadedVars, autoPropsOptions);
             const parts = [];
             if (didAutoSmartSetup) parts.push("Smart Setup");
-            if (autoRes.slotsCreatedCount > 0) parts.push(`${autoRes.slotsCreatedCount} ${autoRes.slotsCreatedCount === 1 ? "kontener Slot" : "kontenery Slot"}`);
+            if (autoRes.slotsCreatedCount > 0) parts.push(`${autoRes.slotsCreatedCount} Slot ${autoRes.slotsCreatedCount === 1 ? "container" : "containers"}`);
             if (autoRes.instanceSwapPropsCount > 0) parts.push(`${autoRes.instanceSwapPropsCount} INSTANCE_SWAP`);
             if (autoRes.booleanPropsCount > 0) parts.push(`${autoRes.booleanPropsCount} BOOLEAN`);
             if (autoRes.textPropsCount > 0) parts.push(`${autoRes.textPropsCount} TEXT`);
             if (autoRes.extractedItemsCount > 0) parts.push(`${autoRes.extractedItemsCount} .../Item`);
             if (autoRes.nestedInstancesCount > 0) parts.push(`${autoRes.nestedInstancesCount} Nested`);
             const summary = parts.length > 0 ? ` [${parts.join(", ")}]` : "";
-            figma.notify(parts.length > 0 ? `Zachowano istniej\u0105c\u0105 struktur\u0119 i uzupe\u0142niono brakuj\u0105ce elementy${summary}! \u2728` : "Komponent ma ju\u017C kompletn\u0105 konfiguracj\u0119 i nazwy warstw! \u2728");
+            figma.notify(parts.length > 0 ? `Preserved existing structure and filled in missing elements${summary}! \u2728` : "Component already has complete configuration and layer names! \u2728");
             sendSelectionToUI();
             figma.ui.postMessage({
               type: "ai-layer-names-applied",
@@ -22687,7 +25776,7 @@ ${usageJsx}
                 }
               }
             }
-            figma.notify("Wszystkie warstwy i w\u0142a\u015Bciwo\u015Bci s\u0105 uporz\u0105dkowane zgodnie ze standardem. \u2728");
+            figma.notify("All layers and properties are organized according to standard. \u2728");
             sendSelectionToUI();
             figma.ui.postMessage({
               type: "ai-layer-names-applied",
@@ -22696,12 +25785,12 @@ ${usageJsx}
             });
             return;
           } else {
-            figma.notify("Nie znaleziono ramek, grup ani warstw tekstowych do nazwania w zaznaczeniu.", { error: true });
+            figma.notify("No frames, groups, or text layers found to rename in selection.", { error: true });
           }
           figma.ui.postMessage({
             type: "ai-layers-structure-extracted",
             success: false,
-            message: "Brak kwalifikuj\u0105cych si\u0119 warstw."
+            message: "No eligible layers."
           });
           return;
         }
@@ -22713,7 +25802,7 @@ ${usageJsx}
         });
       } catch (err) {
         console.error("[SmartRenamer] Scan error:", err);
-        figma.notify(`B\u0142\u0105d skanowania warstw: ${err && err.message ? err.message : String(err)}`, { error: true });
+        figma.notify(`Error scanning layers: ${err && err.message ? err.message : String(err)}`, { error: true });
         figma.ui.postMessage({
           type: "ai-layers-structure-extracted",
           success: false,
@@ -22723,7 +25812,7 @@ ${usageJsx}
     } else if (msg.type === "apply-ai-layer-names") {
       try {
         const nameMap = msg.nameMap || {};
-        const nodesToRename = [];
+        const resolvedCandidates = [];
         const seenNodeIds = /* @__PURE__ */ new Set();
         for (const [nodeId, rawName] of Object.entries(nameMap)) {
           if (!rawName || typeof rawName !== "string") continue;
@@ -22739,22 +25828,35 @@ ${usageJsx}
               if (node && (node.type === "FRAME" || node.type === "GROUP" || node.type === "TEXT")) {
                 if (isSystemOrIgnoredNode(node) || isSystemOrIgnoredPropName(node.name)) continue;
                 let detectedRoot = "";
+                let depth = 0;
                 let curr = node.parent;
-                while (curr) {
-                  if (curr.type === "COMPONENT_SET" || curr.type === "COMPONENT") {
+                while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+                  if (curr.type === "COMPONENT_SET") {
                     detectedRoot = curr.name || "";
                     break;
                   }
+                  if (curr.type === "COMPONENT") {
+                    detectedRoot = curr.parent && curr.parent.type === "COMPONENT_SET" ? curr.parent.name || "" : curr.name || "";
+                    break;
+                  }
+                  depth++;
                   curr = curr.parent;
                 }
-                const finalizedName = sanitizeLayerNameByContext(newName, node, detectedRoot);
-                if (node.name !== finalizedName) {
-                  nodesToRename.push({ node, finalizedName });
-                }
+                resolvedCandidates.push({ node, newName, detectedRoot, depth });
               }
             } catch (nodeErr) {
               console.warn(`[SmartRenamer] Could not resolve node ${tId}:`, nodeErr);
             }
+          }
+        }
+        resolvedCandidates.sort((a, b) => a.depth - b.depth);
+        const plannedNames = /* @__PURE__ */ new Map();
+        const nodesToRename = [];
+        for (const cand of resolvedCandidates) {
+          const finalizedName = sanitizeLayerNameByContext(cand.newName, cand.node, cand.detectedRoot, plannedNames);
+          plannedNames.set(cand.node.id, finalizedName);
+          if (cand.node.name !== finalizedName) {
+            nodesToRename.push({ node: cand.node, finalizedName });
           }
         }
         let roots = [];
@@ -22796,6 +25898,8 @@ ${usageJsx}
           }
           if (!roots.includes(resolved)) roots.push(resolved);
         }
+        let preloadedRelevantVars = [];
+        let persistedSetLayoutMode = "VERTICAL";
         if (msg.autoProps !== false) {
           const allTextNodes = [];
           const allDirectInstances = [];
@@ -22807,7 +25911,7 @@ ${usageJsx}
               allDirectInstances.push(inst);
             }
           }
-          const [, , , loadedVars] = await Promise.all([
+          const [, , , loadedVars, relevantVars, savedLayoutMode] = await Promise.all([
             Promise.all(allTextNodes.map((t) => loadFontsForTextNode(t))),
             Promise.all(allDirectInstances.map(async (inst) => {
               if (inst.getMainComponentAsync) {
@@ -22823,9 +25927,13 @@ ${usageJsx}
               } catch (e) {
               }
             })(),
-            preloadBoundVariablesForRoots(roots)
+            preloadBoundVariablesForRoots(roots),
+            ensureTemporaryMetricsCollection().then(() => getAllRelevantVariablesForComponentSet()),
+            getComponentSetLayoutMode()
           ]);
           preloadedVars = loadedVars;
+          preloadedRelevantVars = relevantVars;
+          persistedSetLayoutMode = savedLayoutMode;
         }
         let renamedCount = 0;
         for (const item of nodesToRename) {
@@ -22834,7 +25942,10 @@ ${usageJsx}
         }
         let autoPropsOptions = void 0;
         if (typeof msg.autoProps === "object" && msg.autoProps !== null) {
-          autoPropsOptions = msg.autoProps;
+          autoPropsOptions = {
+            ...msg.autoProps,
+            componentSetLayoutMode: msg.autoProps.componentSetLayoutMode === "HORIZONTAL" || msg.autoProps.componentSetLayoutMode === "VERTICAL" ? msg.autoProps.componentSetLayoutMode : persistedSetLayoutMode
+          };
         }
         if (msg.reviewAutoProps === true && roots.length > 0) {
           const previewData = collectAutoPropsPreviewData(roots);
@@ -22843,30 +25954,35 @@ ${usageJsx}
             previewData,
             renamedCount
           });
-          figma.notify(`Zaktualizowano nazwy ${renamedCount} warstw! Skonfiguruj w\u0142a\u015Bciwo\u015Bci... \u2728`);
+          figma.notify(`Updated names for ${renamedCount} layers! Configure properties... \u2728`);
           sendSelectionToUI();
           return;
         }
         let autoPropsSummary = "";
         if (msg.autoProps !== false) {
           try {
-            const autoRes = await autoCreateTextPropsAndExtractItemsSync(roots, preloadedVars, autoPropsOptions);
+            const autoRes = autoCreateTextPropsAndExtractItemsAtomic(
+              roots,
+              preloadedVars,
+              autoPropsOptions,
+              preloadedRelevantVars
+            );
             if (autoRes.slotsCreatedCount > 0 || autoRes.extractedItemsCount > 0 || autoRes.textPropsCount > 0 || autoRes.instanceSwapPropsCount > 0 || autoRes.booleanPropsCount > 0 || autoRes.nestedInstancesCount > 0) {
               const parts = [];
               if (autoRes.slotsCreatedCount > 0) {
-                parts.push(`${autoRes.slotsCreatedCount} ${autoRes.slotsCreatedCount === 1 ? "kontener Slot" : "kontenery Slot"}`);
+                parts.push(`${autoRes.slotsCreatedCount} Slot ${autoRes.slotsCreatedCount === 1 ? "container" : "containers"}`);
               }
               if (autoRes.extractedItemsCount > 0) {
-                parts.push(`${autoRes.extractedItemsCount} ${autoRes.extractedItemsCount === 1 ? "sub-komponent" : "sub-komponenty"} .../Item`);
+                parts.push(`${autoRes.extractedItemsCount} ${autoRes.extractedItemsCount === 1 ? "sub-component" : "sub-components"} .../Item`);
               }
               if (autoRes.booleanPropsCount > 0) {
-                parts.push(`${autoRes.booleanPropsCount} ${autoRes.booleanPropsCount === 1 ? "w\u0142a\u015Bciwo\u015B\u0107" : "w\u0142a\u015Bciwo\u015Bci"} BOOLEAN`);
+                parts.push(`${autoRes.booleanPropsCount} BOOLEAN ${autoRes.booleanPropsCount === 1 ? "property" : "properties"}`);
               }
               if (autoRes.textPropsCount > 0) {
-                parts.push(`${autoRes.textPropsCount} ${autoRes.textPropsCount === 1 ? "w\u0142a\u015Bciwo\u015B\u0107" : "w\u0142a\u015Bciwo\u015Bci"} TEXT`);
+                parts.push(`${autoRes.textPropsCount} TEXT ${autoRes.textPropsCount === 1 ? "property" : "properties"}`);
               }
               if (autoRes.instanceSwapPropsCount > 0) {
-                parts.push(`${autoRes.instanceSwapPropsCount} ${autoRes.instanceSwapPropsCount === 1 ? "w\u0142a\u015Bciwo\u015B\u0107" : "w\u0142a\u015Bciwo\u015Bci"} INSTANCE_SWAP`);
+                parts.push(`${autoRes.instanceSwapPropsCount} INSTANCE_SWAP ${autoRes.instanceSwapPropsCount === 1 ? "property" : "properties"}`);
               }
               if (autoRes.nestedInstancesCount > 0) {
                 parts.push(`${autoRes.nestedInstancesCount} Nested`);
@@ -22896,18 +26012,25 @@ ${usageJsx}
           }
         }
         if (renamedCount > 0 || autoPropsSummary) {
-          figma.notify(`Zaktualizowano nazwy ${renamedCount} warstw${autoPropsSummary}! \u2728`);
+          figma.notify(`Updated names for ${renamedCount} layers${autoPropsSummary}! \u2728`);
         } else {
-          figma.notify("Wszystkie warstwy maj\u0105 ju\u017C poprawne nazwy zgodnie ze standardem.");
+          figma.notify("All layers already have valid names matching the standard.");
+        }
+        const aiDescriptionTargets = collectDescriptionTargets(roots);
+        for (const r of roots) {
+          if (r && !r.removed && r.type === "COMPONENT_SET") {
+            enforceHugHeightOnComponentSet(r);
+          }
         }
         sendSelectionToUI();
         figma.ui.postMessage({
           type: "ai-layer-names-applied",
-          count: renamedCount
+          count: renamedCount,
+          aiDescriptionTargets
         });
       } catch (err) {
         console.error("[SmartRenamer] Apply error:", err);
-        figma.notify(`B\u0142\u0105d aktualizacji warstw: ${err && err.message ? err.message : String(err)}`, { error: true });
+        figma.notify(`Error updating layers: ${err && err.message ? err.message : String(err)}`, { error: true });
         figma.ui.postMessage({
           type: "ai-layer-names-applied",
           count: 0,
@@ -22928,7 +26051,7 @@ ${usageJsx}
           }
         }
         if (targetRoots.length === 0) {
-          figma.notify("Zaznacz Component lub Component Set na canvasie.", { error: true });
+          figma.notify("Select a Component or Component Set on the canvas.", { error: true });
           return;
         }
         const previewData = collectAutoPropsPreviewData(targetRoots);
@@ -22937,7 +26060,7 @@ ${usageJsx}
           previewData
         });
       } catch (e) {
-        figma.notify(`B\u0142\u0105d skanowania w\u0142a\u015Bciwo\u015Bci: ${e.message}`, { error: true });
+        figma.notify(`Error scanning properties: ${e.message}`, { error: true });
       }
     } else if (msg.type === "run-auto-props" || msg.type === "apply-custom-auto-props") {
       try {
@@ -22961,7 +26084,7 @@ ${usageJsx}
           }
         }
         if (targetRoots.length === 0) {
-          figma.notify("Zaznacz Component lub Component Set na canvasie.", { error: true });
+          figma.notify("Select a Component or Component Set on the canvas.", { error: true });
           return;
         }
         const allTextNodes = [];
@@ -22970,7 +26093,7 @@ ${usageJsx}
           allTextNodes.push(...collectDirectTextNodes(r));
           allDirectInstances.push(...collectDirectInstances(r));
         }
-        const [, , , loadedVars] = await Promise.all([
+        const [, , , loadedVars, relevantVars, persistedSetLayoutMode] = await Promise.all([
           Promise.all(allTextNodes.map((t) => loadFontsForTextNode(t))),
           Promise.all(allDirectInstances.map(async (inst) => {
             if (inst.getMainComponentAsync) {
@@ -22986,22 +26109,34 @@ ${usageJsx}
             } catch (e) {
             }
           })(),
-          preloadBoundVariablesForRoots(targetRoots)
+          preloadBoundVariablesForRoots(targetRoots),
+          ensureTemporaryMetricsCollection().then(() => getAllRelevantVariablesForComponentSet()),
+          getComponentSetLayoutMode()
         ]);
-        const autoRes = await autoCreateTextPropsAndExtractItemsSync(targetRoots, loadedVars, msg.options);
+        const mergedAutoOpts = {
+          ...msg.options || {},
+          componentSetLayoutMode: ((_c = msg.options) == null ? void 0 : _c.componentSetLayoutMode) === "HORIZONTAL" || ((_d = msg.options) == null ? void 0 : _d.componentSetLayoutMode) === "VERTICAL" ? msg.options.componentSetLayoutMode : persistedSetLayoutMode
+        };
+        const autoRes = autoCreateTextPropsAndExtractItemsAtomic(targetRoots, loadedVars, mergedAutoOpts, relevantVars);
         const parts = [];
         if (autoRes.instanceSwapPropsCount > 0) parts.push(`${autoRes.instanceSwapPropsCount} INSTANCE_SWAP`);
         if (autoRes.booleanPropsCount > 0) parts.push(`${autoRes.booleanPropsCount} BOOLEAN`);
         if (autoRes.textPropsCount > 0) parts.push(`${autoRes.textPropsCount} TEXT`);
         if (autoRes.extractedItemsCount > 0) parts.push(`${autoRes.extractedItemsCount} .../Item`);
         if (autoRes.nestedInstancesCount > 0) parts.push(`${autoRes.nestedInstancesCount} Nested`);
+        for (const r of targetRoots) {
+          if (r && !r.removed && r.type === "COMPONENT_SET") {
+            enforceHugHeightOnComponentSet(r);
+          }
+        }
+        const aiDescriptionTargets = collectDescriptionTargets(targetRoots);
         const summary = parts.length > 0 ? ` [${parts.join(", ")}]` : "";
-        figma.notify(`Wdro\u017Cono w\u0142a\u015Bciwo\u015Bci komponentu${summary}! \u2728`);
+        figma.notify(`Component properties applied${summary}! \u2728`);
         sendSelectionToUI();
-        figma.ui.postMessage({ type: "auto-props-applied", success: true });
+        figma.ui.postMessage({ type: "auto-props-applied", success: true, aiDescriptionTargets });
       } catch (e) {
         console.error("[AutoProps] Apply error:", e);
-        figma.notify(`B\u0142\u0105d tworzenia w\u0142a\u015Bciwo\u015Bci: ${e.message}`, { error: true });
+        figma.notify(`Error creating properties: ${e.message}`, { error: true });
       }
     } else if (msg.type === "convert-case") {
       await handleConvertCase(msg.caseType, !!msg.skipInstances);
@@ -23040,7 +26175,7 @@ ${usageJsx}
         sendSelectionToUI();
       } catch (e) {
         console.error("[SmartSwap] Execute error:", e);
-        figma.notify(`B\u0142\u0105d Smart Swap: ${e.message}`, { error: true });
+        figma.notify(`Smart Swap error: ${e.message}`, { error: true });
         figma.ui.postMessage({
           type: "smart-swap-complete",
           success: false,
@@ -23056,7 +26191,7 @@ ${usageJsx}
         });
       } catch (e) {
         console.error("[FontReplacer] Scan error:", e);
-        figma.notify(`B\u0142\u0105d skanowania font\xF3w: ${e.message}`, { error: true });
+        figma.notify(`Font scan error: ${e.message}`, { error: true });
       }
     } else if (msg.type === "font-replacer-swap") {
       try {
@@ -23067,13 +26202,13 @@ ${usageJsx}
           if (rules.length === 1 && firstRule) {
             const targetDesc = firstRule.targetStyle ? `${firstRule.targetFamily} (${firstRule.targetStyle})` : firstRule.targetFamily;
             figma.notify(
-              `Podmieniono font z ${firstRule.sourceFamily} na ${targetDesc} w ${res.updatedLayersCount} warstwach! \u2728`
+              `Replaced font ${firstRule.sourceFamily} with ${targetDesc} in ${res.updatedLayersCount} layer(s)! \u2728`
             );
           } else {
-            figma.notify(`Podmieniono fonty w ${res.updatedLayersCount} warstwach! \u2728`);
+            figma.notify(`Replaced fonts in ${res.updatedLayersCount} layer(s)! \u2728`);
           }
         } else {
-          figma.notify("Brak pasuj\u0105cych warstw tekstowych do podmiany.", { error: true });
+          figma.notify("No matching text layers found to replace.", { error: true });
         }
         const updatedScan = await scanSelectionFonts(false);
         figma.ui.postMessage({
@@ -23085,7 +26220,7 @@ ${usageJsx}
         sendSelectionToUI();
       } catch (e) {
         console.error("[FontReplacer] Swap error:", e);
-        figma.notify(`B\u0142\u0105d podmiany fontu: ${e.message}`, { error: true });
+        figma.notify(`Font swap error: ${e.message}`, { error: true });
       }
     } else if (msg.type === "font-replacer-bind-style") {
       try {
@@ -23106,7 +26241,7 @@ ${usageJsx}
           }
         }
         if (!styleObj) {
-          figma.notify("Nie uda\u0142o si\u0119 odnale\u017A\u0107 ani zaimportowa\u0107 stylu tekstowego.", { error: true });
+          figma.notify("Could not find or import the text style.", { error: true });
           return;
         }
         let count = 0;
@@ -23117,7 +26252,7 @@ ${usageJsx}
             count++;
           }
         }
-        figma.notify(`Przypisano styl tekstowy (${styleObj.name}) do ${count} ${count === 1 ? "warstwy" : "warstw"}! \u2728`);
+        figma.notify(`Bound text style (${styleObj.name}) to ${count} ${count === 1 ? "layer" : "layers"}! \u2728`);
         const updatedScan = await scanSelectionFonts(false);
         figma.ui.postMessage({
           type: "font-replacer-data",
@@ -23125,21 +26260,23 @@ ${usageJsx}
         });
         sendSelectionToUI();
       } catch (e) {
-        figma.notify(`B\u0142\u0105d przypisywania stylu: ${e.message}`, { error: true });
+        figma.notify(`Style binding error: ${e.message}`, { error: true });
       }
     }
   };
   (async () => {
-    let initialMode = "components";
+    let initialMode = "master";
     if (figma.command === "generator") {
       initialMode = "generator";
-    } else if (figma.command === "components") {
-      initialMode = "components";
+    } else if (figma.command === "utilities") {
+      initialMode = "utilities";
+    } else if (figma.command === "master" || figma.command === "components") {
+      initialMode = "master";
     } else {
       try {
         const savedMode = await figma.clientStorage.getAsync("last_active_plugin_mode");
-        if (savedMode === "generator" || savedMode === "components") {
-          initialMode = savedMode;
+        if (savedMode === "generator" || savedMode === "utilities" || savedMode === "master" || savedMode === "components") {
+          initialMode = normalizePluginTabMode(savedMode);
         }
       } catch (e) {
       }

@@ -217,7 +217,7 @@ export async function handleGenerateComponent(schema: ComponentSchemaDef, force:
         componentName: schema.name,
         schema,
       });
-      figma.notify(`⚠️ Nie odnaleziono stylu tekstu: ${missingList.join(', ')}`, { timeout: 6000 });
+      figma.notify(`⚠️ Text style not found: ${missingList.join(', ')}`, { timeout: 6000 });
       return;
     }
   }

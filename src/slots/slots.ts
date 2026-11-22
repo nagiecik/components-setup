@@ -23,10 +23,81 @@ export function isSlotLayer(node: SceneNode): boolean {
 }
 
 
+export function extractSlotPropertyRef(
+  node: BaseNode | null | undefined,
+  defs?: ComponentPropertyDefinitions
+): { field: string; propKey: string } | null {
+  if (!node || !('componentPropertyReferences' in node)) return null;
+  const refs = (node as any).componentPropertyReferences;
+  if (!refs || typeof refs !== 'object') return null;
+
+  for (const candidateField of ['slotContentId', 'slot']) {
+    const val = refs[candidateField];
+    if (typeof val === 'string' && val.length > 0) {
+      return { field: candidateField, propKey: val };
+    }
+  }
+
+  for (const [field, val] of Object.entries(refs)) {
+    if (typeof val !== 'string' || val.length === 0) continue;
+    if (defs && defs[val] && (defs[val].type as string) === 'SLOT') {
+      return { field, propKey: val };
+    }
+    if ((node as any).type === 'SLOT' && (field.toLowerCase().includes('slot') || field === 'mainComponent')) {
+      return { field, propKey: val };
+    }
+  }
+
+  return null;
+}
+
+export function bindSlotPropertyRef(
+  node: BaseNode | null | undefined,
+  propKey: string,
+  preferredField?: string,
+  defs?: ComponentPropertyDefinitions
+): boolean {
+  if (!node || !('componentPropertyReferences' in node) || !propKey) return false;
+  const existing = extractSlotPropertyRef(node, defs);
+  if (existing && existing.propKey === propKey) {
+    return true;
+  }
+
+  const candidateFields: string[] = [];
+  for (const f of [preferredField, existing?.field, 'slotContentId', 'slot']) {
+    if (f && !candidateFields.includes(f)) {
+      candidateFields.push(f);
+    }
+  }
+
+  const currentRefs =
+    (node as any).componentPropertyReferences && typeof (node as any).componentPropertyReferences === 'object'
+      ? { ...(node as any).componentPropertyReferences }
+      : {};
+
+  for (const field of candidateFields) {
+    try {
+      const nextRefs: Record<string, string> = { ...currentRefs };
+      if (existing && existing.field !== field) {
+        delete nextRefs[existing.field];
+      }
+      nextRefs[field] = propKey;
+      (node as any).componentPropertyReferences = nextRefs;
+
+      const verifyRefs = (node as any).componentPropertyReferences;
+      if (verifyRefs && verifyRefs[field] === propKey) {
+        return true;
+      }
+    } catch (_) {}
+  }
+
+  return false;
+}
+
 export function isSlotContainer(n: BaseNode): boolean {
   if (!n) return false;
   if ((n as any).type === 'SLOT') return true;
-  if ((n as any).componentPropertyReferences && (n as any).componentPropertyReferences.slot) return true;
+  if (extractSlotPropertyRef(n)) return true;
   if (n.type !== 'FRAME') return false;
   const name = (n.name || '').trim().toLowerCase();
   return (
@@ -232,11 +303,13 @@ export function applySlotMetricsAndVariables(
     try { slotNode.cornerSmoothing = 0.6; } catch (_) {}
   }
 
-  // Handle itemSpacing / gap
+  // Handle itemSpacing / gap (skip Auto / SPACE_BETWEEN spacing)
   const slotBv = (slotNode as any).boundVariables;
+  const isAutoGap = slotNode.primaryAxisAlignItems === 'SPACE_BETWEEN';
+  const isAutoCounterGap = (slotNode as any).counterAxisAlignContent === 'SPACE_BETWEEN';
   const isAlreadyBoundSpacing = Boolean(slotBv && (slotBv.itemSpacing || slotBv.counterAxisSpacing));
 
-  if (!isAlreadyBoundSpacing) {
+  if (!isAlreadyBoundSpacing && (!isAutoGap || !isAutoCounterGap)) {
     let inheritedSpacingVar: Variable | undefined = undefined;
     const parentBv = parent ? (parent as any).boundVariables : null;
     if (parentBv && parentBv.itemSpacing && typeof parentBv.itemSpacing.id === 'string') {
@@ -252,11 +325,19 @@ export function applySlotMetricsAndVariables(
           (inheritedSpacingVar as any).scopes = [...(inheritedSpacingVar as any).scopes, 'GAP'];
         }
       } catch (_) {}
-      try { slotNode.setBoundVariable('itemSpacing', inheritedSpacingVar); } catch (_) {}
-      try { slotNode.setBoundVariable('counterAxisSpacing', inheritedSpacingVar); } catch (_) {}
+      if (!isAutoGap) {
+        try { slotNode.setBoundVariable('itemSpacing', inheritedSpacingVar); } catch (_) {}
+      }
+      if (!isAutoCounterGap) {
+        try { slotNode.setBoundVariable('counterAxisSpacing', inheritedSpacingVar); } catch (_) {}
+      }
     } else if (slotNode.itemSpacing === 0 && varNone) {
-      try { slotNode.setBoundVariable('itemSpacing', varNone); } catch (_) {}
-      try { slotNode.setBoundVariable('counterAxisSpacing', varNone); } catch (_) {}
+      if (!isAutoGap) {
+        try { slotNode.setBoundVariable('itemSpacing', varNone); } catch (_) {}
+      }
+      if (!isAutoCounterGap) {
+        try { slotNode.setBoundVariable('counterAxisSpacing', varNone); } catch (_) {}
+      }
     } else if (slotNode.itemSpacing > 0 && preloadedVars) {
       let matchedSpacingVar: Variable | undefined = undefined;
       if (slotNode.itemSpacing === 12) {
@@ -288,8 +369,12 @@ export function applySlotMetricsAndVariables(
             (matchedSpacingVar as any).scopes = [...(matchedSpacingVar as any).scopes, 'GAP'];
           }
         } catch (_) {}
-        try { slotNode.setBoundVariable('itemSpacing', matchedSpacingVar); } catch (_) {}
-        try { slotNode.setBoundVariable('counterAxisSpacing', matchedSpacingVar); } catch (_) {}
+        if (!isAutoGap) {
+          try { slotNode.setBoundVariable('itemSpacing', matchedSpacingVar); } catch (_) {}
+        }
+        if (!isAutoCounterGap) {
+          try { slotNode.setBoundVariable('counterAxisSpacing', matchedSpacingVar); } catch (_) {}
+        }
       }
     }
   }
@@ -410,6 +495,153 @@ export function unwrapRedundantSlotWrappers(
   return unwrappedCount;
 }
 
+export function findOwningComponent(node: BaseNode | null): ComponentNode | null {
+  let curr: BaseNode | null = node;
+  while (curr && curr.type !== 'PAGE' && curr.type !== 'DOCUMENT') {
+    if (curr.type === 'COMPONENT') {
+      return curr as ComponentNode;
+    }
+    curr = curr.parent;
+  }
+  return null;
+}
+
+/**
+ * Creates a native Figma SlotNode whenever supported by the owning ComponentNode (or figma global).
+ * Note: SlotNode.clone() returns a plain FrameNode per Figma typings, so we always invoke createSlot().
+ */
+export function createNativeSlotNode(
+  owningComponent: ComponentNode | null
+): FrameNode | any {
+  let slotNode: any = null;
+
+  // 1. Call ComponentNode.createSlot() (if component uses GRID layout, normalize to HORIZONTAL first)
+  if (owningComponent && typeof (owningComponent as any).createSlot === 'function') {
+    try {
+      const compMode = 'layoutMode' in owningComponent ? (owningComponent as any).layoutMode : 'NONE';
+      if (compMode === 'GRID') {
+        try { (owningComponent as any).layoutMode = 'HORIZONTAL'; } catch (_) {}
+      }
+      slotNode = (owningComponent as any).createSlot();
+    } catch (err) {
+      console.warn('[AutoProps] owningComponent.createSlot() error:', err);
+      slotNode = null;
+    }
+  }
+
+  // 2. Fallback to global figma.createSlot() if exposed by runtime
+  if (!slotNode && typeof (figma as any).createSlot === 'function') {
+    try {
+      slotNode = (figma as any).createSlot();
+    } catch (err) {
+      console.warn('[AutoProps] figma.createSlot() error:', err);
+      slotNode = null;
+    }
+  }
+
+  // 3. Last-resort Frame fallback
+  if (!slotNode) {
+    slotNode = figma.createFrame();
+  }
+
+  return slotNode;
+}
+
+/**
+ * Upgrades an existing plain FrameNode named "Slot" into a native Figma SlotNode in place,
+ * preserving child nodes, order, layout orientation, spacing, and variables.
+ */
+export function upgradeFrameToNativeSlot(
+  oldSlot: FrameNode | any,
+  owningComp: ComponentNode | null,
+  preloadedVars?: Map<string, Variable>
+): FrameNode | any {
+  if (!oldSlot || oldSlot.removed) return oldSlot;
+  if ((oldSlot as any).type === 'SLOT') {
+    applySlotMetricsAndVariables(oldSlot, oldSlot.parent, preloadedVars);
+    return oldSlot;
+  }
+
+  const parent = oldSlot.parent;
+  if (!parent || !('insertChild' in parent) || !owningComp) {
+    applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
+    return oldSlot;
+  }
+
+  const upgradedSlot = createNativeSlotNode(owningComp);
+  if (!upgradedSlot || (upgradedSlot as any).type !== 'SLOT') {
+    if (upgradedSlot && upgradedSlot !== oldSlot) {
+      try { upgradedSlot.remove(); } catch (_) {}
+    }
+    applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
+    return oldSlot;
+  }
+
+  const oldIdx = parent.children.indexOf(oldSlot);
+  const oldMode: 'HORIZONTAL' | 'VERTICAL' =
+    'layoutMode' in oldSlot && oldSlot.layoutMode === 'VERTICAL'
+      ? 'VERTICAL'
+      : normalizeSlotLayoutMode(oldSlot, parent);
+  const oldSpacing = 'itemSpacing' in oldSlot && typeof oldSlot.itemSpacing === 'number' ? oldSlot.itemSpacing : 0;
+  const oldPrimaryAlign = 'primaryAxisAlignItems' in oldSlot ? oldSlot.primaryAxisAlignItems : undefined;
+  const oldCounterAlign = 'counterAxisAlignItems' in oldSlot ? oldSlot.counterAxisAlignItems : undefined;
+  const oldSizingH = 'layoutSizingHorizontal' in oldSlot ? (oldSlot as any).layoutSizingHorizontal : undefined;
+
+  try { upgradedSlot.name = oldSlot.name || 'Slot'; } catch (_) {}
+  try { upgradedSlot.fills = []; } catch (_) {}
+  try { upgradedSlot.strokes = []; } catch (_) {}
+  try { upgradedSlot.layoutMode = oldMode; } catch (_) {}
+  sanitizeSlotFrame(upgradedSlot, parent);
+  try { upgradedSlot.itemSpacing = oldSpacing; } catch (_) {}
+  try { if (oldPrimaryAlign) upgradedSlot.primaryAxisAlignItems = oldPrimaryAlign; } catch (_) {}
+  try { if (oldCounterAlign) upgradedSlot.counterAxisAlignItems = oldCounterAlign; } catch (_) {}
+  try {
+    upgradedSlot.paddingLeft = 0;
+    upgradedSlot.paddingRight = 0;
+    upgradedSlot.paddingTop = 0;
+    upgradedSlot.paddingBottom = 0;
+  } catch (_) {}
+
+  try {
+    if (oldIdx !== -1) {
+      parent.insertChild(oldIdx, upgradedSlot);
+    } else {
+      parent.appendChild(upgradedSlot);
+    }
+  } catch (insErr) {
+    console.warn('[Slots] Could not insert upgraded native SlotNode:', insErr);
+    try { upgradedSlot.remove(); } catch (_) {}
+    applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
+    return oldSlot;
+  }
+
+  try {
+    if (oldSizingH && oldSizingH !== 'FIXED') {
+      upgradedSlot.layoutSizingHorizontal = oldSizingH;
+    } else if ((parent as any).layoutSizingHorizontal === 'HUG') {
+      upgradedSlot.layoutSizingHorizontal = 'HUG';
+    } else {
+      upgradedSlot.layoutSizingHorizontal = 'FILL';
+    }
+  } catch (_) {}
+  try { upgradedSlot.layoutSizingVertical = 'HUG'; } catch (_) {}
+
+  const slotChildren = 'children' in oldSlot && Array.isArray(oldSlot.children) ? [...oldSlot.children] : [];
+  for (const ch of slotChildren) {
+    try { upgradedSlot.appendChild(ch); } catch (_) {}
+    if ('componentPropertyReferences' in ch) {
+      try { (ch as any).componentPropertyReferences = null; } catch (_) {}
+    }
+    if (ch.type === 'INSTANCE') {
+      try { (ch as InstanceNode).isExposedInstance = false; } catch (_) {}
+    }
+  }
+
+  applySlotMetricsAndVariables(upgradedSlot, oldSlot, preloadedVars);
+  try { oldSlot.remove(); } catch (_) {}
+  return upgradedSlot;
+}
+
 export function consolidateRepeatingInstancesIntoSlot(
   root: ComponentNode | FrameNode,
   preloadedVars?: Map<string, Variable>
@@ -444,7 +676,7 @@ export function consolidateRepeatingInstancesIntoSlot(
         if ('children' in parent && Array.isArray((parent as any).children)) {
           for (const ch of (parent as any).children) {
             if ('componentPropertyReferences' in ch) {
-              try { (ch as any).componentPropertyReferences = {}; } catch (_) {}
+              try { (ch as any).componentPropertyReferences = null; } catch (_) {}
             }
           }
         }
@@ -459,16 +691,32 @@ export function consolidateRepeatingInstancesIntoSlot(
     const existingSlots = ((parent as any).children || []).filter(
       (c: SceneNode) => isSlotContainer(c) && (c.type === 'FRAME' || (c as any).type === 'SLOT')
     ) as FrameNode[];
-    const hasLooseInstances = ((parent as any).children || []).some(
-      (c: SceneNode) => c.type === 'INSTANCE' && !isSlotContainer(c)
+
+    // Only treat loose sibling instances as needing unpack if they belong to the SAME component family
+    // as instances already inside an existing slot (ignore unrelated siblings like ProgressIndicator/Bar!)
+    const slotInstanceFamilies = new Set<string>();
+    for (const s of existingSlots) {
+      if ('children' in s && Array.isArray(s.children)) {
+        for (const ch of s.children) {
+          if (ch.type === 'INSTANCE') {
+            slotInstanceFamilies.add(getInstanceFamilyKey(ch as InstanceNode));
+          }
+        }
+      }
+    }
+    const hasLooseMatchingInstances = ((parent as any).children || []).some(
+      (c: SceneNode) =>
+        c.type === 'INSTANCE' &&
+        !isSlotContainer(c) &&
+        slotInstanceFamilies.has(getInstanceFamilyKey(c as InstanceNode))
     );
 
     let preservedSlotLayoutMode: 'HORIZONTAL' | 'VERTICAL' | null = null;
     let preservedSlotSpacing: number | null = null;
 
     if (existingSlots.length > 0) {
-      if (hasLooseInstances) {
-        // Unpack incomplete slot containers so loose sibling instances can be regrouped cleanly, preserving slot orientation
+      if (hasLooseMatchingInstances) {
+        // Unpack incomplete slot containers so loose matching sibling instances can be regrouped cleanly
         for (const oldSlot of existingSlots) {
           if (!preservedSlotLayoutMode && 'layoutMode' in oldSlot && (oldSlot.layoutMode === 'HORIZONTAL' || oldSlot.layoutMode === 'VERTICAL')) {
             preservedSlotLayoutMode = oldSlot.layoutMode;
@@ -486,70 +734,21 @@ export function consolidateRepeatingInstancesIntoSlot(
           try { oldSlot.remove(); } catch (_) {}
         }
       } else {
-        // No loose instances outside existing slot(s): keep native SLOTs intact; if any is a plain FRAME named Slot, upgrade or sanitize in place
-        let owningComp: ComponentNode | null = null;
-        let currNode: BaseNode | null = parent;
-        while (currNode && currNode.type !== 'PAGE' && currNode.type !== 'DOCUMENT') {
-          if (currNode.type === 'COMPONENT') {
-            owningComp = currNode as ComponentNode;
-            break;
-          }
-          currNode = currNode.parent;
-        }
-
+        // Keep native SLOTs intact and upgrade any plain FRAME named Slot into a native SlotNode in place
+        const owningComp = findOwningComponent(parent);
         for (const oldSlot of existingSlots) {
-          if ((oldSlot as any).type === 'SLOT') {
-            applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
-            if ('children' in oldSlot && Array.isArray(oldSlot.children)) {
-              for (const ch of oldSlot.children) {
-                if ('componentPropertyReferences' in ch) {
-                  try { (ch as any).componentPropertyReferences = {}; } catch (_) {}
-                }
+          const finalSlot = upgradeFrameToNativeSlot(oldSlot, owningComp, preloadedVars);
+          if (finalSlot && 'children' in finalSlot && Array.isArray(finalSlot.children)) {
+            for (const ch of finalSlot.children) {
+              if ('componentPropertyReferences' in ch) {
+                try { (ch as any).componentPropertyReferences = null; } catch (_) {}
+              }
+              if (ch.type === 'INSTANCE') {
+                try { (ch as InstanceNode).isExposedInstance = false; } catch (_) {}
               }
             }
-            if (!slotFrames.includes(oldSlot)) slotFrames.push(oldSlot);
-          } else if (oldSlot.type === 'FRAME' && owningComp && typeof (owningComp as any).createSlot === 'function') {
-            try {
-              const compMode = 'layoutMode' in owningComp ? (owningComp as any).layoutMode : 'NONE';
-              if (compMode !== 'GRID') {
-                const upgradedSlot = (owningComp as any).createSlot();
-                upgradedSlot.name = 'Slot';
-                const oldIdx = parent.children.indexOf(oldSlot);
-                const oldMode = oldSlot.layoutMode === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL';
-                const oldSpacing = oldSlot.itemSpacing || 0;
-                const oldSizingH = (oldSlot as any).layoutSizingHorizontal;
-                const oldSizingV = (oldSlot as any).layoutSizingVertical;
-                try { upgradedSlot.layoutMode = oldMode; } catch (_) {}
-                sanitizeSlotFrame(upgradedSlot, parent);
-                upgradedSlot.itemSpacing = oldSpacing;
-                try { upgradedSlot.primaryAxisAlignItems = oldSlot.primaryAxisAlignItems; } catch (_) {}
-                try { upgradedSlot.counterAxisAlignItems = oldSlot.counterAxisAlignItems; } catch (_) {}
-                upgradedSlot.paddingLeft = 0;
-                upgradedSlot.paddingRight = 0;
-                upgradedSlot.paddingTop = 0;
-                upgradedSlot.paddingBottom = 0;
-                parent.insertChild(oldIdx, upgradedSlot);
-                try { if (oldSizingH) upgradedSlot.layoutSizingHorizontal = oldSizingH; } catch (_) {}
-                try { if (oldSizingV) upgradedSlot.layoutSizingVertical = oldSizingV; } catch (_) {}
-                const slotChildren = [...oldSlot.children];
-                for (const ch of slotChildren) {
-                  upgradedSlot.appendChild(ch);
-                  if ('componentPropertyReferences' in ch) {
-                    try { (ch as any).componentPropertyReferences = {}; } catch (_) {}
-                  }
-                }
-                applySlotMetricsAndVariables(upgradedSlot, oldSlot, preloadedVars);
-                try { oldSlot.remove(); } catch (_) {}
-                if (!slotFrames.includes(upgradedSlot)) slotFrames.push(upgradedSlot);
-                continue;
-              }
-            } catch (_) {}
-            applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
-            if (!slotFrames.includes(oldSlot)) slotFrames.push(oldSlot);
-          } else {
-            applySlotMetricsAndVariables(oldSlot, parent, preloadedVars);
-            if (!slotFrames.includes(oldSlot)) slotFrames.push(oldSlot);
           }
+          if (finalSlot && !slotFrames.includes(finalSlot)) slotFrames.push(finalSlot);
         }
       }
     }
@@ -604,46 +803,7 @@ export function consolidateRepeatingInstancesIntoSlot(
     }
 
     for (const run of instanceRuns) {
-      let slotNode: any = null;
-
-      // Check if a sibling variant in the same ComponentSet already has a slot container to clone from
-      if (owningComponent && owningComponent.parent && owningComponent.parent.type === 'COMPONENT_SET') {
-        const compSet = owningComponent.parent as ComponentSetNode;
-        for (const sibling of compSet.children) {
-          if (sibling !== owningComponent && sibling.type === 'COMPONENT') {
-            const siblingSlots = findDirectSlotContainers(sibling);
-            if (siblingSlots.length > 0) {
-              const existingSiblingSlot = siblingSlots[0];
-              if (existingSiblingSlot && typeof (existingSiblingSlot as any).clone === 'function') {
-                try {
-                  slotNode = existingSiblingSlot.clone();
-                  while (slotNode.children.length > 0) {
-                    slotNode.children[0].remove();
-                  }
-                } catch (cloneErr) {
-                  slotNode = null;
-                }
-              }
-              if (slotNode) break;
-            }
-          }
-        }
-      }
-
-      if (!slotNode && owningComponent && typeof (owningComponent as any).createSlot === 'function') {
-        try {
-          const compMode = 'layoutMode' in owningComponent ? (owningComponent as any).layoutMode : 'NONE';
-          if (compMode !== 'GRID') {
-            slotNode = (owningComponent as any).createSlot();
-          }
-        } catch (err) {
-          console.warn('[AutoProps] owningComponent.createSlot() error:', err);
-          slotNode = null;
-        }
-      }
-      if (!slotNode) {
-        slotNode = figma.createFrame();
-      }
+      const slotNode = createNativeSlotNode(owningComponent);
 
       slotNode.name = 'Slot';
       try { slotNode.fills = []; } catch (_) {}
@@ -698,7 +858,7 @@ export function consolidateRepeatingInstancesIntoSlot(
           } else {
             slotNode.layoutSizingHorizontal = 'FILL';
           }
-          try { slotNode.layoutSizingVertical = 'FILL'; } catch (_) { slotNode.layoutSizingVertical = 'HUG'; }
+          try { slotNode.layoutSizingVertical = 'HUG'; } catch (_) {}
         } else {
           slotNode.layoutSizingHorizontal = 'FILL';
           try { slotNode.layoutSizingVertical = 'HUG'; } catch (_) {}
