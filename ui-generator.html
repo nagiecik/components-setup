@@ -1596,7 +1596,7 @@
 </head>
 
 <body>
-  <!-- Sticky Top Bar (identical 3-tab switcher) -->
+  <!-- Sticky Top Bar (4-tab switcher) -->
   <div class="launcher-top-bar">
     <div class="mode-switcher-segmented">
       <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'master' } }, '*')">
@@ -1607,6 +1607,9 @@
       </button>
       <button type="button" class="mode-switcher-btn active">
         <span>🎨</span> DS Generator
+      </button>
+      <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'mockup' } }, '*')">
+        <span>📐</span> Mockup
       </button>
     </div>
     <div class="launcher-brand-row">

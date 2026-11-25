@@ -31,7 +31,9 @@ export async function initDsGeneratorUI(): Promise<void> {
     const savedHeadersStyles = await figma.clientStorage.getAsync('pluginHeadersStyles');
     const savedBodyStyles = await figma.clientStorage.getAsync('pluginBodyStyles');
     const savedCustomGradients = await figma.clientStorage.getAsync('pluginCustomGradients');
-    const savedCustomLayoutSizes = await figma.clientStorage.getAsync('pluginCustomLayoutSizes');
+    try {
+      await figma.clientStorage.deleteAsync('pluginCustomLayoutSizes');
+    } catch (e) {}
     try {
       await figma.clientStorage.deleteAsync('pluginCustomColors');
     } catch (e) {}
@@ -92,20 +94,9 @@ export async function initDsGeneratorUI(): Promise<void> {
     const legacyRadius = savedStylePreset && legacyMap[savedStylePreset] ? legacyMap[savedStylePreset].radius : 'default';
     const legacySpacing = savedStylePreset && legacyMap[savedStylePreset] ? legacyMap[savedStylePreset].spacing : 'default';
 
-    // Merge saved custom layout sizes (overrides + custom entries) with detected custom Layout size tokens
-    const mergedCustomLayoutSizes: any[] = Array.isArray(savedCustomLayoutSizes) ? [...savedCustomLayoutSizes] : [];
-    if (Array.isArray(detectedTypo.customLayoutSizes)) {
-      const seenKeys = new Set(
-        mergedCustomLayoutSizes.map((s: any) => `${String(s.group || '').toLowerCase()}/${String(s.name || '').trim().toLowerCase()}`)
-      );
-      for (const ds of detectedTypo.customLayoutSizes) {
-        const key = `${String(ds.group || '').toLowerCase()}/${String(ds.name || '').trim().toLowerCase()}`;
-        if (!seenKeys.has(key)) {
-          seenKeys.add(key);
-          mergedCustomLayoutSizes.push(ds);
-        }
-      }
-    }
+    const detectedCustomLayoutSizes: any[] = Array.isArray(detectedTypo.customLayoutSizes)
+      ? detectedTypo.customLayoutSizes
+      : [];
 
     figma.ui.postMessage({
       type: 'load-settings',
@@ -140,7 +131,7 @@ export async function initDsGeneratorUI(): Promise<void> {
       layoutMarginLg: detectedTypo.layoutMarginLg !== undefined ? detectedTypo.layoutMarginLg : (savedLayoutMarginLg !== undefined ? savedLayoutMarginLg : null),
       layoutMargin2xl: detectedTypo.layoutMargin2xl !== undefined ? detectedTypo.layoutMargin2xl : (savedLayoutMargin2xl !== undefined ? savedLayoutMargin2xl : null),
       smPhoneModel: detectedTypo.smPhoneModel || savedSmPhoneModel || '393x852',
-      customLayoutSizes: mergedCustomLayoutSizes,
+      customLayoutSizes: detectedCustomLayoutSizes,
       customGradients: savedCustomGradients || [],
       customColors: detectedCustomColors,
       includeMaterialIcons: detectedTypo.includeMaterialIcons !== undefined ? detectedTypo.includeMaterialIcons : (savedIncludeMaterialIcons !== undefined ? savedIncludeMaterialIcons : true),

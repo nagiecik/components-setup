@@ -10,6 +10,7 @@ import {
   findLocalVarByNormName,
   migrateFallbackColorVariables,
   migrateHighlightVariables,
+  migrateLegacyMinMaxVariables,
   updateExistingCollectionModes
 } from '../variables/variableHelpers';
 import {
@@ -196,7 +197,10 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       await figma.clientStorage.setAsync('pluginLayoutMarginLg', layoutMarginLg);
       await figma.clientStorage.setAsync('pluginLayoutMargin2xl', layoutMargin2xl);
       await figma.clientStorage.setAsync('pluginSmPhoneModel', smPhoneModel || '393x852');
-      await figma.clientStorage.setAsync('pluginCustomLayoutSizes', Array.isArray(customLayoutSizes) ? customLayoutSizes : []);
+      // Do not persist custom layout sizes globally across files; remove any legacy entry.
+      try {
+        await figma.clientStorage.deleteAsync('pluginCustomLayoutSizes');
+      } catch (e) {}
       await figma.clientStorage.setAsync('pluginCustomGradients', customGradients || []);
       // Do not persist custom colors globally across files; remove any legacy entry.
       try {
@@ -1641,28 +1645,28 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           compact: { default: 1 },
           default: { default: 2 },
           relaxed: { default: 4 },
-          full: { default: 8 }
+          full: { default: 4 }
         },
         radiusContainerExtraSmall: {
           none: { default: 0 },
           compact: { default: 2 },
           default: { default: 4 },
           relaxed: { default: 8 },
-          full: { default: 12 }
+          full: { default: 8 }
         },
         radiusContainerSmall: {
           none: { default: 0 },
           compact: { default: 4 },
           default: { default: 8 },
           relaxed: { default: 12 },
-          full: { default: 16 }
+          full: { default: 12 }
         },
         radiusContainerBase: {
           none: { default: 0 },
           compact: { default: 8 },
           default: { default: 12 },
           relaxed: { default: 16 },
-          full: { default: 20 }
+          full: { default: 16 }
         },
         get radiusContainerRegular() { return this.radiusContainerBase; },
         radiusContainerMedium: {
@@ -1670,84 +1674,105 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           compact: { default: 12 },
           default: { default: 16 },
           relaxed: { default: 20 },
-          full: { default: 24 }
+          full: { default: 20 }
         },
         radiusContainerSemiLarge: {
           none: { default: 0 },
           compact: { default: 16 },
           default: { default: 20 },
           relaxed: { default: 24 },
-          full: { default: 32 }
+          full: { default: 24 }
         },
         radiusContainerLarge: {
           none: { default: 0 },
           compact: { default: 20 },
           default: { default: 24 },
           relaxed: { default: 32 },
-          full: { default: 40 }
+          full: { default: 32 }
         },
         radiusContainerExtraLarge: {
           none: { default: 0 },
           compact: { default: 24 },
           default: { default: 32 },
           relaxed: { default: 40 },
-          full: { default: 48 }
+          full: { default: 40 }
         },
         radiusContainerHuge: {
           none: { default: 0 },
           compact: { default: 32 },
           default: { default: 40 },
           relaxed: { default: 48 },
-          full: { default: 56 }
+          full: { default: 48 }
         },
         radiusContainerExtraHuge: {
           none: { default: 0 },
           compact: { default: 40 },
           default: { default: 48 },
           relaxed: { default: 56 },
-          full: { default: 64 }
+          full: { default: 56 }
         },
         radiusContainerMassive: {
           none: { default: 0 },
           compact: { default: 48 },
           default: { default: 56 },
           relaxed: { default: 64 },
-          full: { default: 72 }
+          full: { default: 64 }
         },
         radiusContainerGigantic: {
           none: { default: 0 },
           compact: { default: 56 },
           default: { default: 64 },
           relaxed: { default: 72 },
-          full: { default: 80 }
+          full: { default: 72 }
         },
         radiusContainerColossal: {
           none: { default: 0 },
           compact: { default: 64 },
           default: { default: 72 },
           relaxed: { default: 80 },
-          full: { default: 88 }
+          full: { default: 80 }
         },
         radiusContainerTitanic: {
           none: { default: 0 },
           compact: { default: 72 },
           default: { default: 80 },
           relaxed: { default: 88 },
-          full: { default: 96 }
+          full: { default: 88 }
         },
         radiusContainerMonumental: {
           none: { default: 0 },
           compact: { default: 80 },
           default: { default: 88 },
           relaxed: { default: 96 },
-          full: { default: 104 }
+          full: { default: 96 }
         },
         radiusContainerGargantuan: {
           none: { default: 0 },
           compact: { default: 88 },
           default: { default: 96 },
           relaxed: { default: 104 },
+          full: { default: 104 }
+        },
+        radiusContainerStellar: {
+          none: { default: 0 },
+          compact: { default: 96 },
+          default: { default: 104 },
+          relaxed: { default: 112 },
           full: { default: 112 }
+        },
+        radiusContainerAstronomical: {
+          none: { default: 0 },
+          compact: { default: 104 },
+          default: { default: 112 },
+          relaxed: { default: 120 },
+          full: { default: 120 }
+        },
+        radiusContainerCosmic: {
+          none: { default: 0 },
+          compact: { default: 112 },
+          default: { default: 120 },
+          relaxed: { default: 128 },
+          full: { default: 128 }
         },
         layoutPico: {
           compact: { default: 1 },
@@ -1830,6 +1855,11 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           default: { default: 96 },
           relaxed: { default: 104 }
         },
+        layoutStellar: {
+          compact: { default: 96 },
+          default: { default: 104 },
+          relaxed: { default: 112 }
+        },
         layoutAstronomical: {
           compact: { default: 104 },
           default: { default: 112 },
@@ -1899,6 +1929,9 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'radius/container/titanic', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerTitanic[radiusPreset] || presetConfigs.radiusContainerTitanic.default },
         { name: 'radius/container/monumental', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerMonumental[radiusPreset] || presetConfigs.radiusContainerMonumental.default },
         { name: 'radius/container/gargantuan', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerGargantuan[radiusPreset] || presetConfigs.radiusContainerGargantuan.default },
+        { name: 'radius/container/stellar', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerStellar[radiusPreset] || presetConfigs.radiusContainerStellar.default },
+        { name: 'radius/container/astronomical', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerAstronomical[radiusPreset] || presetConfigs.radiusContainerAstronomical.default },
+        { name: 'radius/container/cosmic', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerCosmic[radiusPreset] || presetConfigs.radiusContainerCosmic.default },
 
         // --- Promienie zaokrągleń Focus (Radii Focus) ---
         { name: 'radius/_focus/extraSmall', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default) },
@@ -1923,6 +1956,9 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'radius/_focus/container/titanic', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerTitanic[radiusPreset] || presetConfigs.radiusContainerTitanic.default) },
         { name: 'radius/_focus/container/monumental', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMonumental[radiusPreset] || presetConfigs.radiusContainerMonumental.default) },
         { name: 'radius/_focus/container/gargantuan', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerGargantuan[radiusPreset] || presetConfigs.radiusContainerGargantuan.default) },
+        { name: 'radius/_focus/container/stellar', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerStellar[radiusPreset] || presetConfigs.radiusContainerStellar.default) },
+        { name: 'radius/_focus/container/astronomical', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerAstronomical[radiusPreset] || presetConfigs.radiusContainerAstronomical.default) },
+        { name: 'radius/_focus/container/cosmic', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerCosmic[radiusPreset] || presetConfigs.radiusContainerCosmic.default) },
 
         // --- Odstępy (Layout) ---
         { name: 'layout/pico', scope: ['GAP'], values: presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default },
@@ -1941,14 +1977,30 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'layout/titanic', scope: ['GAP'], values: presetConfigs.layoutTitanic[gapPreset] || presetConfigs.layoutTitanic.default },
         { name: 'layout/monumental', scope: ['GAP'], values: presetConfigs.layoutMonumental[gapPreset] || presetConfigs.layoutMonumental.default },
         { name: 'layout/gargantuan', scope: ['GAP'], values: presetConfigs.layoutGargantuan[gapPreset] || presetConfigs.layoutGargantuan.default },
+        { name: 'layout/stellar', scope: ['GAP'], values: presetConfigs.layoutStellar[gapPreset] || presetConfigs.layoutStellar.default },
         { name: 'layout/astronomical', scope: ['GAP'], values: presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default },
         { name: 'layout/cosmic', scope: ['GAP'], values: presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default },
 
         // --- Ujemne odstępy (Negative Layout - niepublikowalne) ---
+        { name: 'layout/_negative/pico', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default) },
         { name: 'layout/_negative/extraSmall', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default) },
         { name: 'layout/_negative/small', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default) },
         { name: 'layout/_negative/base', oldName: 'layout/_negative/regular', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default) },
         { name: 'layout/_negative/medium', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default) },
+        { name: 'layout/_negative/semiLarge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default) },
+        { name: 'layout/_negative/large', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutLarge[gapPreset] || presetConfigs.layoutLarge.default) },
+        { name: 'layout/_negative/extraLarge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraLarge[gapPreset] || presetConfigs.layoutExtraLarge.default) },
+        { name: 'layout/_negative/huge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutHuge[gapPreset] || presetConfigs.layoutHuge.default) },
+        { name: 'layout/_negative/extraHuge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraHuge[gapPreset] || presetConfigs.layoutExtraHuge.default) },
+        { name: 'layout/_negative/massive', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMassive[gapPreset] || presetConfigs.layoutMassive.default) },
+        { name: 'layout/_negative/gigantic', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutGigantic[gapPreset] || presetConfigs.layoutGigantic.default) },
+        { name: 'layout/_negative/colossal', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutColossal[gapPreset] || presetConfigs.layoutColossal.default) },
+        { name: 'layout/_negative/titanic', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutTitanic[gapPreset] || presetConfigs.layoutTitanic.default) },
+        { name: 'layout/_negative/monumental', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMonumental[gapPreset] || presetConfigs.layoutMonumental.default) },
+        { name: 'layout/_negative/gargantuan', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutGargantuan[gapPreset] || presetConfigs.layoutGargantuan.default) },
+        { name: 'layout/_negative/stellar', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutStellar[gapPreset] || presetConfigs.layoutStellar.default) },
+        { name: 'layout/_negative/astronomical', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default) },
+        { name: 'layout/_negative/cosmic', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default) },
 
         // --- Stałe pomocnicze (Constants) ---
         { name: 'constant/none', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT', 'EFFECT_FLOAT'], values: { default: 0 } },
@@ -3594,7 +3646,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'Visibility/Desktop', type: 'BOOLEAN', oldName: ['visibility/desktop', 'Visibility/Desktop', 'isDesktop', 'IsDesktop', 'desktop', 'Desktop', 'Visible/Desktop', 'visible/desktop'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Desktop layout.' },
         { name: 'Columns', type: 'FLOAT', oldName: ['columns', 'Columns'], hidden: true, scopes: [] },
         { name: 'Gutter', oldName: ['gutter', 'Gutter'], hidden: true, scopes: [] },
-        { name: 'Margin', oldName: ['margin', 'Margin'], hidden: true, scopes: [] },
+        { name: 'Margin', oldName: ['margin', 'Margin'], hidden: false, scopes: ['GAP'] },
         { name: 'MaxWidth/Screen', oldName: ['maxWidth/screen', 'MaxWidth/Screen'], hidden: false, scopes: ['WIDTH_HEIGHT']},
         { name: 'MaxHeight/Screen', oldName: ['maxHeight/screen', 'MaxHeight/Screen'], hidden: false, scopes: ['WIDTH_HEIGHT']},
         { name: 'MaxWidth/Content', oldName: ['maxWidth/content', 'MaxWidth/Content'], hidden: false, scopes: ['WIDTH_HEIGHT']},
@@ -3621,8 +3673,16 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'MinMax/Massive', oldName: ['min-max/massive', 'MinMax/Massive', 'minMax/massive'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
         { name: 'MinMax/Gigantic', oldName: ['min-max/gigantic', 'MinMax/Gigantic', 'minMax/gigantic'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
         { name: 'MinMax/Colossal', oldName: ['min-max/colossal', 'MinMax/Colossal', 'minMax/colossal'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Titanic', oldName: ['min-max/titanic', 'MinMax/Titanic', 'minMax/titanic'], hidden: false, scopes: ['WIDTH_HEIGHT'] }
+        { name: 'MinMax/Titanic', oldName: ['min-max/titanic', 'MinMax/Titanic', 'minMax/titanic'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
+        { name: 'MinMax/Monumental', oldName: ['min-max/monumental', 'MinMax/Monumental', 'minMax/monumental'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
+        { name: 'MinMax/Gargantuan', oldName: ['min-max/gargantuan', 'MinMax/Gargantuan', 'minMax/gargantuan'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
+        { name: 'MinMax/Stellar', oldName: ['min-max/stellar', 'MinMax/Stellar', 'minMax/stellar'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
+        { name: 'MinMax/Astronomical', oldName: ['min-max/astronomical', 'MinMax/Astronomical', 'minMax/astronomical'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
+        { name: 'MinMax/Cosmic', oldName: ['min-max/cosmic', 'MinMax/Cosmic', 'minMax/cosmic'], hidden: false, scopes: ['WIDTH_HEIGHT'] }
       ];
+
+      // Preserve existing variable bindings when migrating legacy MinMax (112/128/144) to unified scale up to 128
+      migrateLegacyMinMaxVariables(layoutCollection, varLookupMap);
 
       for (const spec of varSpecs) {
         // Look for existing variable in old collections (e.g. metrics) to preserve alias references
@@ -3684,14 +3744,9 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           smartSetValueForMode(layoutVarsMap['Visibility/Desktop'], modeId, conf.platform === 'Desktop');
         }
 
-        const countAlias = await resolveMetric(conf.count, null, null);
-        smartSetValueForMode(layoutVarsMap['Columns'], modeId, countAlias ? { type: 'VARIABLE_ALIAS', id: countAlias } : conf.count);
-
-        const marginAlias = await resolveMetric(conf.margin, null, null);
-        smartSetValueForMode(layoutVarsMap['Margin'], modeId, marginAlias ? { type: 'VARIABLE_ALIAS', id: marginAlias } : conf.margin);
-
-        const gutterAlias = await resolveMetric(conf.gutter, null, null);
-        smartSetValueForMode(layoutVarsMap['Gutter'], modeId, gutterAlias ? { type: 'VARIABLE_ALIAS', id: gutterAlias } : conf.gutter);
+        smartSetValueForMode(layoutVarsMap['Columns'], modeId, conf.count);
+        smartSetValueForMode(layoutVarsMap['Margin'], modeId, conf.margin);
+        smartSetValueForMode(layoutVarsMap['Gutter'], modeId, conf.gutter);
 
         const getOverriddenSize = (varName: string, modeKey: CustomSizeModeKey, fallbackVal: number): number => {
           const entry = normalizedCustomSizes.get(varName);
@@ -3766,9 +3821,14 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         smartSetValueForMode(layoutVarsMap['MinMax/Huge'], modeId, 48);
         smartSetValueForMode(layoutVarsMap['MinMax/ExtraHuge'], modeId, 56);
         smartSetValueForMode(layoutVarsMap['MinMax/Massive'], modeId, 64);
-        smartSetValueForMode(layoutVarsMap['MinMax/Gigantic'], modeId, 112);
-        smartSetValueForMode(layoutVarsMap['MinMax/Colossal'], modeId, 128);
-        smartSetValueForMode(layoutVarsMap['MinMax/Titanic'], modeId, 144);
+        smartSetValueForMode(layoutVarsMap['MinMax/Gigantic'], modeId, 72);
+        smartSetValueForMode(layoutVarsMap['MinMax/Colossal'], modeId, 80);
+        smartSetValueForMode(layoutVarsMap['MinMax/Titanic'], modeId, 88);
+        smartSetValueForMode(layoutVarsMap['MinMax/Monumental'], modeId, 96);
+        smartSetValueForMode(layoutVarsMap['MinMax/Gargantuan'], modeId, 104);
+        smartSetValueForMode(layoutVarsMap['MinMax/Stellar'], modeId, 112);
+        smartSetValueForMode(layoutVarsMap['MinMax/Astronomical'], modeId, 120);
+        smartSetValueForMode(layoutVarsMap['MinMax/Cosmic'], modeId, 128);
 
         // Responsive Gap group aliased to Metrics -> Layout/*
         const modeKey = conf.name as LayoutModeKey;

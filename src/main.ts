@@ -84,6 +84,11 @@ import {
 } from './variables/variables';
 import { runDestroyerOnSelection } from './variables/destroyer';
 import {
+  getPerspectiveMockupState,
+  preparePerspectiveWarpJob,
+  applyPerspectiveWarpResult
+} from './mockup/perspectiveMockup';
+import {
   runAuditAutoFix,
   runSmartTokenAutoBinder,
   runSmartTokenAutoBinderSync,
@@ -100,12 +105,28 @@ import { handleCreatePalette } from './ds-generator/generator/createPalette';
 
 declare const __uiFiles__: { components?: string; generator?: string } | undefined;
 
-type PluginTabMode = 'master' | 'utilities' | 'generator';
+type PluginTabMode = 'master' | 'utilities' | 'mockup' | 'generator';
 
 let currentPluginMode: PluginTabMode = 'master';
 let currentUiBundle: 'components' | 'generator' | null = null;
 let isSmartSwapDrawerOpen = false;
+let isPerspectiveMockupDrawerOpen = false;
 let selectionSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function sendPerspectiveMockupStateToUI() {
+  try {
+    const data = await getPerspectiveMockupState();
+    figma.ui.postMessage({
+      type: 'perspective-mockup-state',
+      selection: data.selection,
+      suggestedTarget: data.suggestedTarget,
+      suggestedSource: data.suggestedSource,
+      pageFrames: data.pageFrames
+    });
+  } catch (e) {
+    console.warn('[PerspectiveMockup] State sync error:', e);
+  }
+}
 
 function scheduleSelectionSync() {
   if (currentPluginMode === 'generator' || areSelectionEventsSuppressed()) return;
@@ -117,6 +138,9 @@ function scheduleSelectionSync() {
     if (currentPluginMode === 'generator' || areSelectionEventsSuppressed()) return;
     sendSelectionToUI();
     sendSmartSwapSelectionToUI();
+    if (currentPluginMode === 'mockup' || isPerspectiveMockupDrawerOpen) {
+      sendPerspectiveMockupStateToUI();
+    }
   }, 80);
 }
 
@@ -135,6 +159,7 @@ async function sendLibraryStylesCacheCount() {
 function normalizePluginTabMode(raw: any): PluginTabMode {
   if (raw === 'generator') return 'generator';
   if (raw === 'utilities') return 'utilities';
+  if (raw === 'mockup') return 'mockup';
   return 'master';
 }
 
@@ -147,9 +172,12 @@ async function launchPluginMode(mode: PluginTabMode) {
 
   const targetBundle: 'components' | 'generator' = normalized === 'generator' ? 'generator' : 'components';
 
-  // Instant in-UI tab switching between Master Setup & Figma Utilities without reloading iframe
+  // Instant in-UI tab switching between Master Setup, Figma Utilities & Perspective Mockup without reloading iframe
   if (currentUiBundle === 'components' && targetBundle === 'components') {
     figma.ui.postMessage({ type: 'active-tab-changed', tab: normalized });
+    if (normalized === 'mockup') {
+      await sendPerspectiveMockupStateToUI();
+    }
     return;
   }
 
@@ -1184,6 +1212,7 @@ const handleUiMessage = async (msg: any) => {
   if (msg.type === 'subview-state-change') {
     setRetextifierDrawerOpen(!!msg.retextifierOpen);
     isSmartSwapDrawerOpen = !!msg.smartSwapOpen;
+    isPerspectiveMockupDrawerOpen = !!msg.perspectiveMockupOpen;
     return;
   } else if (msg.type === 'switch-plugin-mode') {
     const targetMode = normalizePluginTabMode(msg.mode);
@@ -2410,6 +2439,50 @@ const handleUiMessage = async (msg: any) => {
         type: 'smart-swap-complete',
         success: false,
         message: e.message,
+      });
+    }
+  } else if (msg.type === 'perspective-mockup-get-state') {
+    await sendPerspectiveMockupStateToUI();
+  } else if (msg.type === 'perspective-mockup-prepare') {
+    try {
+      const job = await preparePerspectiveWarpJob({
+        sourceId: msg.sourceId,
+        targetId: msg.targetId,
+        options: msg.options || {}
+      });
+      figma.ui.postMessage({
+        type: 'perspective-mockup-warp-job',
+        job
+      });
+    } catch (e: any) {
+      const errMsg = (e && e.message) ? e.message : String(e);
+      figma.notify(`Perspective Mockup error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({
+        type: 'perspective-mockup-error',
+        error: errMsg
+      });
+    }
+  } else if (msg.type === 'perspective-mockup-apply') {
+    try {
+      const result = await applyPerspectiveWarpResult({
+        targetId: msg.targetId,
+        sourceId: msg.sourceId,
+        warpedPngBytes: msg.warpedPngBytes,
+        options: msg.options || {}
+      });
+      figma.notify(`Applied perspective mockup to "${result.targetName}" ✨`);
+      figma.ui.postMessage({
+        type: 'perspective-mockup-complete',
+        success: true,
+        targetName: result.targetName
+      });
+      await sendPerspectiveMockupStateToUI();
+    } catch (e: any) {
+      const errMsg = (e && e.message) ? e.message : String(e);
+      figma.notify(`Perspective Mockup error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({
+        type: 'perspective-mockup-error',
+        error: errMsg
       });
     }
   } else if (msg.type === 'font-replacer-scan') {

@@ -6,10 +6,11 @@
 - **Language Policy (Strict)**: Respond to the user in **Polish** in chat, but keep **100% of plugin UI copy** (`ui.html`, `ui-generator.html`), `figma.notify` / toast / status / error messages, tooltips, placeholders, code, and comments strictly in **English** — never mix Polish strings into the plugin interface or code.
 - **Type**: Dual-mode Figma plugin (`Components Setup & DS Generator`, id: `components-setup`, Figma API `1.0.0`, permission: `teamlibrary`) + local dev bridge (`bridge/`).
 - **Language & Tooling**: TypeScript `5.3` (`target: es2018`, `lib: ["es2018"]`), `@figma/plugin-typings`, `esbuild` `0.28` (`build.js` bundles `src/main.ts` -> `code.js`), Node.js bridge (`ws`, `chokidar`).
-- **3-Tab Plugin Architecture (`manifest.json` + `ui.html` + `ui-generator.html`)**:
+- **4-Tab Plugin Architecture (`manifest.json` + `ui.html` + `ui-generator.html`)**:
   - `command: "master"` -> `ui.html` (active tab `'master'` — **Master Setup** pipeline steps 1–5 incl. integrated AI Description)
   - `command: "utilities"` -> `ui.html` (active tab `'utilities'` — **Figma Utilities** launcher & `⌘K` search; switches in-iframe via `active-tab-changed` without reload)
   - `command: "generator"` -> `ui-generator.html` (**DS Generator**)
+  - `command: "mockup"` -> `ui.html` (active tab `'mockup'` — **Perspective Mockup**, Angle-style 4-corner projective warp; switches in-iframe via `active-tab-changed` without reload)
   - Legacy `'components'` mode maps to `'master'` in `last_active_plugin_mode`.
 
 ## 2. Build & Scripts
@@ -25,7 +26,7 @@
 - `src/variables/`: Metrics collection, bound variable preloading (`variables.ts`), smart token auto-binder & library text-style cache (`autoBinder.ts`), and recursive variable/style stripper (`destroyer.ts` -> `runDestroyerOnSelection`).
 - `src/audit/`: Token audit inspector (`inspector.ts`) and trusted library registry (`registry.ts`).
 - `src/properties/`: Component property collectors (`collectors.ts`) and clean rebuilders (`rebuilder.ts`).
-- `src/auto-props/`, `src/renamer/`, `src/retextifier/`, `src/casing/`, `src/slots/`, `src/generator/`, `src/export/`, `src/types/`, `src/utils/`: Feature modules and shared helpers.
+- `src/auto-props/`, `src/renamer/`, `src/retextifier/`, `src/casing/`, `src/slots/`, `src/generator/`, `src/mockup/`, `src/export/`, `src/types/`, `src/utils/`: Feature modules and shared helpers (`src/mockup/perspectiveMockup.ts` powers Angle-style 4-corner projective perspective mockups in Figma Utilities).
 - `bridge/`: Local WebSocket/HTTP sync server & CLI (`server.js`, `cli.js`, `tokens.js`, `presets.js`, `send-component.js`, `tsx-ast-parser.js`).
 
 ## 4. Conventions & Pitfalls
@@ -33,6 +34,7 @@
 - **Selection Sync Loops**: Guard selection handlers with `currentPluginMode === 'components'` and `areSelectionEventsSuppressed()` during batch mutations.
 - **Network Allowlist**: External/local fetches must match `manifest.json` `networkAccess` (`generativelanguage.googleapis.com`, `api.groq.com`, Google OAuth, `localhost:3050`, `localhost:4055`).
 - **Layout Responsive Gap & Custom Min/Max Tokens**: `Layout` collection defines 5 published `GAP`-scoped variables (`Gap/Element`, `Gap/Block`, `Gap/Content`, `Gap/Section`, `Gap/Page`) in `createPalette.ts` aliasing `Metrics` `Layout/*`, plus user-defined custom `MaxWidth`/`MinWidth`/`MaxHeight`/`MinHeight` rules where `Auto` width values are always clamped to `<= MaxWidth/Content`.
+- **Metrics Layout Scale Parity (`src/ds-generator/generator/createPalette.ts`)**: Whenever a new size variable is added to `Metrics` -> `Layout/*`, ALWAYS add the exact same named step in lockstep to ALL 5 mirrored groups (and their `presetConfigs` entries) without losing existing variable bindings/IDs: (1) `Metrics` -> `Layout/*`, (2) `Metrics` -> `Layout/_Negative/*`, (3) `Metrics` -> `Radius/Container/*`, (4) `Metrics` -> `Radius/_Focus/Container/*`, and (5) `Layout` -> `MinMax/*` (for all sizes above `Massive` / `64px`).
 - **Native Slots & ComponentSet Hug Height (`src/slots/slots.ts`, `src/properties/rebuilder.ts`, `src/components/setup.ts`)**:
   - Always create native `SlotNode` (`type === 'SLOT'`) via `createNativeSlotNode` / `upgradeFrameToNativeSlot` (`component.createSlot()`, never `SlotNode.clone()` which returns a `FrameNode`), preserve/detect its active `SLOT` reference via `extractSlotPropertyRef` (`slotContentId` / `slot`), never delete a `'SLOT'` property referenced by any live `SlotNode`, and only unpack an existing slot if loose sibling instances share the same component family key.
   - Always call `enforceHugHeightOnComponentSet(cs)` after creating or mutating a `ComponentSetNode` so the set + every variant use `layoutSizingVertical = 'HUG'` and variants use `layoutSizingHorizontal = 'FIXED'` (matching resolved `maxWidth` as a plain number when `maxWidth` has a bound variable); if a `ComponentSetNode` already uses `layoutMode === 'GRID'`, preserve its Grid layout and spacing untouched instead of overwriting to `HORIZONTAL`/`VERTICAL` (`preserveGridOrApplyComponentSetLayout`).

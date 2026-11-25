@@ -4099,6 +4099,9 @@
         <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'generator' } }, '*')">
           <span>🎨</span> DS Generator
         </button>
+        <button type="button" id="tabBtnMockup" class="mode-switcher-btn" onclick="switchUiTab('mockup')">
+          <span>📐</span> Mockup
+        </button>
       </div>
       <div class="launcher-brand-row">
         <div class="launcher-brand">
@@ -4609,6 +4612,135 @@
               <span class="tile-desc">Strip all variables &amp; styles (leave raw layers)</span>
             </div>
           </button>
+        </div>
+      </div>
+
+      <!-- Tab 4: 📐 Perspective Mockup (Top-level main tab) -->
+      <div class="launcher-section" data-section="mockup" style="display: none; flex-direction: column; gap: 10px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+          <div class="launcher-section-header" style="margin: 0;">📐 Angle-Style 3D Perspective Warp</div>
+          <span id="pmSelectionBadge" class="selection-info-badge">Ready</span>
+        </div>
+
+        <!-- Step 1: Target Vector & Live Quad Preview -->
+        <div class="smart-swap-card">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span class="smart-swap-node-label" style="color: #38BDF8;">1. Target Mockup Vector (4-Point Quad)</span>
+            <div style="display: flex; gap: 4px;">
+              <button type="button" class="mamf-btn mamf-btn-secondary" onclick="pmPickTargetFromSelection()" style="height: 22px; padding: 0 8px; font-size: 10px;" title="Use currently selected layer as Target Vector">
+                Use Selected
+              </button>
+              <button type="button" id="btnPmUnlockTarget" class="mamf-btn mamf-btn-secondary" onclick="pmClearTargetLock()" style="height: 22px; padding: 0 8px; font-size: 10px; display: none;" title="Unlock target to follow canvas selection automatically">
+                Auto
+              </button>
+            </div>
+          </div>
+
+          <div class="smart-swap-node-row">
+            <div class="smart-swap-node-info">
+              <span id="pmTargetName" class="smart-swap-node-name" style="color: #71717A;">Select a skewed vector shape on canvas</span>
+              <span id="pmTargetMeta" style="font-size: 10px; color: #71717A;">Waiting for target vector...</span>
+            </div>
+            <span id="pmTargetType" class="selection-info-badge" style="display: none;">VECTOR</span>
+          </div>
+
+          <!-- Mini Live Quad Orientation Preview -->
+          <div style="display: flex; align-items: center; gap: 12px; padding: 8px 10px; background: #141417; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
+            <canvas id="pmQuadPreviewCanvas" width="112" height="76" style="width: 112px; height: 76px; border-radius: 6px; background: #0B0B0E; flex-shrink: 0;"></canvas>
+            <div style="display: flex; flex-direction: column; gap: 4px; font-size: 10px; color: #A1A1AA; line-height: 1.35;">
+              <div style="font-weight: 600; color: #E4E4E7;">Corner Orientation Preview</div>
+              <div><span style="color: #38BDF8; font-weight: 700;">TL</span> = top-left of your 2D screen. Use Rotate / Flip below if your mockup vector starts on another corner.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2: Source 2D Screen -->
+        <div class="smart-swap-card">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span class="smart-swap-node-label" style="color: #A855F7;">2. Source 2D Screen (Frame / Component)</span>
+            <div style="display: flex; gap: 4px;">
+              <button type="button" class="mamf-btn mamf-btn-secondary" onclick="pmPickSourceFromSelection()" style="height: 22px; padding: 0 8px; font-size: 10px;" title="Use currently selected Frame/Component as Source Screen">
+                Use Selected
+              </button>
+              <button type="button" id="btnPmUnlockSource" class="mamf-btn mamf-btn-secondary" onclick="pmClearSourceLock()" style="height: 22px; padding: 0 8px; font-size: 10px; display: none;" title="Unlock source to follow canvas selection automatically">
+                Auto
+              </button>
+            </div>
+          </div>
+
+          <div class="smart-swap-node-row">
+            <div class="smart-swap-node-info">
+              <span id="pmSourceName" class="smart-swap-node-name" style="color: #71717A;">Select a 2D frame or pick below</span>
+              <span id="pmSourceMeta" style="font-size: 10px; color: #71717A;">Select both Vector + Frame, or pick from page</span>
+            </div>
+            <span id="pmSourceType" class="selection-info-badge" style="display: none; background: rgba(168, 85, 247, 0.15); color: #C084FC;">FRAME</span>
+          </div>
+
+          <select id="pmSourcePageSelect" onchange="pmSelectSourceFromDropdown(this.value)" style="width: 100%; height: 28px; padding: 0 8px; border-radius: 6px; background: #141417; color: #E4E4E7; border: 1px solid rgba(255,255,255,0.1); font-size: 11px; outline: none;">
+            <option value="">— Or pick a frame from current page —</option>
+          </select>
+        </div>
+
+        <!-- Step 3: Transform, Quality & Fit -->
+        <div class="smart-swap-card">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <span class="smart-swap-node-label">Rotation</span>
+              <div class="smart-swap-segmented" style="padding: 2px;">
+                <button type="button" class="smart-swap-segmented-btn active" data-pm-rot="0" onclick="pmSetRotation(0)">0°</button>
+                <button type="button" class="smart-swap-segmented-btn" data-pm-rot="90" onclick="pmSetRotation(90)">90°</button>
+                <button type="button" class="smart-swap-segmented-btn" data-pm-rot="180" onclick="pmSetRotation(180)">180°</button>
+                <button type="button" class="smart-swap-segmented-btn" data-pm-rot="270" onclick="pmSetRotation(270)">270°</button>
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <span class="smart-swap-node-label">Flip</span>
+              <div class="smart-swap-segmented" style="padding: 2px;">
+                <button type="button" id="btnPmFlipX" class="smart-swap-segmented-btn" onclick="pmToggleFlip('x')">⇄ Flip H</button>
+                <button type="button" id="btnPmFlipY" class="smart-swap-segmented-btn" onclick="pmToggleFlip('y')">⇅ Flip V</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <span class="smart-swap-node-label">Quality (Retina)</span>
+              <div class="smart-swap-segmented" style="padding: 2px;">
+                <button type="button" class="smart-swap-segmented-btn" data-pm-scale="1" onclick="pmSetScale(1)">1x</button>
+                <button type="button" class="smart-swap-segmented-btn active" data-pm-scale="2" onclick="pmSetScale(2)">2x</button>
+                <button type="button" class="smart-swap-segmented-btn" data-pm-scale="3" onclick="pmSetScale(3)">3x</button>
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <span class="smart-swap-node-label">Fit Mode</span>
+              <div class="smart-swap-segmented" style="padding: 2px;">
+                <button type="button" class="smart-swap-segmented-btn active" data-pm-fit="stretch" onclick="pmSetFit('stretch')">Exact</button>
+                <button type="button" class="smart-swap-segmented-btn" data-pm-fit="cover" onclick="pmSetFit('cover')">Cover</button>
+                <button type="button" class="smart-swap-segmented-btn" data-pm-fit="contain" onclick="pmSetFit('contain')">Fit</button>
+              </div>
+            </div>
+          </div>
+
+          <label class="smart-swap-check-label" style="margin-top: 2px;" title="Keep glare gradients and translucent overlays sitting above the base image fill">
+            <input type="checkbox" id="chkPmPreserveOverlays" checked />
+            <span>Preserve glare &amp; gradient overlays above image fill</span>
+          </label>
+        </div>
+
+        <!-- Action Buttons -->
+        <div style="display: flex; gap: 8px;">
+          <button type="button" id="btnPmApply" class="mamf-btn mamf-btn-default mamf-btn-primary" onclick="handleApplyPerspectiveMockup()" style="flex: 1; height: 36px; font-weight: 600;" disabled>
+            <span id="pmApplyBtnText">✨ Apply Perspective Mockup</span>
+          </button>
+          <button type="button" id="btnPmRefresh" class="mamf-btn mamf-btn-secondary" onclick="handleRefreshLinkedMockup()" style="height: 36px; padding: 0 12px; font-weight: 600; display: none;" title="Re-render mockup from its saved source screen">
+            <span>🔄 Refresh</span>
+          </button>
+        </div>
+
+        <div style="padding: 10px; background: rgba(14, 165, 233, 0.06); border: 1px solid rgba(14, 165, 233, 0.18); border-radius: 8px; font-size: 10px; color: #94A3B8; line-height: 1.4;">
+          💡 <strong style="color: #38BDF8;">Tip:</strong> Select both a 4-point mockup vector and a 2D screen frame (or pick a frame from the list). Uses exact 3×3 projective homography with 3×3 supersampling for crisp edges and zero triangle seams.
         </div>
       </div>
     </div>
@@ -5601,6 +5733,762 @@
   </div>
 
   <script>
+    // =========================================================================
+    // PERSPECTIVE MOCKUP (Angle-style 3D Projective Homography Engine)
+    // =========================================================================
+    const perspectiveMockupDrawer = document.getElementById('perspectiveMockupDrawer');
+    const btnPerspectiveMockup = document.getElementById('btnPerspectiveMockup');
+
+    const pmState = {
+      selection: [],
+      pageFrames: [],
+      lockedTarget: null,
+      lockedSource: null,
+      target: null,
+      source: null,
+      rotation: 0,
+      flipX: false,
+      flipY: false,
+      scale: 2,
+      fit: 'stretch',
+      isProcessing: false
+    };
+
+    function initPerspectiveMockupView() {
+      pmRenderQuadPreview();
+      parent.postMessage({ pluginMessage: { type: 'perspective-mockup-get-state' } }, '*');
+    }
+
+    function pmGetCurrentOptions() {
+      const chk = document.getElementById('chkPmPreserveOverlays');
+      return {
+        rotation: pmState.rotation,
+        flipX: pmState.flipX,
+        flipY: pmState.flipY,
+        scale: pmState.scale,
+        fit: pmState.fit,
+        preserveOverlays: chk ? chk.checked : true
+      };
+    }
+
+    function pmSyncControlButtons() {
+      document.querySelectorAll('[data-pm-rot]').forEach((btn) => {
+        btn.classList.toggle('active', parseInt(btn.getAttribute('data-pm-rot'), 10) === pmState.rotation);
+      });
+      document.querySelectorAll('[data-pm-scale]').forEach((btn) => {
+        btn.classList.toggle('active', parseInt(btn.getAttribute('data-pm-scale'), 10) === pmState.scale);
+      });
+      document.querySelectorAll('[data-pm-fit]').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-pm-fit') === pmState.fit);
+      });
+      const fx = document.getElementById('btnPmFlipX');
+      const fy = document.getElementById('btnPmFlipY');
+      if (fx) fx.classList.toggle('active', pmState.flipX);
+      if (fy) fy.classList.toggle('active', pmState.flipY);
+    }
+
+    function pmSetRotation(deg) {
+      pmState.rotation = deg;
+      pmSyncControlButtons();
+      pmRenderQuadPreview();
+    }
+
+    function pmToggleFlip(axis) {
+      if (axis === 'x') pmState.flipX = !pmState.flipX;
+      if (axis === 'y') pmState.flipY = !pmState.flipY;
+      pmSyncControlButtons();
+      pmRenderQuadPreview();
+    }
+
+    function pmSetScale(s) {
+      pmState.scale = s;
+      pmSyncControlButtons();
+    }
+
+    function pmSetFit(f) {
+      pmState.fit = f;
+      pmSyncControlButtons();
+    }
+
+    function pmPickTargetFromSelection() {
+      if (!pmState.selection || pmState.selection.length === 0) {
+        showToast('Select a vector layer on canvas first.', true);
+        return;
+      }
+      const picked = pmState.selection.find((s) => s.isVector) || pmState.selection[0];
+      pmState.lockedTarget = picked;
+      pmState.target = picked;
+      pmUpdateUI();
+    }
+
+    function pmClearTargetLock() {
+      pmState.lockedTarget = null;
+      parent.postMessage({ pluginMessage: { type: 'perspective-mockup-get-state' } }, '*');
+    }
+
+    function pmPickSourceFromSelection() {
+      if (!pmState.selection || pmState.selection.length === 0) {
+        showToast('Select a 2D Frame or Component on canvas first.', true);
+        return;
+      }
+      const picked = pmState.selection.find((s) => !pmState.target || s.id !== pmState.target.id) || pmState.selection[0];
+      pmState.lockedSource = picked;
+      pmState.source = picked;
+      pmUpdateUI();
+    }
+
+    function pmClearSourceLock() {
+      pmState.lockedSource = null;
+      const sel = document.getElementById('pmSourcePageSelect');
+      if (sel) sel.value = '';
+      parent.postMessage({ pluginMessage: { type: 'perspective-mockup-get-state' } }, '*');
+    }
+
+    function pmSelectSourceFromDropdown(frameId) {
+      if (!frameId) {
+        pmClearSourceLock();
+        return;
+      }
+      const found = pmState.pageFrames.find((f) => f.id === frameId);
+      if (found) {
+        pmState.lockedSource = found;
+        pmState.source = found;
+        pmUpdateUI();
+      }
+    }
+
+    function handlePerspectiveMockupState(msg) {
+      pmState.selection = Array.isArray(msg.selection) ? msg.selection : [];
+      pmState.pageFrames = Array.isArray(msg.pageFrames) ? msg.pageFrames : [];
+
+      if (pmState.lockedTarget) {
+        const refreshed = pmState.selection.find((s) => s.id === pmState.lockedTarget.id);
+        if (refreshed) pmState.lockedTarget = refreshed;
+        pmState.target = pmState.lockedTarget;
+      } else {
+        pmState.target = msg.suggestedTarget || null;
+      }
+
+      if (pmState.lockedSource) {
+        const refreshed =
+          pmState.selection.find((s) => s.id === pmState.lockedSource.id) ||
+          pmState.pageFrames.find((f) => f.id === pmState.lockedSource.id);
+        if (refreshed) pmState.lockedSource = refreshed;
+        pmState.source = pmState.lockedSource;
+      } else {
+        pmState.source = msg.suggestedSource || null;
+      }
+
+      // Restore saved options when selecting a previously mocked target vector
+      if (pmState.target && pmState.target.savedOptions && !pmState.isProcessing) {
+        const saved = pmState.target.savedOptions;
+        if (typeof saved.rotation === 'number') pmState.rotation = saved.rotation;
+        if (typeof saved.flipX === 'boolean') pmState.flipX = saved.flipX;
+        if (typeof saved.flipY === 'boolean') pmState.flipY = saved.flipY;
+        if (typeof saved.scale === 'number') pmState.scale = saved.scale;
+        if (typeof saved.fit === 'string') pmState.fit = saved.fit;
+        const chk = document.getElementById('chkPmPreserveOverlays');
+        if (chk && typeof saved.preserveOverlays === 'boolean') chk.checked = saved.preserveOverlays;
+        pmSyncControlButtons();
+      }
+
+      // Populate page frames dropdown
+      const selEl = document.getElementById('pmSourcePageSelect');
+      if (selEl) {
+        const currentVal = pmState.lockedSource ? pmState.lockedSource.id : '';
+        selEl.innerHTML = '<option value="">— Or pick a frame from current page —</option>';
+        pmState.pageFrames.forEach((f) => {
+          const opt = document.createElement('option');
+          opt.value = f.id;
+          opt.textContent = `${f.name} (${f.width}×${f.height} · ${f.type})`;
+          selEl.appendChild(opt);
+        });
+        selEl.value = currentVal;
+      }
+
+      pmUpdateUI();
+    }
+
+    function pmUpdateUI() {
+      const targetNameEl = document.getElementById('pmTargetName');
+      const targetMetaEl = document.getElementById('pmTargetMeta');
+      const targetTypeEl = document.getElementById('pmTargetType');
+      const unlockTargetBtn = document.getElementById('btnPmUnlockTarget');
+
+      const sourceNameEl = document.getElementById('pmSourceName');
+      const sourceMetaEl = document.getElementById('pmSourceMeta');
+      const sourceTypeEl = document.getElementById('pmSourceType');
+      const unlockSourceBtn = document.getElementById('btnPmUnlockSource');
+
+      const badgeEl = document.getElementById('pmSelectionBadge');
+      const applyBtn = document.getElementById('btnPmApply');
+      const refreshBtn = document.getElementById('btnPmRefresh');
+
+      if (pmState.target) {
+        if (targetNameEl) {
+          targetNameEl.textContent = pmState.target.name;
+          targetNameEl.style.color = '#F4F4F5';
+        }
+        if (targetMetaEl) {
+          const quadInfo = pmState.target.isPerspectiveQuad
+            ? `Perspective quad (${pmState.target.vertexCount} pts)`
+            : '4-corner bounding box';
+          targetMetaEl.textContent = `${pmState.target.width}×${pmState.target.height}px · ${quadInfo}`;
+        }
+        if (targetTypeEl) {
+          targetTypeEl.textContent = pmState.target.type;
+          targetTypeEl.style.display = 'inline-flex';
+        }
+      } else {
+        if (targetNameEl) {
+          targetNameEl.textContent = 'Select a skewed vector shape on canvas';
+          targetNameEl.style.color = '#71717A';
+        }
+        if (targetMetaEl) targetMetaEl.textContent = 'Waiting for target vector...';
+        if (targetTypeEl) targetTypeEl.style.display = 'none';
+      }
+      if (unlockTargetBtn) unlockTargetBtn.style.display = pmState.lockedTarget ? 'inline-flex' : 'none';
+
+      if (pmState.source) {
+        if (sourceNameEl) {
+          sourceNameEl.textContent = pmState.source.name;
+          sourceNameEl.style.color = '#F4F4F5';
+        }
+        if (sourceMetaEl) {
+          const linkedNote =
+            pmState.target && pmState.target.linkedSourceId === pmState.source.id
+              ? ' · Linked'
+              : '';
+          sourceMetaEl.textContent = `${pmState.source.width}×${pmState.source.height}px${linkedNote}`;
+        }
+        if (sourceTypeEl) {
+          sourceTypeEl.textContent = pmState.source.type;
+          sourceTypeEl.style.display = 'inline-flex';
+        }
+      } else {
+        if (sourceNameEl) {
+          sourceNameEl.textContent = 'Select a 2D frame or pick below';
+          sourceNameEl.style.color = '#71717A';
+        }
+        if (sourceMetaEl) sourceMetaEl.textContent = 'Select both Vector + Frame, or pick from page';
+        if (sourceTypeEl) sourceTypeEl.style.display = 'none';
+      }
+      if (unlockSourceBtn) unlockSourceBtn.style.display = pmState.lockedSource ? 'inline-flex' : 'none';
+
+      const canApply = Boolean(
+        pmState.target &&
+        pmState.source &&
+        pmState.target.id !== pmState.source.id &&
+        !pmState.isProcessing
+      );
+      if (applyBtn) applyBtn.disabled = !canApply;
+
+      const canRefresh = Boolean(
+        pmState.target &&
+        pmState.target.linkedSourceId &&
+        !pmState.isProcessing
+      );
+      if (refreshBtn) refreshBtn.style.display = canRefresh ? 'inline-flex' : 'none';
+
+      if (badgeEl) {
+        if (pmState.isProcessing) {
+          badgeEl.textContent = 'Warping...';
+        } else if (canApply) {
+          badgeEl.textContent = 'Ready to Warp';
+        } else {
+          badgeEl.textContent = `${pmState.selection.length} selected`;
+        }
+      }
+
+      pmRenderQuadPreview();
+    }
+
+    function pmRenderQuadPreview() {
+      const canvas = document.getElementById('pmQuadPreviewCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const W = canvas.width;
+      const H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const pad = 12;
+      const quad = (pmState.target && pmState.target.quad) || {
+        tl: { x: 0.14, y: 0.08 },
+        tr: { x: 0.94, y: 0.0 },
+        br: { x: 0.88, y: 0.92 },
+        bl: { x: 0.04, y: 1.0 }
+      };
+
+      const targetAspect = pmState.target && pmState.target.height > 0
+        ? pmState.target.width / pmState.target.height
+        : 1.4;
+      const availW = W - pad * 2;
+      const availH = H - pad * 2;
+      let drawW = availW;
+      let drawH = availW / Math.max(0.25, Math.min(4, targetAspect));
+      if (drawH > availH) {
+        drawH = availH;
+        drawW = availH * Math.max(0.25, Math.min(4, targetAspect));
+      }
+      const ox = (W - drawW) * 0.5;
+      const oy = (H - drawH) * 0.5;
+
+      const pt = (p) => ({ x: ox + p.x * drawW, y: oy + p.y * drawH });
+      const pts = [pt(quad.tl), pt(quad.tr), pt(quad.br), pt(quad.bl)];
+
+      // Draw quad fill & wireframe
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.lineTo(pts[2].x, pts[2].y);
+      ctx.lineTo(pts[3].x, pts[3].y);
+      ctx.closePath();
+      ctx.fillStyle = pmState.target ? 'rgba(56, 189, 248, 0.14)' : 'rgba(255, 255, 255, 0.04)';
+      ctx.fill();
+      ctx.strokeStyle = pmState.target ? '#38BDF8' : '#52525B';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Determine which quad vertex receives source Top-Left (0,0) after rotation & flip
+      let labels = ['TL', 'TR', 'BR', 'BL'];
+      const steps = ((pmState.rotation / 90) % 4 + 4) % 4;
+      for (let i = 0; i < steps; i++) {
+        labels = [labels[3], labels[0], labels[1], labels[2]];
+      }
+      if (pmState.flipX) {
+        labels = [labels[1], labels[0], labels[3], labels[2]];
+      }
+      if (pmState.flipY) {
+        labels = [labels[3], labels[2], labels[1], labels[0]];
+      }
+
+      ctx.font = 'bold 8px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < 4; i++) {
+        const isTL = labels[i] === 'TL';
+        ctx.beginPath();
+        ctx.arc(pts[i].x, pts[i].y, isTL ? 6 : 4, 0, Math.PI * 2);
+        ctx.fillStyle = isTL ? '#38BDF8' : '#27272A';
+        ctx.fill();
+        ctx.strokeStyle = isTL ? '#E0F2FE' : '#71717A';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        if (isTL) {
+          ctx.fillStyle = '#09090B';
+          ctx.fillText('TL', pts[i].x, pts[i].y + 0.5);
+        }
+      }
+    }
+
+    function pmSetProcessing(active) {
+      pmState.isProcessing = active;
+      const btnText = document.getElementById('pmApplyBtnText');
+      if (btnText) {
+        btnText.textContent = active ? '⏳ Warping Perspective...' : '✨ Apply Perspective Mockup';
+      }
+      pmUpdateUI();
+    }
+
+    function handleApplyPerspectiveMockup() {
+      if (!pmState.target || !pmState.source || pmState.isProcessing) return;
+      pmSetProcessing(true);
+      parent.postMessage({
+        pluginMessage: {
+          type: 'perspective-mockup-prepare',
+          sourceId: pmState.source.id,
+          targetId: pmState.target.id,
+          options: pmGetCurrentOptions()
+        }
+      }, '*');
+    }
+
+    function handleRefreshLinkedMockup() {
+      if (!pmState.target || !pmState.target.linkedSourceId || pmState.isProcessing) return;
+      pmSetProcessing(true);
+      parent.postMessage({
+        pluginMessage: {
+          type: 'perspective-mockup-prepare',
+          sourceId: pmState.target.linkedSourceId,
+          targetId: pmState.target.id,
+          options: pmGetCurrentOptions()
+        }
+      }, '*');
+    }
+
+    function handlePerspectiveMockupComplete(msg) {
+      pmSetProcessing(false);
+      if (msg.success) {
+        showToast(`Perspective mockup applied to "${msg.targetName}" ✨`, false, 3000);
+      }
+    }
+
+    function handlePerspectiveMockupError(err) {
+      pmSetProcessing(false);
+      showToast(`Perspective Mockup error: ${err || 'Unknown error'}`, true, 4000);
+    }
+
+    /**
+     * Solves exact 3x3 inverse homography H_inv mapping destination quad [TL, TR, BR, BL]
+     * to unit source square [(0,0), (1,0), (1,1), (0,1)].
+     * Returns row-major 9-element array [h11,h12,h13, h21,h22,h23, h31,h32,1].
+     */
+    function solveInverseHomography(quad) {
+      const dst = [quad.tl, quad.tr, quad.br, quad.bl];
+      const src = [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 1, y: 1 },
+        { x: 0, y: 1 }
+      ];
+
+      // Build 8x9 augmented matrix for Gaussian elimination
+      const A = [];
+      for (let i = 0; i < 4; i++) {
+        const x = dst[i].x;
+        const y = dst[i].y;
+        const u = src[i].x;
+        const v = src[i].y;
+        A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]);
+        A.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]);
+      }
+
+      // Partial-pivoting Gaussian elimination
+      for (let col = 0; col < 8; col++) {
+        let maxRow = col;
+        let maxAbs = Math.abs(A[col][col]);
+        for (let r = col + 1; r < 8; r++) {
+          const val = Math.abs(A[r][col]);
+          if (val > maxAbs) {
+            maxAbs = val;
+            maxRow = r;
+          }
+        }
+        if (maxAbs < 1e-12) {
+          throw new Error('Degenerate target quad (collinear vertices).');
+        }
+        if (maxRow !== col) {
+          const tmp = A[col];
+          A[col] = A[maxRow];
+          A[maxRow] = tmp;
+        }
+        const pivot = A[col][col];
+        for (let j = col; j <= 8; j++) {
+          A[col][j] /= pivot;
+        }
+        for (let r = 0; r < 8; r++) {
+          if (r === col) continue;
+          const factor = A[r][col];
+          if (factor === 0) continue;
+          for (let j = col; j <= 8; j++) {
+            A[r][j] -= factor * A[col][j];
+          }
+        }
+      }
+
+      return [
+        A[0][8], A[1][8], A[2][8],
+        A[3][8], A[4][8], A[5][8],
+        A[6][8], A[7][8], 1.0
+      ];
+    }
+
+    function computeFitScaleFactors(quad, targetW, targetH, srcW, srcH, options) {
+      if (options.fit === 'stretch') return { scaleU: 1.0, scaleV: 1.0 };
+      const topW = Math.hypot((quad.tr.x - quad.tl.x) * targetW, (quad.tr.y - quad.tl.y) * targetH);
+      const botW = Math.hypot((quad.br.x - quad.bl.x) * targetW, (quad.br.y - quad.bl.y) * targetH);
+      const leftH = Math.hypot((quad.bl.x - quad.tl.x) * targetW, (quad.bl.y - quad.tl.y) * targetH);
+      const rightH = Math.hypot((quad.br.x - quad.tr.x) * targetW, (quad.br.y - quad.tr.y) * targetH);
+      const quadAspect = ((topW + botW) * 0.5) / Math.max(1, (leftH + rightH) * 0.5);
+      const rotated = options.rotation === 90 || options.rotation === 270;
+      const srcAspect = rotated ? (srcH / Math.max(1, srcW)) : (srcW / Math.max(1, srcH));
+
+      if (options.fit === 'cover') {
+        if (srcAspect > quadAspect) {
+          return { scaleU: quadAspect / srcAspect, scaleV: 1.0 };
+        }
+        return { scaleU: 1.0, scaleV: srcAspect / quadAspect };
+      }
+      // contain
+      if (srcAspect > quadAspect) {
+        return { scaleU: 1.0, scaleV: srcAspect / quadAspect };
+      }
+      return { scaleU: quadAspect / srcAspect, scaleV: 1.0 };
+    }
+
+    function renderPerspectiveWarpWebGL(img, outW, outH, invH, fitScale, options) {
+      const canvas = document.createElement('canvas');
+      canvas.width = outW;
+      canvas.height = outH;
+      const gl = canvas.getContext('webgl', {
+        alpha: true,
+        antialias: false,
+        premultipliedAlpha: false,
+        preserveDrawingBuffer: true
+      });
+      if (!gl) return null;
+
+      const vsSrc = `
+        attribute vec2 a_pos;
+        varying vec2 v_uv;
+        void main() {
+          gl_Position = vec4(a_pos, 0.0, 1.0);
+          v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
+        }
+      `;
+
+      const fsSrc = `
+        precision highp float;
+        varying vec2 v_uv;
+        uniform sampler2D u_tex;
+        uniform mat3 u_invH;
+        uniform vec2 u_res;
+        uniform vec2 u_fitScale;
+        uniform float u_rotSteps;
+        uniform vec2 u_flip;
+
+        vec4 sampleAt(vec2 dstUv) {
+          vec3 p = u_invH * vec3(dstUv, 1.0);
+          if (abs(p.z) < 1e-6) return vec4(0.0);
+          vec2 uv = p.xy / p.z;
+          if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+            return vec4(0.0);
+          }
+          // Apply flip
+          if (u_flip.x > 0.5) uv.x = 1.0 - uv.x;
+          if (u_flip.y > 0.5) uv.y = 1.0 - uv.y;
+          // Apply fit mode around center
+          uv = (uv - 0.5) * u_fitScale + 0.5;
+          if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+            return vec4(0.0);
+          }
+          // Apply 90-deg rotation steps clockwise
+          if (u_rotSteps > 0.5 && u_rotSteps < 1.5) {
+            uv = vec2(uv.y, 1.0 - uv.x);
+          } else if (u_rotSteps >= 1.5 && u_rotSteps < 2.5) {
+            uv = vec2(1.0 - uv.x, 1.0 - uv.y);
+          } else if (u_rotSteps >= 2.5) {
+            uv = vec2(1.0 - uv.y, uv.x);
+          }
+          return texture2D(u_tex, uv);
+        }
+
+        void main() {
+          vec2 px = 1.0 / u_res;
+          vec4 acc = vec4(0.0);
+          // 3x3 supersampling for razor-sharp edges and anti-aliased UI typography
+          for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+              vec2 off = vec2(float(dx), float(dy)) * 0.3333 * px;
+              vec4 c = sampleAt(v_uv + off);
+              acc += vec4(c.rgb * c.a, c.a);
+            }
+          }
+          acc /= 9.0;
+          if (acc.a > 1e-4) {
+            gl_FragColor = vec4(acc.rgb / acc.a, acc.a);
+          } else {
+            gl_FragColor = vec4(0.0);
+          }
+        }
+      `;
+
+      function compile(type, src) {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          console.warn('[PerspectiveMockup] WebGL shader error:', gl.getShaderInfoLog(sh));
+          gl.deleteShader(sh);
+          return null;
+        }
+        return sh;
+      }
+
+      const vs = compile(gl.VERTEX_SHADER, vsSrc);
+      const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+      if (!vs || !fs) return null;
+
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        return null;
+      }
+
+      gl.useProgram(prog);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const posLoc = gl.getAttribLocation(prog, 'a_pos');
+      gl.enableVertexAttribArray(posLoc);
+      gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+
+      // Convert row-major invH to GLSL column-major mat3
+      const colMajor = new Float32Array([
+        invH[0], invH[3], invH[6],
+        invH[1], invH[4], invH[7],
+        invH[2], invH[5], invH[8]
+      ]);
+
+      gl.uniformMatrix3fv(gl.getUniformLocation(prog, 'u_invH'), false, colMajor);
+      gl.uniform2f(gl.getUniformLocation(prog, 'u_res'), outW, outH);
+      gl.uniform2f(gl.getUniformLocation(prog, 'u_fitScale'), fitScale.scaleU, fitScale.scaleV);
+      gl.uniform1f(gl.getUniformLocation(prog, 'u_rotSteps'), ((options.rotation / 90) % 4 + 4) % 4);
+      gl.uniform2f(gl.getUniformLocation(prog, 'u_flip'), options.flipX ? 1.0 : 0.0, options.flipY ? 1.0 : 0.0);
+      gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
+
+      gl.viewport(0, 0, outW, outH);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.finish();
+
+      return canvas;
+    }
+
+    function renderPerspectiveWarpCPU(img, outW, outH, invH, fitScale, options) {
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = img.width;
+      srcCanvas.height = img.height;
+      const sctx = srcCanvas.getContext('2d');
+      sctx.drawImage(img, 0, 0);
+      const srcData = sctx.getImageData(0, 0, img.width, img.height).data;
+      const sw = img.width;
+      const sh = img.height;
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const octx = outCanvas.getContext('2d');
+      const outImg = octx.createImageData(outW, outH);
+      const out = outImg.data;
+      const rotSteps = ((options.rotation / 90) % 4 + 4) % 4;
+
+      for (let y = 0; y < outH; y++) {
+        const ny = (y + 0.5) / outH;
+        for (let x = 0; x < outW; x++) {
+          const nx = (x + 0.5) / outW;
+          const denom = invH[6] * nx + invH[7] * ny + invH[8];
+          if (Math.abs(denom) < 1e-6) continue;
+          let u = (invH[0] * nx + invH[1] * ny + invH[2]) / denom;
+          let v = (invH[3] * nx + invH[4] * ny + invH[5]) / denom;
+          if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+          if (options.flipX) u = 1 - u;
+          if (options.flipY) v = 1 - v;
+          u = (u - 0.5) * fitScale.scaleU + 0.5;
+          v = (v - 0.5) * fitScale.scaleV + 0.5;
+          if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+          if (rotSteps === 1) { const t = u; u = v; v = 1 - t; }
+          else if (rotSteps === 2) { u = 1 - u; v = 1 - v; }
+          else if (rotSteps === 3) { const t = u; u = 1 - v; v = t; }
+
+          // Bilinear sample
+          const sx = Math.max(0, Math.min(sw - 1, u * (sw - 1)));
+          const sy = Math.max(0, Math.min(sh - 1, v * (sh - 1)));
+          const x0 = Math.floor(sx);
+          const y0 = Math.floor(sy);
+          const x1 = Math.min(sw - 1, x0 + 1);
+          const y1 = Math.min(sh - 1, y0 + 1);
+          const fx = sx - x0;
+          const fy = sy - y0;
+
+          const i00 = (y0 * sw + x0) * 4;
+          const i10 = (y0 * sw + x1) * 4;
+          const i01 = (y1 * sw + x0) * 4;
+          const i11 = (y1 * sw + x1) * 4;
+
+          const oi = (y * outW + x) * 4;
+          for (let c = 0; c < 4; c++) {
+            const top = srcData[i00 + c] * (1 - fx) + srcData[i10 + c] * fx;
+            const bot = srcData[i01 + c] * (1 - fx) + srcData[i11 + c] * fx;
+            out[oi + c] = Math.round(top * (1 - fy) + bot * fy);
+          }
+        }
+      }
+      octx.putImageData(outImg, 0, 0);
+      return outCanvas;
+    }
+
+    async function executePerspectiveWarpInUI(job) {
+      try {
+        const bytes = job.sourcePngBytes instanceof Uint8Array
+          ? job.sourcePngBytes
+          : new Uint8Array(job.sourcePngBytes);
+        const blob = new Blob([bytes], { type: 'image/png' });
+        const imgUrl = URL.createObjectURL(blob);
+
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Failed to decode exported source screen PNG.'));
+          el.src = imgUrl;
+        });
+        URL.revokeObjectURL(imgUrl);
+
+        const invH = solveInverseHomography(job.quad);
+        const fitScale = computeFitScaleFactors(
+          job.quad,
+          job.targetWidth,
+          job.targetHeight,
+          img.width,
+          img.height,
+          job.options
+        );
+
+        let warpedCanvas = renderPerspectiveWarpWebGL(
+          img,
+          job.outWidth,
+          job.outHeight,
+          invH,
+          fitScale,
+          job.options
+        );
+        if (!warpedCanvas) {
+          warpedCanvas = renderPerspectiveWarpCPU(
+            img,
+            job.outWidth,
+            job.outHeight,
+            invH,
+            fitScale,
+            job.options
+          );
+        }
+
+        const outBlob = await new Promise((resolve, reject) => {
+          warpedCanvas.toBlob((b) => {
+            if (b) resolve(b);
+            else reject(new Error('Failed to encode warped PNG.'));
+          }, 'image/png');
+        });
+        const outBuf = await outBlob.arrayBuffer();
+        const warpedPngBytes = new Uint8Array(outBuf);
+
+        parent.postMessage({
+          pluginMessage: {
+            type: 'perspective-mockup-apply',
+            targetId: job.targetId,
+            sourceId: job.sourceId,
+            warpedPngBytes,
+            options: job.options
+          }
+        }, '*');
+      } catch (err) {
+        handlePerspectiveMockupError((err && err.message) ? err.message : String(err));
+      }
+    }
+
     // State management
     const state = {
       provider: 'groq',
@@ -5665,6 +6553,7 @@
         const isRetextifierOpen = typeof retextifierDrawer !== 'undefined' && retextifierDrawer && retextifierDrawer.classList.contains('open');
         const isTextCaseOpen = typeof textCaseDrawer !== 'undefined' && textCaseDrawer && textCaseDrawer.classList.contains('open');
         const isSmartSwapOpen = typeof smartSwapDrawer !== 'undefined' && smartSwapDrawer && smartSwapDrawer.classList.contains('open');
+        const isPerspectiveMockupOpen = typeof perspectiveMockupDrawer !== 'undefined' && perspectiveMockupDrawer && perspectiveMockupDrawer.classList.contains('open');
         const isFontReplacerOpen = typeof fontReplacerDrawer !== 'undefined' && fontReplacerDrawer && fontReplacerDrawer.classList.contains('open');
         const isPageBgOpen = typeof pageBgDrawer !== 'undefined' && pageBgDrawer && pageBgDrawer.classList.contains('open');
         const syncModal = document.getElementById('syncComponentsModal');
@@ -5675,7 +6564,7 @@
         const isMissingModalOpen = missingModal && missingModal.classList.contains('active');
 
         // Manage body background class to eliminate any color cutoff
-        const anyDrawerOpen = isGeneratorOpen || isAiOpen || isRetextifierOpen || isTextCaseOpen || isSmartSwapOpen || isFontReplacerOpen || isPageBgOpen;
+        const anyDrawerOpen = isGeneratorOpen || isAiOpen || isRetextifierOpen || isTextCaseOpen || isSmartSwapOpen || isPerspectiveMockupOpen || isFontReplacerOpen || isPageBgOpen;
         if (anyDrawerOpen) {
           document.body.classList.add('has-drawer-open');
         } else {
@@ -5712,6 +6601,9 @@
         } else if (isSmartSwapOpen) {
           targetWidth = 640;
           targetHeight = 760;
+        } else if (isPerspectiveMockupOpen) {
+          targetWidth = 640;
+          targetHeight = 780;
         } else if (isFontReplacerOpen) {
           targetWidth = 640;
           targetHeight = 820;
@@ -5743,6 +6635,7 @@
       if (typeof retextifierDrawer !== 'undefined' && retextifierDrawer) { retextifierDrawer.classList.remove('open'); if (btnRetextifier) btnRetextifier.classList.remove('active'); }
       if (typeof textCaseDrawer !== 'undefined' && textCaseDrawer) { textCaseDrawer.classList.remove('open'); if (btnTextCase) btnTextCase.classList.remove('active'); }
       if (typeof smartSwapDrawer !== 'undefined' && smartSwapDrawer) { smartSwapDrawer.classList.remove('open'); if (btnSmartSwap) btnSmartSwap.classList.remove('active'); }
+      if (typeof perspectiveMockupDrawer !== 'undefined' && perspectiveMockupDrawer) { perspectiveMockupDrawer.classList.remove('open'); if (btnPerspectiveMockup) btnPerspectiveMockup.classList.remove('active'); }
       if (typeof fontReplacerDrawer !== 'undefined' && fontReplacerDrawer) { fontReplacerDrawer.classList.remove('open'); if (btnFontReplacer) btnFontReplacer.classList.remove('active'); }
       if (typeof pageBgDrawer !== 'undefined' && pageBgDrawer) { pageBgDrawer.classList.remove('open'); if (btnMultiPageBg) btnMultiPageBg.classList.remove('active'); }
 
@@ -5783,6 +6676,12 @@
         if (stickyIcon) stickyIcon.textContent = '🔄';
         if (stickyText) stickyText.textContent = 'Smart Swap';
         initSmartSwapView();
+      } else if (viewName === 'perspective-mockup') {
+        if (perspectiveMockupDrawer) perspectiveMockupDrawer.classList.add('open');
+        if (btnPerspectiveMockup) btnPerspectiveMockup.classList.add('active');
+        if (stickyIcon) stickyIcon.textContent = '📐';
+        if (stickyText) stickyText.textContent = 'Perspective Mockup';
+        initPerspectiveMockupView();
       } else if (viewName === 'font-replacer') {
         if (fontReplacerDrawer) fontReplacerDrawer.classList.add('open');
         if (btnFontReplacer) btnFontReplacer.classList.add('active');
@@ -5802,7 +6701,8 @@
         pluginMessage: {
           type: 'subview-state-change',
           retextifierOpen: viewName === 'retextifier',
-          smartSwapOpen: viewName === 'smart-swap'
+          smartSwapOpen: viewName === 'smart-swap',
+          perspectiveMockupOpen: viewName === 'perspective-mockup'
         }
       }, '*');
     }
@@ -5816,6 +6716,7 @@
       if (typeof retextifierDrawer !== 'undefined' && retextifierDrawer) { retextifierDrawer.classList.remove('open'); if (btnRetextifier) btnRetextifier.classList.remove('active'); }
       if (typeof textCaseDrawer !== 'undefined' && textCaseDrawer) { textCaseDrawer.classList.remove('open'); if (btnTextCase) btnTextCase.classList.remove('active'); }
       if (typeof smartSwapDrawer !== 'undefined' && smartSwapDrawer) { smartSwapDrawer.classList.remove('open'); if (btnSmartSwap) btnSmartSwap.classList.remove('active'); }
+      if (typeof perspectiveMockupDrawer !== 'undefined' && perspectiveMockupDrawer) { perspectiveMockupDrawer.classList.remove('open'); if (btnPerspectiveMockup) btnPerspectiveMockup.classList.remove('active'); }
       if (typeof fontReplacerDrawer !== 'undefined' && fontReplacerDrawer) { fontReplacerDrawer.classList.remove('open'); if (btnFontReplacer) btnFontReplacer.classList.remove('active'); }
       if (typeof pageBgDrawer !== 'undefined' && pageBgDrawer) { pageBgDrawer.classList.remove('open'); if (btnMultiPageBg) btnMultiPageBg.classList.remove('active'); }
 
@@ -5829,7 +6730,8 @@
         pluginMessage: {
           type: 'subview-state-change',
           retextifierOpen: false,
-          smartSwapOpen: false
+          smartSwapOpen: false,
+          perspectiveMockupOpen: false
         }
       }, '*');
     }
@@ -5874,7 +6776,8 @@
         pluginMessage: {
           type: 'subview-state-change',
           retextifierOpen: false,
-          smartSwapOpen: false
+          smartSwapOpen: false,
+          perspectiveMockupOpen: false
         }
       }, '*');
       if (typeof fontReplacerDrawer !== 'undefined' && fontReplacerDrawer && fontReplacerDrawer.classList.contains('open')) {
@@ -7189,7 +8092,7 @@
     let pendingMasterAiDescription = null;
 
     function switchUiTab(tab, persist = true) {
-      const normalized = tab === 'utilities' ? 'utilities' : 'master';
+      const normalized = tab === 'utilities' ? 'utilities' : (tab === 'mockup' ? 'mockup' : 'master');
       state.activeTab = normalized;
 
       if (typeof closeAllSubviews === 'function') {
@@ -7198,26 +8101,40 @@
 
       const btnMaster = document.getElementById('tabBtnMaster');
       const btnUtilities = document.getElementById('tabBtnUtilities');
+      const btnMockup = document.getElementById('tabBtnMockup');
       if (btnMaster) btnMaster.classList.toggle('active', normalized === 'master');
       if (btnUtilities) btnUtilities.classList.toggle('active', normalized === 'utilities');
+      if (btnMockup) btnMockup.classList.toggle('active', normalized === 'mockup');
 
       const brandIcon = document.getElementById('launcherBrandIcon');
       const brandName = document.getElementById('launcherBrandName');
-      if (brandIcon) brandIcon.textContent = normalized === 'master' ? '⚡' : '🧰';
-      if (brandName) brandName.textContent = normalized === 'master' ? 'Master Setup' : 'Figma Utilities';
+      if (brandIcon) {
+        brandIcon.textContent = normalized === 'master' ? '⚡' : (normalized === 'mockup' ? '📐' : '🧰');
+      }
+      if (brandName) {
+        brandName.textContent =
+          normalized === 'master'
+            ? 'Master Setup'
+            : (normalized === 'mockup' ? 'Perspective Mockup' : 'Figma Utilities');
+      }
 
       const searchWrap = document.getElementById('launcherSearchWrapper');
       const searchInput = document.getElementById('launcherSearchInput');
       if (searchWrap) {
         searchWrap.style.display = normalized === 'utilities' ? 'block' : 'none';
       }
-      if (searchInput && normalized === 'master') {
+      if (searchInput && normalized !== 'utilities') {
         searchInput.value = '';
       }
 
       document.querySelectorAll('.launcher-section').forEach(section => {
-        const isMasterSection = section.getAttribute('data-section') === 'ai';
-        const visible = normalized === 'master' ? isMasterSection : !isMasterSection;
+        const sec = section.getAttribute('data-section');
+        const isMasterSection = sec === 'ai';
+        const isMockupSection = sec === 'mockup';
+        const visible =
+          normalized === 'master'
+            ? isMasterSection
+            : (normalized === 'mockup' ? isMockupSection : (!isMasterSection && !isMockupSection));
         section.style.display = visible ? 'flex' : 'none';
         if (visible) {
           section.querySelectorAll('.action-tile').forEach(tile => {
@@ -7225,6 +8142,10 @@
           });
         }
       });
+
+      if (normalized === 'mockup') {
+        initPerspectiveMockupView();
+      }
 
       if (persist) {
         parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: normalized } }, '*');
@@ -11283,7 +12204,7 @@ Instructions:
         state.selectedModel = (msg.selectedModel && !msg.selectedModel.includes('2.0') && !msg.selectedModel.includes('2.5') && !msg.selectedModel.includes('8b') && !msg.selectedModel.includes('high') && !msg.selectedModel.includes('pro') && !msg.selectedModel.includes('preview')) ? msg.selectedModel : 'models/gemini-3.5-flash-lite';
         setOrganizeLayoutMode(msg.organizeLayoutMode === 'rows' ? 'rows' : 'columns', false);
         setComponentSetLayoutMode(msg.componentSetLayoutMode === 'HORIZONTAL' ? 'HORIZONTAL' : 'VERTICAL', false);
-        switchUiTab(msg.activeTab === 'utilities' ? 'utilities' : 'master', false);
+        switchUiTab(msg.activeTab === 'utilities' ? 'utilities' : (msg.activeTab === 'mockup' ? 'mockup' : 'master'), false);
 
         if (groqApiKeyInput) groqApiKeyInput.value = state.groqApiKey;
         if (apiKeyInput) apiKeyInput.value = state.apiKey;
@@ -11340,6 +12261,14 @@ Instructions:
         handleSmartSwapMatchResult(msg);
       } else if (msg.type === 'smart-swap-complete') {
         handleSmartSwapComplete(msg);
+      } else if (msg.type === 'perspective-mockup-state') {
+        handlePerspectiveMockupState(msg);
+      } else if (msg.type === 'perspective-mockup-warp-job') {
+        executePerspectiveWarpInUI(msg.job);
+      } else if (msg.type === 'perspective-mockup-complete') {
+        handlePerspectiveMockupComplete(msg);
+      } else if (msg.type === 'perspective-mockup-error') {
+        handlePerspectiveMockupError(msg.error);
       } else if (msg.type === 'destroyer-complete') {
         const destroyerBtn = document.getElementById('btnDestroyer');
         if (destroyerBtn) destroyerBtn.disabled = false;
@@ -11359,7 +12288,7 @@ Instructions:
           showToast(`Destroyer error: ${msg.error}`, true);
         }
       } else if (msg.type === 'active-tab-changed') {
-        switchUiTab(msg.tab === 'utilities' ? 'utilities' : 'master', false);
+        switchUiTab(msg.tab === 'utilities' ? 'utilities' : (msg.tab === 'mockup' ? 'mockup' : 'master'), false);
       } else if (msg.type === 'ai-description-targets-ready') {
         const pending = pendingMasterAiDescription;
         pendingMasterAiDescription = null;

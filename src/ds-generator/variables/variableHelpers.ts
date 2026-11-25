@@ -435,6 +435,66 @@ function safeRenameInMap(v: any, targetName: string, varsSource: Map<string, any
   }
 }
 
+/**
+ * One-time idempotent migration for legacy Layout -> MinMax variables
+ * (Gigantic: 112, Colossal: 128, Titanic: 144) so existing bindings stay
+ * intact when aligning MinMax with the unified Metrics/Layout scale up to 128.
+ */
+export function migrateLegacyMinMaxVariables(layoutCollection: any, varsSource: Map<string, any>): void {
+  if (!layoutCollection || !(varsSource instanceof Map)) return;
+  const normMap = getNormLookupMap(varsSource);
+  const colId = layoutCollection.id;
+
+  const findInLayout = (name: string): { mapKey: string; variable: any } | null => {
+    const exactKey = `${colId}:${name}`;
+    const exact = varsSource.get(exactKey);
+    if (exact && !(exact as any).removed) return { mapKey: exactKey, variable: exact };
+    const normEntry = normMap.get(`${colId}:${normalizePathForMatch(name)}`);
+    if (normEntry && normEntry.variable && !(normEntry.variable as any).removed) return normEntry;
+    return null;
+  };
+
+  // Already migrated if MinMax/Cosmic exists
+  if (findInLayout('MinMax/Cosmic')) return;
+
+  const getFirstNumericValue = (v: any): number | null => {
+    const vals = Object.values(v?.valuesByMode || {});
+    for (const val of vals) {
+      if (typeof val === 'number' && Number.isFinite(val)) return val;
+    }
+    return null;
+  };
+
+  const titanicEntry = findInLayout('MinMax/Titanic');
+  const titanicVal = titanicEntry ? getFirstNumericValue(titanicEntry.variable) : null;
+  // Trigger only for legacy schema where Titanic was 144 (> 128)
+  if (!titanicEntry || titanicVal === null || titanicVal <= 128) return;
+
+  const renames: Array<{ from: string; to: string; minVal: number }> = [
+    { from: 'MinMax/Titanic', to: 'MinMax/Cosmic', minVal: 129 },
+    { from: 'MinMax/Colossal', to: 'MinMax/Astronomical', minVal: 120 },
+    { from: 'MinMax/Gigantic', to: 'MinMax/Stellar', minVal: 104 }
+  ];
+
+  for (const step of renames) {
+    if (findInLayout(step.to)) continue;
+    const entry = findInLayout(step.from);
+    if (!entry) continue;
+    const val = getFirstNumericValue(entry.variable);
+    if (val === null || val < step.minVal) continue;
+
+    const oldNormKey = `${colId}:${normalizePathForMatch(entry.variable.name)}`;
+    const newKey = `${colId}:${step.to}`;
+    const newNormKey = `${colId}:${normalizePathForMatch(step.to)}`;
+
+    varsSource.delete(entry.mapKey);
+    normMap.delete(oldNormKey);
+    safeRenameInMap(entry.variable, step.to, varsSource);
+    varsSource.set(newKey, entry.variable);
+    normMap.set(newNormKey, { mapKey: newKey, variable: entry.variable });
+  }
+}
+
 export function ensureVariable(name: string, collection: any, type: any, varsSource: any, oldName?: string | string[]): any {
   let v = null;
   const isMap = varsSource instanceof Map;

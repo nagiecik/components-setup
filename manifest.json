@@ -19,6 +19,10 @@
     {
       "name": "Design System Generator",
       "command": "generator"
+    },
+    {
+      "name": "Perspective Mockup",
+      "command": "mockup"
     }
   ],
   "capabilities": [],
