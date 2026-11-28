@@ -26,7 +26,7 @@
 - `src/variables/`: Metrics collection, bound variable preloading (`variables.ts`), smart token auto-binder & library text-style cache (`autoBinder.ts`), and recursive variable/style stripper (`destroyer.ts` -> `runDestroyerOnSelection`).
 - `src/audit/`: Token audit inspector (`inspector.ts`) and trusted library registry (`registry.ts`).
 - `src/properties/`: Component property collectors (`collectors.ts`) and clean rebuilders (`rebuilder.ts`).
-- `src/auto-props/`, `src/renamer/`, `src/retextifier/`, `src/casing/`, `src/slots/`, `src/generator/`, `src/mockup/`, `src/export/`, `src/types/`, `src/utils/`: Feature modules and shared helpers (`src/mockup/perspectiveMockup.ts` powers Angle-style 4-corner projective perspective mockups in Figma Utilities).
+- `src/auto-props/`, `src/renamer/`, `src/retextifier/`, `src/casing/`, `src/slots/`, `src/generator/`, `src/mockup/`, `src/print/`, `src/qr/`, `src/export/`, `src/types/`, `src/utils/`: Feature modules and shared helpers (`src/mockup/perspectiveMockup.ts` powers Angle-style 4-corner projective perspective mockups; `src/print/printStudio.ts` powers the unlimited Print Studio utility with margins, bleed, crop marks, prepress preflight, and local CMYK/RGB/Grayscale PDF 1.4 export; `src/qr/qrStudio.ts` powers the local ISO/IEC 18004 vector QR Code SVG generator with non-destructive canvas insertion/updating).
 - `bridge/`: Local WebSocket/HTTP sync server & CLI (`server.js`, `cli.js`, `tokens.js`, `presets.js`, `send-component.js`, `tsx-ast-parser.js`).
 
 ## 4. Conventions & Pitfalls

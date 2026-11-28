@@ -19330,6 +19330,1011 @@ ${usageJsx}
     return { targetName: targetNode.name };
   }
 
+  // src/print/printStudio.ts
+  var PRINT_CONFIG_KEY = "print_studio_config";
+  var PRINT_ROLE_KEY = "print_studio_role";
+  var CUSTOM_PRESETS_STORAGE_KEY = "print_studio_custom_presets_v1";
+  var RECENT_CONFIGS_STORAGE_KEY = "print_studio_recent_configs_v1";
+  var GUIDES_GROUP_NAME = "[Print Guides]";
+  var MM_PER_INCH = 25.4;
+  var PT_PER_INCH = 72;
+  function unitToMm(value, unit, ppi = 300) {
+    const safeVal = Number.isFinite(value) ? value : 0;
+    switch (unit) {
+      case "mm":
+        return safeVal;
+      case "cm":
+        return safeVal * 10;
+      case "in":
+        return safeVal * MM_PER_INCH;
+      case "pt":
+        return safeVal / PT_PER_INCH * MM_PER_INCH;
+      case "px":
+        return safeVal / Math.max(1, ppi) * MM_PER_INCH;
+      default:
+        return safeVal;
+    }
+  }
+  function mmToPt(mm) {
+    return mm / MM_PER_INCH * PT_PER_INCH;
+  }
+  function mmToPx(mm, ppi) {
+    return mm / MM_PER_INCH * Math.max(1, ppi);
+  }
+  function pxToMm(px, ppi) {
+    return px / Math.max(1, ppi) * MM_PER_INCH;
+  }
+  function round2(n) {
+    return Math.round(n * 100) / 100;
+  }
+  function clampPositive(n, fallback) {
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+  }
+  function clampNonNegative(n) {
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  }
+  function normalizeEdges(edges) {
+    return {
+      top: clampNonNegative(Number(edges && edges.top !== void 0 ? edges.top : 0)),
+      bottom: clampNonNegative(Number(edges && edges.bottom !== void 0 ? edges.bottom : 0)),
+      left: clampNonNegative(Number(edges && edges.left !== void 0 ? edges.left : 0)),
+      right: clampNonNegative(Number(edges && edges.right !== void 0 ? edges.right : 0)),
+      linked: edges && edges.linked !== void 0 ? Boolean(edges.linked) : true
+    };
+  }
+  function normalizeConfig(raw) {
+    const unit = raw.unit === "cm" || raw.unit === "in" || raw.unit === "pt" || raw.unit === "px" ? raw.unit : "mm";
+    const ppi = clampPositive(Number(raw.ppi || 300), 300);
+    const pages = Math.max(1, Math.min(50, Math.round(Number(raw.pages || 1))));
+    const bleedMode = raw.bleedMode === "inset" ? "inset" : "expand";
+    const cropMarks = raw.cropMarks === "corners" || raw.cropMarks === "registration" ? raw.cropMarks : "disabled";
+    const foldGuides = raw.foldGuides === "bifold" || raw.foldGuides === "trifold" || raw.foldGuides === "gatefold" || raw.foldGuides === "spine" ? raw.foldGuides : "none";
+    const spineMm = clampNonNegative(Number(raw.spineMm || 0));
+    return {
+      id: raw.id,
+      name: (raw.name || "Print Document").trim() || "Print Document",
+      width: clampPositive(Number(raw.width || 100), 100),
+      height: clampPositive(Number(raw.height || 150), 150),
+      unit,
+      pages,
+      margins: normalizeEdges(raw.margins),
+      bleed: normalizeEdges(raw.bleed),
+      bleedMode,
+      cropMarks,
+      foldGuides,
+      spineMm,
+      ppi
+    };
+  }
+  function parseSavedConfig(node) {
+    try {
+      const raw = node.getPluginData(PRINT_CONFIG_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return null;
+      return normalizeConfig(parsed);
+    } catch (e) {
+      return null;
+    }
+  }
+  function isPrintGuideNode(node) {
+    if (node.getPluginData(PRINT_ROLE_KEY) === "guide") return true;
+    return node.name === GUIDES_GROUP_NAME;
+  }
+  function createDashedRect(name, x, y, width, height, color, strokeWeight, dashPattern) {
+    const rect = figma.createRectangle();
+    rect.name = name;
+    rect.x = x;
+    rect.y = y;
+    rect.resize(Math.max(1, width), Math.max(1, height));
+    rect.fills = [];
+    rect.strokes = [{ type: "SOLID", color, opacity: 0.9 }];
+    rect.strokeWeight = strokeWeight;
+    rect.strokeAlign = "CENTER";
+    rect.dashPattern = dashPattern;
+    rect.setPluginData(PRINT_ROLE_KEY, "guide");
+    return rect;
+  }
+  function createHairline(name, x1, y1, x2, y2, weight) {
+    const vec = figma.createVector();
+    vec.name = name;
+    const minX = Math.min(x1, x2);
+    const minY = Math.min(y1, y2);
+    const dx1 = x1 - minX;
+    const dy1 = y1 - minY;
+    const dx2 = x2 - minX;
+    const dy2 = y2 - minY;
+    vec.x = minX;
+    vec.y = minY;
+    vec.vectorPaths = [
+      {
+        windingRule: "NONE",
+        data: `M ${dx1.toFixed(2)} ${dy1.toFixed(2)} L ${dx2.toFixed(2)} ${dy2.toFixed(2)}`
+      }
+    ];
+    vec.strokes = [{ type: "SOLID", color: { r: 0.08, g: 0.08, b: 0.08 }, opacity: 0.95 }];
+    vec.strokeWeight = weight;
+    vec.fills = [];
+    vec.setPluginData(PRINT_ROLE_KEY, "guide");
+    return vec;
+  }
+  function createRegistrationTarget(name, cx, cy, radius, weight) {
+    const nodes = [];
+    const circle = figma.createEllipse();
+    circle.name = `${name} Ring`;
+    circle.x = cx - radius;
+    circle.y = cy - radius;
+    circle.resize(radius * 2, radius * 2);
+    circle.fills = [];
+    circle.strokes = [{ type: "SOLID", color: { r: 0.08, g: 0.08, b: 0.08 }, opacity: 0.95 }];
+    circle.strokeWeight = weight;
+    circle.setPluginData(PRINT_ROLE_KEY, "guide");
+    nodes.push(circle);
+    const arm = radius * 1.65;
+    nodes.push(createHairline(`${name} H`, cx - arm, cy, cx + arm, cy, weight));
+    nodes.push(createHairline(`${name} V`, cx, cy - arm, cx, cy + arm, weight));
+    return nodes;
+  }
+  function buildGuidesForFrame(frame, config) {
+    const existing = frame.children.filter((child) => isPrintGuideNode(child));
+    for (let i = 0; i < existing.length; i += 1) {
+      existing[i].remove();
+    }
+    const ppi = config.ppi;
+    const bleedTopPx = mmToPx(unitToMm(config.bleed.top, config.unit, ppi), ppi);
+    const bleedBottomPx = mmToPx(unitToMm(config.bleed.bottom, config.unit, ppi), ppi);
+    const bleedLeftPx = mmToPx(unitToMm(config.bleed.left, config.unit, ppi), ppi);
+    const bleedRightPx = mmToPx(unitToMm(config.bleed.right, config.unit, ppi), ppi);
+    const marginTopPx = mmToPx(unitToMm(config.margins.top, config.unit, ppi), ppi);
+    const marginBottomPx = mmToPx(unitToMm(config.margins.bottom, config.unit, ppi), ppi);
+    const marginLeftPx = mmToPx(unitToMm(config.margins.left, config.unit, ppi), ppi);
+    const marginRightPx = mmToPx(unitToMm(config.margins.right, config.unit, ppi), ppi);
+    const hasBleed = bleedTopPx > 0 || bleedBottomPx > 0 || bleedLeftPx > 0 || bleedRightPx > 0;
+    const hasMargins = marginTopPx > 0 || marginBottomPx > 0 || marginLeftPx > 0 || marginRightPx > 0;
+    const trimX = hasBleed ? bleedLeftPx : 0;
+    const trimY = hasBleed ? bleedTopPx : 0;
+    const trimW = Math.max(1, frame.width - bleedLeftPx - bleedRightPx);
+    const trimH = Math.max(1, frame.height - bleedTopPx - bleedBottomPx);
+    const strokeScale = Math.max(1, Math.round(ppi / 150));
+    const dashUnit = Math.max(4, Math.round(6 * (ppi / 150)));
+    const guideNodes = [];
+    if (hasBleed) {
+      guideNodes.push(
+        createDashedRect(
+          "Bleed Edge",
+          0,
+          0,
+          frame.width,
+          frame.height,
+          { r: 0.93, g: 0.27, b: 0.27 },
+          strokeScale,
+          [dashUnit, dashUnit]
+        )
+      );
+      guideNodes.push(
+        createDashedRect(
+          "Trim Box",
+          trimX,
+          trimY,
+          trimW,
+          trimH,
+          { r: 0.92, g: 0.28, b: 0.6 },
+          strokeScale,
+          [dashUnit, Math.round(dashUnit * 0.7)]
+        )
+      );
+    }
+    if (hasMargins) {
+      const safeX = trimX + marginLeftPx;
+      const safeY = trimY + marginTopPx;
+      const safeW = trimW - marginLeftPx - marginRightPx;
+      const safeH = trimH - marginTopPx - marginBottomPx;
+      if (safeW > 4 && safeH > 4) {
+        guideNodes.push(
+          createDashedRect(
+            "Safe Margin",
+            safeX,
+            safeY,
+            safeW,
+            safeH,
+            { r: 0.02, g: 0.71, b: 0.83 },
+            strokeScale,
+            [dashUnit, dashUnit]
+          )
+        );
+      }
+    }
+    const foldMode = config.foldGuides || "none";
+    if (foldMode !== "none") {
+      const foldColor = { r: 0.96, g: 0.62, b: 0.04 };
+      const foldXs = [];
+      if (foldMode === "bifold") {
+        foldXs.push({ label: "Fold Center", x: trimX + trimW / 2 });
+      } else if (foldMode === "trifold") {
+        foldXs.push({ label: "Fold Panel 1/3", x: trimX + trimW / 3 });
+        foldXs.push({ label: "Fold Panel 2/3", x: trimX + trimW * 2 / 3 });
+      } else if (foldMode === "gatefold") {
+        foldXs.push({ label: "Gatefold Left", x: trimX + trimW * 0.25 });
+        foldXs.push({ label: "Gatefold Center", x: trimX + trimW * 0.5 });
+        foldXs.push({ label: "Gatefold Right", x: trimX + trimW * 0.75 });
+      } else if (foldMode === "spine") {
+        const spinePx = Math.max(4, Math.min(trimW * 0.45, mmToPx(config.spineMm || 10, ppi)));
+        const midX = trimX + trimW / 2;
+        foldXs.push({ label: "Spine Left", x: midX - spinePx / 2 });
+        foldXs.push({ label: "Spine Right", x: midX + spinePx / 2 });
+      }
+      for (let f = 0; f < foldXs.length; f += 1) {
+        const line = createHairline(
+          foldXs[f].label,
+          foldXs[f].x,
+          0,
+          foldXs[f].x,
+          frame.height,
+          strokeScale
+        );
+        line.strokes = [{ type: "SOLID", color: foldColor, opacity: 0.92 }];
+        line.dashPattern = [dashUnit * 2, dashUnit];
+        guideNodes.push(line);
+      }
+    }
+    if (config.cropMarks !== "disabled") {
+      const markLen = Math.max(12, Math.round(mmToPx(5, ppi)));
+      const markOffset = Math.max(6, Math.round(mmToPx(2.5, ppi)));
+      const markWeight = Math.max(0.75, round2(mmToPx(0.18, ppi)));
+      const tx0 = trimX;
+      const ty0 = trimY;
+      const tx1 = trimX + trimW;
+      const ty1 = trimY + trimH;
+      const topOut = Math.min(0, ty0) - markOffset;
+      const botOut = Math.max(frame.height, ty1) + markOffset;
+      const leftOut = Math.min(0, tx0) - markOffset;
+      const rightOut = Math.max(frame.width, tx1) + markOffset;
+      guideNodes.push(createHairline("Crop TL V", tx0, topOut - markLen, tx0, topOut, markWeight));
+      guideNodes.push(createHairline("Crop TL H", leftOut - markLen, ty0, leftOut, ty0, markWeight));
+      guideNodes.push(createHairline("Crop TR V", tx1, topOut - markLen, tx1, topOut, markWeight));
+      guideNodes.push(createHairline("Crop TR H", rightOut, ty0, rightOut + markLen, ty0, markWeight));
+      guideNodes.push(createHairline("Crop BL V", tx0, botOut, tx0, botOut + markLen, markWeight));
+      guideNodes.push(createHairline("Crop BL H", leftOut - markLen, ty1, leftOut, ty1, markWeight));
+      guideNodes.push(createHairline("Crop BR V", tx1, botOut, tx1, botOut + markLen, markWeight));
+      guideNodes.push(createHairline("Crop BR H", rightOut, ty1, rightOut + markLen, ty1, markWeight));
+      if (config.cropMarks === "registration") {
+        const regRadius = Math.max(4, Math.round(mmToPx(1.8, ppi)));
+        const regMid = markOffset + markLen * 0.5;
+        const cx = tx0 + trimW / 2;
+        const cy = ty0 + trimH / 2;
+        guideNodes.push(
+          ...createRegistrationTarget("Reg Top", cx, Math.min(0, ty0) - regMid, regRadius, markWeight),
+          ...createRegistrationTarget(
+            "Reg Bottom",
+            cx,
+            Math.max(frame.height, ty1) + regMid,
+            regRadius,
+            markWeight
+          ),
+          ...createRegistrationTarget("Reg Left", Math.min(0, tx0) - regMid, cy, regRadius, markWeight),
+          ...createRegistrationTarget(
+            "Reg Right",
+            Math.max(frame.width, tx1) + regMid,
+            cy,
+            regRadius,
+            markWeight
+          )
+        );
+      }
+      frame.clipsContent = false;
+    }
+    if (guideNodes.length > 0) {
+      for (let i = 0; i < guideNodes.length; i += 1) {
+        frame.appendChild(guideNodes[i]);
+      }
+      const group = figma.group(guideNodes, frame);
+      group.name = GUIDES_GROUP_NAME;
+      group.locked = true;
+      group.expanded = false;
+      group.setPluginData(PRINT_ROLE_KEY, "guide");
+      frame.appendChild(group);
+    }
+  }
+  async function createPrintArtboards(rawConfig) {
+    const config = normalizeConfig(rawConfig);
+    const ppi = config.ppi;
+    const trimWidthMm = unitToMm(config.width, config.unit, ppi);
+    const trimHeightMm = unitToMm(config.height, config.unit, ppi);
+    const bleedTopMm = unitToMm(config.bleed.top, config.unit, ppi);
+    const bleedBottomMm = unitToMm(config.bleed.bottom, config.unit, ppi);
+    const bleedLeftMm = unitToMm(config.bleed.left, config.unit, ppi);
+    const bleedRightMm = unitToMm(config.bleed.right, config.unit, ppi);
+    const totalWidthMm = config.bleedMode === "expand" ? trimWidthMm + bleedLeftMm + bleedRightMm : trimWidthMm;
+    const totalHeightMm = config.bleedMode === "expand" ? trimHeightMm + bleedTopMm + bleedBottomMm : trimHeightMm;
+    const pixelWidth = Math.max(10, Math.round(mmToPx(totalWidthMm, ppi)));
+    const pixelHeight = Math.max(10, Math.round(mmToPx(totalHeightMm, ppi)));
+    const pageGap = Math.max(80, Math.round(pixelWidth * 0.12));
+    const totalSpanWidth = config.pages * pixelWidth + (config.pages - 1) * pageGap;
+    const center = figma.viewport.center;
+    const startX = Math.round(center.x - totalSpanWidth / 2);
+    const startY = Math.round(center.y - pixelHeight / 2);
+    const createdFrames = [];
+    for (let i = 0; i < config.pages; i += 1) {
+      const frame = figma.createFrame();
+      const pageSuffix = config.pages > 1 ? ` \xB7 Page ${String(i + 1).padStart(2, "0")}` : "";
+      frame.name = `${config.name} (${round2(config.width)}\xD7${round2(config.height)}${config.unit})${pageSuffix}`;
+      frame.resize(pixelWidth, pixelHeight);
+      frame.x = startX + i * (pixelWidth + pageGap);
+      frame.y = startY;
+      frame.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
+      frame.clipsContent = config.cropMarks === "disabled";
+      frame.setPluginData(PRINT_CONFIG_KEY, JSON.stringify(config));
+      buildGuidesForFrame(frame, config);
+      figma.currentPage.appendChild(frame);
+      createdFrames.push(frame);
+    }
+    figma.currentPage.selection = createdFrames;
+    figma.viewport.scrollAndZoomIntoView(createdFrames);
+    await recordPrintRecentConfig(config);
+    return {
+      createdIds: createdFrames.map((f) => f.id),
+      count: createdFrames.length,
+      pixelWidth,
+      pixelHeight
+    };
+  }
+  async function applyPrintSetupToSelection(rawConfig) {
+    const frames = getTargetFramesFromSelection();
+    if (frames.length === 0) {
+      throw new Error("Select at least one Frame on canvas to apply print guides.");
+    }
+    const baseConfig = normalizeConfig(rawConfig);
+    for (let i = 0; i < frames.length; i += 1) {
+      const frame = frames[i];
+      const ppi = baseConfig.ppi;
+      const widthMm = round2(pxToMm(frame.width, ppi));
+      const heightMm = round2(pxToMm(frame.height, ppi));
+      const frameConfig = {
+        ...baseConfig,
+        name: frame.name,
+        width: baseConfig.bleedMode === "expand" ? Math.max(
+          1,
+          round2(
+            widthMm - unitToMm(baseConfig.bleed.left, baseConfig.unit, ppi) - unitToMm(baseConfig.bleed.right, baseConfig.unit, ppi)
+          )
+        ) : widthMm,
+        height: baseConfig.bleedMode === "expand" ? Math.max(
+          1,
+          round2(
+            heightMm - unitToMm(baseConfig.bleed.top, baseConfig.unit, ppi) - unitToMm(baseConfig.bleed.bottom, baseConfig.unit, ppi)
+          )
+        ) : heightMm,
+        unit: "mm",
+        margins: {
+          top: round2(unitToMm(baseConfig.margins.top, baseConfig.unit, ppi)),
+          bottom: round2(unitToMm(baseConfig.margins.bottom, baseConfig.unit, ppi)),
+          left: round2(unitToMm(baseConfig.margins.left, baseConfig.unit, ppi)),
+          right: round2(unitToMm(baseConfig.margins.right, baseConfig.unit, ppi)),
+          linked: baseConfig.margins.linked
+        },
+        bleed: {
+          top: round2(unitToMm(baseConfig.bleed.top, baseConfig.unit, ppi)),
+          bottom: round2(unitToMm(baseConfig.bleed.bottom, baseConfig.unit, ppi)),
+          left: round2(unitToMm(baseConfig.bleed.left, baseConfig.unit, ppi)),
+          right: round2(unitToMm(baseConfig.bleed.right, baseConfig.unit, ppi)),
+          linked: baseConfig.bleed.linked
+        }
+      };
+      frame.setPluginData(PRINT_CONFIG_KEY, JSON.stringify(frameConfig));
+      buildGuidesForFrame(frame, frameConfig);
+    }
+    return { updatedCount: frames.length };
+  }
+  function getTargetFramesFromSelection(fallbackToPagePrintFrames = false) {
+    const selected = figma.currentPage.selection;
+    const frames = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (let i = 0; i < selected.length; i += 1) {
+      let cur = selected[i];
+      while (cur && cur.parent && cur.parent.type !== "PAGE" && cur.parent.type !== "SECTION") {
+        cur = cur.parent;
+      }
+      if (cur && cur.type === "FRAME" && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        frames.push(cur);
+      }
+    }
+    if (frames.length === 0 && fallbackToPagePrintFrames) {
+      const children = figma.currentPage.children;
+      for (let i = 0; i < children.length; i += 1) {
+        const child = children[i];
+        if (child.type === "FRAME" && parseSavedConfig(child)) {
+          frames.push(child);
+        }
+      }
+      frames.sort((a, b) => Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x);
+    }
+    return frames;
+  }
+  function togglePrintGuidesVisibility(forceVisible) {
+    const frames = getTargetFramesFromSelection(true);
+    let targetVisible = forceVisible;
+    if (targetVisible === void 0) {
+      let anyVisible = false;
+      for (let i = 0; i < frames.length; i += 1) {
+        const guides = frames[i].children.filter((c) => isPrintGuideNode(c));
+        if (guides.some((g) => g.visible)) {
+          anyVisible = true;
+          break;
+        }
+      }
+      targetVisible = !anyVisible;
+    }
+    let affected = 0;
+    for (let i = 0; i < frames.length; i += 1) {
+      const guides = frames[i].children.filter((c) => isPrintGuideNode(c));
+      if (guides.length > 0) {
+        affected += 1;
+        for (let j = 0; j < guides.length; j += 1) {
+          guides[j].visible = targetVisible;
+        }
+      }
+    }
+    return { affectedFrames: affected, visible: targetVisible };
+  }
+  function summarizeFrame(frame) {
+    const saved = parseSavedConfig(frame);
+    const ppi = saved ? saved.ppi : 300;
+    const bleedMm = saved ? {
+      top: round2(unitToMm(saved.bleed.top, saved.unit, ppi)),
+      bottom: round2(unitToMm(saved.bleed.bottom, saved.unit, ppi)),
+      left: round2(unitToMm(saved.bleed.left, saved.unit, ppi)),
+      right: round2(unitToMm(saved.bleed.right, saved.unit, ppi)),
+      linked: saved.bleed.linked
+    } : { top: 0, bottom: 0, left: 0, right: 0, linked: true };
+    const marginsMm = saved ? {
+      top: round2(unitToMm(saved.margins.top, saved.unit, ppi)),
+      bottom: round2(unitToMm(saved.margins.bottom, saved.unit, ppi)),
+      left: round2(unitToMm(saved.margins.left, saved.unit, ppi)),
+      right: round2(unitToMm(saved.margins.right, saved.unit, ppi)),
+      linked: saved.margins.linked
+    } : { top: 0, bottom: 0, left: 0, right: 0, linked: true };
+    const guides = frame.children.filter((c) => isPrintGuideNode(c));
+    const widthMm = saved ? round2(unitToMm(saved.width, saved.unit, ppi)) : round2(pxToMm(frame.width, ppi));
+    const heightMm = saved ? round2(unitToMm(saved.height, saved.unit, ppi)) : round2(pxToMm(frame.height, ppi));
+    return {
+      id: frame.id,
+      name: frame.name,
+      widthPx: Math.round(frame.width),
+      heightPx: Math.round(frame.height),
+      widthMm,
+      heightMm,
+      ppi,
+      hasPrintConfig: Boolean(saved),
+      hasGuides: guides.length > 0,
+      guidesVisible: guides.some((g) => g.visible),
+      bleedMm,
+      marginsMm,
+      bleedMode: saved ? saved.bleedMode : "expand",
+      cropMarks: saved ? saved.cropMarks : "disabled"
+    };
+  }
+  async function inspectPrintSelection() {
+    const frames = getTargetFramesFromSelection(true);
+    const summaries = frames.map((f) => summarizeFrame(f));
+    const issues = [];
+    let scannedNodeCount = 0;
+    let imageCount = 0;
+    let lowResImageCount = 0;
+    for (let i = 0; i < frames.length; i += 1) {
+      const frame = frames[i];
+      const summary = summaries[i];
+      const ppi = summary.ppi;
+      const bleedLeftPx = mmToPx(summary.bleedMm.left, ppi);
+      const bleedRightPx = mmToPx(summary.bleedMm.right, ppi);
+      const bleedTopPx = mmToPx(summary.bleedMm.top, ppi);
+      const bleedBottomPx = mmToPx(summary.bleedMm.bottom, ppi);
+      const safeLeft = bleedLeftPx + mmToPx(summary.marginsMm.left, ppi);
+      const safeTop = bleedTopPx + mmToPx(summary.marginsMm.top, ppi);
+      const safeRight = frame.width - bleedRightPx - mmToPx(summary.marginsMm.right, ppi);
+      const safeBottom = frame.height - bleedBottomPx - mmToPx(summary.marginsMm.bottom, ppi);
+      const hasMargins = summary.marginsMm.top > 0 || summary.marginsMm.bottom > 0 || summary.marginsMm.left > 0 || summary.marginsMm.right > 0;
+      const hasBleed = summary.bleedMm.top > 0 || summary.bleedMm.bottom > 0 || summary.bleedMm.left > 0 || summary.bleedMm.right > 0;
+      if (!summary.hasPrintConfig) {
+        issues.push({
+          id: `no-config-${frame.id}`,
+          severity: "info",
+          category: "bleed",
+          title: "Standard Figma frame (no print profile)",
+          detail: `"${frame.name}" has no saved bleed/margin setup. Export assumes ${ppi} DPI or apply guides below.`,
+          nodeId: frame.id,
+          nodeName: frame.name
+        });
+      }
+      const frameBox = frame.absoluteBoundingBox;
+      const stack = frame.children.slice();
+      while (stack.length > 0) {
+        const node = stack.pop();
+        if (!node || !node.visible || isPrintGuideNode(node)) continue;
+        scannedNodeCount += 1;
+        if ("children" in node && Array.isArray(node.children)) {
+          for (let c = 0; c < node.children.length; c += 1) {
+            stack.push(node.children[c]);
+          }
+        }
+        if ("fills" in node && Array.isArray(node.fills)) {
+          for (let f = 0; f < node.fills.length; f += 1) {
+            const paint = node.fills[f];
+            if (paint && paint.type === "IMAGE" && paint.visible !== false && paint.imageHash) {
+              imageCount += 1;
+              try {
+                const img = figma.getImageByHash(paint.imageHash);
+                if (img) {
+                  const size = await img.getSizeAsync();
+                  const physicalWidthIn = Math.max(0.01, node.width / ppi);
+                  const physicalHeightIn = Math.max(0.01, node.height / ppi);
+                  const effDpiX = size.width / physicalWidthIn;
+                  const effDpiY = size.height / physicalHeightIn;
+                  const minDpi = Math.round(Math.min(effDpiX, effDpiY));
+                  if (minDpi < 240) {
+                    lowResImageCount += 1;
+                    issues.push({
+                      id: `dpi-${node.id}-${f}`,
+                      severity: minDpi < 150 ? "error" : "warning",
+                      category: "dpi",
+                      title: `Low image resolution (${minDpi} DPI)`,
+                      detail: `"${node.name}" (${size.width}\xD7${size.height}px) prints below 300 DPI at current scale.`,
+                      nodeId: node.id,
+                      nodeName: node.name
+                    });
+                  }
+                }
+              } catch (e) {
+              }
+            }
+          }
+        }
+        if (node.type === "TEXT" && hasMargins && frameBox && node.absoluteBoundingBox) {
+          const nb = node.absoluteBoundingBox;
+          const relLeft = nb.x - frameBox.x;
+          const relTop = nb.y - frameBox.y;
+          const relRight = relLeft + nb.width;
+          const relBottom = relTop + nb.height;
+          if (relLeft < safeLeft - 1 || relTop < safeTop - 1 || relRight > safeRight + 1 || relBottom > safeBottom + 1) {
+            issues.push({
+              id: `margin-${node.id}`,
+              severity: "warning",
+              category: "margin",
+              title: "Text outside safe margin",
+              detail: `"${node.name}" sits too close to the trim edge and may be clipped during cutting.`,
+              nodeId: node.id,
+              nodeName: node.name
+            });
+          }
+        }
+        if (hasBleed && node.type !== "TEXT" && node.type !== "GROUP" && frameBox && node.absoluteBoundingBox && (node.width >= frame.width * 0.45 || node.height >= frame.height * 0.45)) {
+          const nb = node.absoluteBoundingBox;
+          const relLeft = nb.x - frameBox.x;
+          const relTop = nb.y - frameBox.y;
+          const relRight = relLeft + nb.width;
+          const relBottom = relTop + nb.height;
+          const tol = Math.max(2, mmToPx(0.8, ppi));
+          const stopsAtLeftTrim = bleedLeftPx > 0 && Math.abs(relLeft - bleedLeftPx) <= tol;
+          const stopsAtTopTrim = bleedTopPx > 0 && Math.abs(relTop - bleedTopPx) <= tol;
+          const stopsAtRightTrim = bleedRightPx > 0 && Math.abs(relRight - (frame.width - bleedRightPx)) <= tol;
+          const stopsAtBottomTrim = bleedBottomPx > 0 && Math.abs(relBottom - (frame.height - bleedBottomPx)) <= tol;
+          if (stopsAtLeftTrim || stopsAtTopTrim || stopsAtRightTrim || stopsAtBottomTrim) {
+            issues.push({
+              id: `bleed-${node.id}`,
+              severity: "warning",
+              category: "bleed",
+              title: "Background stops at trim edge",
+              detail: `"${node.name}" touches the trim line without extending into the bleed area.`,
+              nodeId: node.id,
+              nodeName: node.name
+            });
+          }
+        }
+        if ("strokes" in node && Array.isArray(node.strokes) && node.strokes.length > 0) {
+          const hasVisibleStroke = node.strokes.some((s) => s && s.visible !== false);
+          if (hasVisibleStroke && typeof node.strokeWeight === "number" && node.strokeWeight > 0) {
+            const strokePt = node.strokeWeight / ppi * PT_PER_INCH;
+            if (strokePt < 0.24) {
+              issues.push({
+                id: `stroke-${node.id}`,
+                severity: "warning",
+                category: "stroke",
+                title: `Hairline stroke (${round2(strokePt)} pt)`,
+                detail: `"${node.name}" stroke is thinner than 0.25 pt and may disappear in offset printing.`,
+                nodeId: node.id,
+                nodeName: node.name
+              });
+            }
+          }
+        }
+        if (node.type === "TEXT") {
+          const rawFontSize = typeof node.fontSize === "number" ? node.fontSize : 0;
+          if (rawFontSize > 0) {
+            const printPt = rawFontSize / ppi * PT_PER_INCH;
+            if (printPt < 5.9) {
+              issues.push({
+                id: `small-text-${node.id}`,
+                severity: "warning",
+                category: "margin",
+                title: `Tiny print text (${round2(printPt)} pt)`,
+                detail: `"${node.name}" renders below 6 pt at ${ppi} DPI and may lose legibility in offset printing.`,
+                nodeId: node.id,
+                nodeName: node.name
+              });
+            } else if (printPt <= 12 && Array.isArray(node.fills)) {
+              const darkColorFill = node.fills.find(
+                (fl) => fl && fl.type === "SOLID" && fl.visible !== false && Math.max(fl.color.r, fl.color.g, fl.color.b) < 0.22 && Math.max(fl.color.r, fl.color.g, fl.color.b) - Math.min(fl.color.r, fl.color.g, fl.color.b) > 0.04
+              );
+              if (darkColorFill) {
+                issues.push({
+                  id: `rich-black-${node.id}`,
+                  severity: "info",
+                  category: "color",
+                  title: `Tinted dark small text (${round2(printPt)} pt)`,
+                  detail: `"${node.name}" uses non-neutral dark RGB \u2014 keep "Pure 100% K-Black" enabled on export or use neutral black to prevent CMYK misregistration.`,
+                  nodeId: node.id,
+                  nodeName: node.name
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+    return {
+      frames: summaries,
+      issues: issues.slice(0, 60),
+      scannedNodeCount,
+      imageCount,
+      lowResImageCount
+    };
+  }
+  async function preparePrintExportPages(options) {
+    const frames = getTargetFramesFromSelection(true);
+    if (frames.length === 0) {
+      throw new Error("Select at least one Frame (or create a Print Studio artboard) to export.");
+    }
+    const targetDpi = clampPositive(Number(options.targetDpi || 300), 300);
+    const pages = [];
+    const MAX_EXPORT_DIM = 4096;
+    for (let i = 0; i < frames.length; i += 1) {
+      const frame = frames[i];
+      const summary = summarizeFrame(frame);
+      const framePpi = summary.ppi;
+      const bleedTopMm = options.includeBleed ? summary.bleedMm.top : 0;
+      const bleedBottomMm = options.includeBleed ? summary.bleedMm.bottom : 0;
+      const bleedLeftMm = options.includeBleed ? summary.bleedMm.left : 0;
+      const bleedRightMm = options.includeBleed ? summary.bleedMm.right : 0;
+      const trimWidthPt = mmToPt(summary.widthMm);
+      const trimHeightPt = mmToPt(summary.heightMm);
+      const bleedTopPt = mmToPt(bleedTopMm);
+      const bleedBottomPt = mmToPt(bleedBottomMm);
+      const bleedLeftPt = mmToPt(bleedLeftMm);
+      const bleedRightPt = mmToPt(bleedRightMm);
+      let desiredScale = targetDpi / Math.max(1, framePpi);
+      const maxDim = Math.max(frame.width, frame.height);
+      let wasCapped = false;
+      if (maxDim * desiredScale > MAX_EXPORT_DIM) {
+        desiredScale = MAX_EXPORT_DIM / maxDim;
+        wasCapped = true;
+      }
+      desiredScale = Math.max(0.25, Math.min(4, desiredScale));
+      const guides = frame.children.filter((c) => isPrintGuideNode(c));
+      const prevVisibility = [];
+      const prevClips = frame.clipsContent;
+      if (options.hideGuides) {
+        for (let g = 0; g < guides.length; g += 1) {
+          prevVisibility.push(guides[g].visible);
+          guides[g].visible = false;
+        }
+        frame.clipsContent = true;
+      }
+      let pngBytes;
+      try {
+        pngBytes = await frame.exportAsync({
+          format: "PNG",
+          constraint: { type: "SCALE", value: desiredScale }
+        });
+      } finally {
+        if (options.hideGuides) {
+          for (let g = 0; g < guides.length; g += 1) {
+            guides[g].visible = prevVisibility[g];
+          }
+          frame.clipsContent = prevClips;
+        }
+      }
+      const pixelWidth = Math.max(1, Math.round(frame.width * desiredScale));
+      const pixelHeight = Math.max(1, Math.round(frame.height * desiredScale));
+      const effectiveDpi = Math.round(framePpi * desiredScale);
+      const cropMarks = options.includeCropMarks ? options.includeRegistration ? "registration" : "corners" : "disabled";
+      pages.push({
+        id: frame.id,
+        name: frame.name,
+        pngBytes,
+        pixelWidth,
+        pixelHeight,
+        trimWidthPt,
+        trimHeightPt,
+        bleedTopPt,
+        bleedBottomPt,
+        bleedLeftPt,
+        bleedRightPt,
+        bleedMode: summary.bleedMode,
+        cropMarks,
+        effectiveDpi,
+        wasCapped
+      });
+    }
+    const baseName = (frames[0].name || "print-export").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
+    return {
+      pages,
+      suggestedFileName: baseName || "print-export"
+    };
+  }
+  async function getPrintStudioStorage() {
+    let customPresets = [];
+    let recentConfigs = [];
+    try {
+      const saved = await figma.clientStorage.getAsync(CUSTOM_PRESETS_STORAGE_KEY);
+      if (Array.isArray(saved)) customPresets = saved;
+    } catch (e) {
+    }
+    try {
+      const recent = await figma.clientStorage.getAsync(RECENT_CONFIGS_STORAGE_KEY);
+      if (Array.isArray(recent)) recentConfigs = recent;
+    } catch (e) {
+    }
+    return { customPresets, recentConfigs };
+  }
+  async function savePrintCustomPreset(rawConfig) {
+    const normalized = normalizeConfig(rawConfig);
+    const { customPresets } = await getPrintStudioStorage();
+    const entry = {
+      ...normalized,
+      id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: Date.now()
+    };
+    const filtered = customPresets.filter(
+      (p) => p.name.toLowerCase() !== entry.name.toLowerCase()
+    );
+    const next = [entry, ...filtered].slice(0, 30);
+    await figma.clientStorage.setAsync(CUSTOM_PRESETS_STORAGE_KEY, next);
+    return next;
+  }
+  async function deletePrintCustomPreset(presetId) {
+    const { customPresets } = await getPrintStudioStorage();
+    const next = customPresets.filter((p) => p.id !== presetId);
+    await figma.clientStorage.setAsync(CUSTOM_PRESETS_STORAGE_KEY, next);
+    return next;
+  }
+  async function recordPrintRecentConfig(config) {
+    const { recentConfigs } = await getPrintStudioStorage();
+    const entry = {
+      ...config,
+      id: `recent_${Date.now()}`,
+      createdAt: Date.now()
+    };
+    const sig = `${config.name}|${config.width}x${config.height}${config.unit}|${config.ppi}`;
+    const filtered = recentConfigs.filter(
+      (r) => `${r.name}|${r.width}x${r.height}${r.unit}|${r.ppi}` !== sig
+    );
+    const next = [entry, ...filtered].slice(0, 12);
+    try {
+      await figma.clientStorage.setAsync(RECENT_CONFIGS_STORAGE_KEY, next);
+    } catch (e) {
+    }
+    return next;
+  }
+  async function focusPrintNodeById(nodeId) {
+    const node = await figma.getNodeByIdAsync(nodeId);
+    if (!node || !("visible" in node)) return false;
+    const sceneNode = node;
+    figma.currentPage.selection = [sceneNode];
+    figma.viewport.scrollAndZoomIntoView([sceneNode]);
+    return true;
+  }
+
+  // src/qr/qrStudio.ts
+  var QR_CONFIG_KEY = "qr_studio_config";
+  function isQrStudioNode(node) {
+    if (!node || node.type !== "FRAME") return false;
+    try {
+      return Boolean(node.getPluginData(QR_CONFIG_KEY));
+    } catch (e) {
+      return false;
+    }
+  }
+  function readSelectedQrConfig() {
+    const sel = figma.currentPage.selection;
+    for (let i = 0; i < sel.length; i += 1) {
+      let curr = sel[i];
+      while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+        if (curr.type === "FRAME") {
+          try {
+            const raw = curr.getPluginData(QR_CONFIG_KEY);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              return {
+                nodeId: curr.id,
+                nodeName: curr.name,
+                config: parsed
+              };
+            }
+          } catch (e) {
+          }
+        }
+        curr = curr.parent;
+      }
+    }
+    return null;
+  }
+  function insertQrSvgToCanvas(req) {
+    const svgString = String(req.svg || "").trim();
+    if (!svgString || svgString.indexOf("<svg") === -1) {
+      throw new Error("Invalid SVG markup for QR code.");
+    }
+    const targetSize = Math.max(48, Math.min(4096, Math.round(Number(req.sizePx) || 256)));
+    let logoSource = null;
+    if (req.embedSelectedLogo) {
+      const sel = figma.currentPage.selection;
+      if (sel.length === 1 && !isQrStudioNode(sel[0])) {
+        logoSource = sel[0];
+      }
+    }
+    const created = figma.createNodeFromSvg(svgString);
+    created.name = (req.name || "QR Code").trim() || "QR Code";
+    created.clipsContent = true;
+    if (created.width > 0 && created.height > 0) {
+      created.resize(targetSize, targetSize);
+    }
+    if (logoSource && "clone" in logoSource) {
+      try {
+        const cutoutRatio = req.config && req.config.logoCutout === "small" ? 0.18 : req.config && req.config.logoCutout === "large" ? 0.26 : 0.22;
+        const padSize = Math.max(20, Math.round(targetSize * cutoutRatio));
+        const padBg = figma.createRectangle();
+        padBg.name = "Logo Safe Pad";
+        padBg.resize(padSize, padSize);
+        padBg.cornerRadius = Math.round(padSize * 0.18);
+        padBg.x = Math.round((targetSize - padSize) / 2);
+        padBg.y = Math.round((targetSize - padSize) / 2);
+        const hexBg = req.config && req.config.bgColor || "#FFFFFF";
+        const hexMatch = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hexBg);
+        const padColor = hexMatch ? {
+          r: parseInt(hexMatch[1], 16) / 255,
+          g: parseInt(hexMatch[2], 16) / 255,
+          b: parseInt(hexMatch[3], 16) / 255
+        } : { r: 1, g: 1, b: 1 };
+        padBg.fills = req.config && req.config.transparentBg ? [] : [{ type: "SOLID", color: padColor }];
+        created.appendChild(padBg);
+        const cloned = logoSource.clone();
+        const maxLogoDim = Math.max(12, Math.round(padSize * 0.78));
+        if (cloned.width > 0 && cloned.height > 0) {
+          const scale = Math.min(maxLogoDim / cloned.width, maxLogoDim / cloned.height);
+          const nw = Math.max(1, cloned.width * scale);
+          const nh = Math.max(1, cloned.height * scale);
+          if ("resize" in cloned) {
+            cloned.resize(nw, nh);
+          }
+        }
+        cloned.name = `Center Logo (${logoSource.name})`;
+        created.appendChild(cloned);
+        cloned.x = Math.round((targetSize - cloned.width) / 2);
+        cloned.y = Math.round((targetSize - cloned.height) / 2);
+      } catch (e) {
+      }
+    }
+    try {
+      created.setPluginData(QR_CONFIG_KEY, JSON.stringify(req.config || {}));
+    } catch (e) {
+    }
+    let replaced = false;
+    if (req.replaceSelected) {
+      const sel = figma.currentPage.selection;
+      let existingQr = null;
+      for (let i = 0; i < sel.length; i += 1) {
+        let curr = sel[i];
+        while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+          if (isQrStudioNode(curr)) {
+            existingQr = curr;
+            break;
+          }
+          curr = curr.parent;
+        }
+        if (existingQr) break;
+      }
+      if (existingQr && existingQr.parent && "insertChild" in existingQr.parent) {
+        const parent = existingQr.parent;
+        const idx = parent.children.indexOf(existingQr);
+        const oldX = existingQr.x;
+        const oldY = existingQr.y;
+        const oldW = existingQr.width;
+        const oldH = existingQr.height;
+        if (parent.type === "FRAME" || parent.type === "GROUP" || parent.type === "SECTION" || parent.type === "PAGE") {
+          if (idx >= 0) {
+            parent.insertChild(idx, created);
+          } else {
+            parent.appendChild(created);
+          }
+        }
+        created.x = oldX;
+        created.y = oldY;
+        if (oldW > 0 && oldH > 0 && Math.abs(oldW - targetSize) < 1) {
+          created.resize(oldW, oldH);
+        }
+        existingQr.remove();
+        replaced = true;
+      }
+    }
+    if (!replaced) {
+      const sel = figma.currentPage.selection;
+      if (sel.length === 1 && sel[0].type === "FRAME" && !isQrStudioNode(sel[0])) {
+        const host = sel[0];
+        host.appendChild(created);
+        created.x = Math.round((host.width - created.width) / 2);
+        created.y = Math.round((host.height - created.height) / 2);
+      } else if (sel.length > 0 && sel[0].absoluteBoundingBox) {
+        const box = sel[0].absoluteBoundingBox;
+        figma.currentPage.appendChild(created);
+        created.x = Math.round(box.x + box.width + 48);
+        created.y = Math.round(box.y);
+      } else {
+        figma.currentPage.appendChild(created);
+        const center = figma.viewport.center;
+        created.x = Math.round(center.x - created.width / 2);
+        created.y = Math.round(center.y - created.height / 2);
+      }
+    }
+    figma.currentPage.selection = [created];
+    figma.viewport.scrollAndZoomIntoView([created]);
+    return {
+      nodeId: created.id,
+      nodeName: created.name,
+      replaced,
+      sizePx: targetSize
+    };
+  }
+  function insertBatchQrSvgsToCanvas(req) {
+    const items = Array.isArray(req.items) ? req.items.slice(0, 60) : [];
+    if (items.length === 0) {
+      throw new Error("Provide at least one line to generate batch QR codes.");
+    }
+    const targetSize = Math.max(48, Math.min(2048, Math.round(Number(req.sizePx) || 220)));
+    const cols = Math.max(1, Math.min(8, Math.round(Number(req.columns) || Math.min(4, items.length))));
+    const gap = Math.max(24, Math.round(targetSize * 0.16));
+    const rows = Math.ceil(items.length / cols);
+    const totalW = cols * targetSize + (cols - 1) * gap;
+    const totalH = rows * targetSize + (rows - 1) * gap;
+    const center = figma.viewport.center;
+    const startX = Math.round(center.x - totalW / 2);
+    const startY = Math.round(center.y - totalH / 2);
+    const createdNodes = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (!item || !item.svg || item.svg.indexOf("<svg") === -1) continue;
+      const node = figma.createNodeFromSvg(item.svg);
+      node.name = (item.name || `QR ${i + 1}`).trim() || `QR ${i + 1}`;
+      node.clipsContent = true;
+      if (node.width > 0 && node.height > 0) {
+        node.resize(targetSize, targetSize);
+      }
+      try {
+        node.setPluginData(QR_CONFIG_KEY, JSON.stringify(item.config || {}));
+      } catch (e) {
+      }
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      node.x = startX + col * (targetSize + gap);
+      node.y = startY + row * (targetSize + gap);
+      figma.currentPage.appendChild(node);
+      createdNodes.push(node);
+    }
+    if (createdNodes.length > 0) {
+      figma.currentPage.selection = createdNodes;
+      figma.viewport.scrollAndZoomIntoView(createdNodes);
+    }
+    return { count: createdNodes.length, sizePx: targetSize };
+  }
+
   // src/ds-generator/utils/equality.ts
   function isColorEqual(c1, c2) {
     if (!c1 || !c2) return c1 === c2;
@@ -24616,7 +25621,31 @@ ${usageJsx}
   var currentUiBundle = null;
   var isSmartSwapDrawerOpen = false;
   var isPerspectiveMockupDrawerOpen = false;
+  var isPrintStudioDrawerOpen = false;
+  var isQrStudioDrawerOpen = false;
   var selectionSyncTimer = null;
+  function sendQrStudioSelectionToUI() {
+    try {
+      const selectedQr = readSelectedQrConfig();
+      figma.ui.postMessage({
+        type: "qr-studio-selection",
+        selectedQr
+      });
+    } catch (e) {
+      console.warn("[QrStudio] Selection sync error:", e);
+    }
+  }
+  async function sendPrintStudioReviewToUI() {
+    try {
+      const review = await inspectPrintSelection();
+      figma.ui.postMessage({
+        type: "print-studio-review-data",
+        review
+      });
+    } catch (e) {
+      console.warn("[PrintStudio] Review sync error:", e);
+    }
+  }
   async function sendPerspectiveMockupStateToUI() {
     try {
       const data = await getPerspectiveMockupState();
@@ -24643,6 +25672,12 @@ ${usageJsx}
       sendSmartSwapSelectionToUI();
       if (currentPluginMode === "mockup" || isPerspectiveMockupDrawerOpen) {
         sendPerspectiveMockupStateToUI();
+      }
+      if (isPrintStudioDrawerOpen) {
+        sendPrintStudioReviewToUI();
+      }
+      if (isQrStudioDrawerOpen) {
+        sendQrStudioSelectionToUI();
       }
     }, 80);
   }
@@ -25542,11 +26577,13 @@ ${usageJsx}
     }
   }
   var handleUiMessage = async (msg) => {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e;
     if (msg.type === "subview-state-change") {
       setRetextifierDrawerOpen(!!msg.retextifierOpen);
       isSmartSwapDrawerOpen = !!msg.smartSwapOpen;
       isPerspectiveMockupDrawerOpen = !!msg.perspectiveMockupOpen;
+      isPrintStudioDrawerOpen = !!msg.printStudioOpen;
+      isQrStudioDrawerOpen = !!msg.qrStudioOpen;
       return;
     } else if (msg.type === "switch-plugin-mode") {
       const targetMode = normalizePluginTabMode(msg.mode);
@@ -26826,6 +27863,176 @@ ${usageJsx}
         sendSelectionToUI();
       } catch (e) {
         figma.notify(`Style binding error: ${e.message}`, { error: true });
+      }
+    } else if (msg.type === "print-studio-init") {
+      try {
+        const storage = await getPrintStudioStorage();
+        const review = await inspectPrintSelection();
+        figma.ui.postMessage({
+          type: "print-studio-state",
+          customPresets: storage.customPresets,
+          recentConfigs: storage.recentConfigs,
+          review
+        });
+      } catch (e) {
+        figma.ui.postMessage({
+          type: "print-studio-error",
+          error: (e == null ? void 0 : e.message) || String(e)
+        });
+      }
+    } else if (msg.type === "print-studio-create") {
+      try {
+        const result = await createPrintArtboards(msg.config || {});
+        const storage = await getPrintStudioStorage();
+        const review = await inspectPrintSelection();
+        figma.notify(
+          `Created ${result.count} print artboard${result.count === 1 ? "" : "s"} (${result.pixelWidth}\xD7${result.pixelHeight}px) \u2728`
+        );
+        figma.ui.postMessage({
+          type: "print-studio-created",
+          result,
+          recentConfigs: storage.recentConfigs,
+          review
+        });
+        sendSelectionToUI();
+      } catch (e) {
+        const errMsg = (e == null ? void 0 : e.message) || String(e);
+        figma.notify(`Print Studio error: ${errMsg}`, { error: true });
+        figma.ui.postMessage({ type: "print-studio-error", error: errMsg });
+      }
+    } else if (msg.type === "print-studio-apply-existing") {
+      try {
+        const res = await applyPrintSetupToSelection(msg.config || {});
+        const review = await inspectPrintSelection();
+        figma.notify(`Applied print guides to ${res.updatedCount} frame${res.updatedCount === 1 ? "" : "s"} \u2728`);
+        figma.ui.postMessage({
+          type: "print-studio-review-data",
+          review
+        });
+      } catch (e) {
+        const errMsg = (e == null ? void 0 : e.message) || String(e);
+        figma.notify(`Print Studio error: ${errMsg}`, { error: true });
+        figma.ui.postMessage({ type: "print-studio-error", error: errMsg });
+      }
+    } else if (msg.type === "print-studio-save-preset") {
+      try {
+        const customPresets = await savePrintCustomPreset(msg.config || {});
+        figma.notify(`Saved print preset "${((_e = msg.config) == null ? void 0 : _e.name) || "Custom"}" \u2728`);
+        figma.ui.postMessage({
+          type: "print-studio-presets-updated",
+          customPresets
+        });
+      } catch (e) {
+        figma.notify(`Could not save preset: ${(e == null ? void 0 : e.message) || String(e)}`, { error: true });
+      }
+    } else if (msg.type === "print-studio-delete-preset") {
+      try {
+        const customPresets = await deletePrintCustomPreset(String(msg.presetId || ""));
+        figma.ui.postMessage({
+          type: "print-studio-presets-updated",
+          customPresets
+        });
+      } catch (e) {
+        figma.notify(`Could not delete preset: ${(e == null ? void 0 : e.message) || String(e)}`, { error: true });
+      }
+    } else if (msg.type === "print-studio-review") {
+      await sendPrintStudioReviewToUI();
+    } else if (msg.type === "print-studio-toggle-guides") {
+      try {
+        const res = togglePrintGuidesVisibility(
+          typeof msg.visible === "boolean" ? msg.visible : void 0
+        );
+        if (res.affectedFrames > 0) {
+          figma.notify(
+            `${res.visible ? "Shown" : "Hidden"} print guides on ${res.affectedFrames} frame${res.affectedFrames === 1 ? "" : "s"}`
+          );
+        } else {
+          figma.notify("No Print Studio guides found on selected frames.");
+        }
+        await sendPrintStudioReviewToUI();
+      } catch (e) {
+        figma.notify(`Toggle guides error: ${(e == null ? void 0 : e.message) || String(e)}`, { error: true });
+      }
+    } else if (msg.type === "print-studio-select-node") {
+      if (msg.nodeId) {
+        const ok = await focusPrintNodeById(String(msg.nodeId));
+        if (!ok) {
+          figma.notify("Layer no longer exists on canvas.", { error: true });
+        }
+      }
+    } else if (msg.type === "print-studio-export-prepare") {
+      try {
+        const prepared = await preparePrintExportPages({
+          targetDpi: Number(msg.targetDpi || 300),
+          includeCropMarks: Boolean(msg.includeCropMarks),
+          includeRegistration: Boolean(msg.includeRegistration),
+          includeBleed: msg.includeBleed !== false,
+          hideGuides: msg.hideGuides !== false
+        });
+        figma.ui.postMessage({
+          type: "print-studio-export-ready",
+          pages: prepared.pages,
+          suggestedFileName: prepared.suggestedFileName,
+          exportOptions: msg.exportOptions || {},
+          previewOnly: Boolean(msg.previewOnly)
+        });
+      } catch (e) {
+        const errMsg = (e == null ? void 0 : e.message) || String(e);
+        figma.notify(`Print Export error: ${errMsg}`, { error: true });
+        figma.ui.postMessage({
+          type: "print-studio-export-error",
+          error: errMsg
+        });
+      }
+    } else if (msg.type === "qr-studio-init") {
+      sendQrStudioSelectionToUI();
+    } else if (msg.type === "qr-studio-insert") {
+      try {
+        const result = insertQrSvgToCanvas({
+          svg: String(msg.svg || ""),
+          name: String(msg.name || "QR Code"),
+          sizePx: Number(msg.sizePx || 256),
+          config: msg.config || {},
+          replaceSelected: Boolean(msg.replaceSelected),
+          embedSelectedLogo: Boolean(msg.embedSelectedLogo)
+        });
+        figma.notify(
+          result.replaced ? `Updated vector QR "${result.nodeName}" (${result.sizePx}\xD7${result.sizePx}px) \u2728` : `Inserted vector QR "${result.nodeName}" (${result.sizePx}\xD7${result.sizePx}px) \u2728`
+        );
+        figma.ui.postMessage({
+          type: "qr-studio-inserted",
+          result
+        });
+        sendQrStudioSelectionToUI();
+        sendSelectionToUI();
+      } catch (e) {
+        const errMsg = (e == null ? void 0 : e.message) || String(e);
+        figma.notify(`QR Studio error: ${errMsg}`, { error: true });
+        figma.ui.postMessage({
+          type: "qr-studio-error",
+          error: errMsg
+        });
+      }
+    } else if (msg.type === "qr-studio-batch-insert") {
+      try {
+        const result = insertBatchQrSvgsToCanvas({
+          items: Array.isArray(msg.items) ? msg.items : [],
+          sizePx: Number(msg.sizePx || 220),
+          columns: Number(msg.columns || 4)
+        });
+        figma.notify(`Generated ${result.count} vector QR code${result.count === 1 ? "" : "s"} in a grid \u2728`);
+        figma.ui.postMessage({
+          type: "qr-studio-batch-inserted",
+          result
+        });
+        sendSelectionToUI();
+      } catch (e) {
+        const errMsg = (e == null ? void 0 : e.message) || String(e);
+        figma.notify(`Batch QR error: ${errMsg}`, { error: true });
+        figma.ui.postMessage({
+          type: "qr-studio-error",
+          error: errMsg
+        });
       }
     }
   };

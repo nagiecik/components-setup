@@ -4081,6 +4081,1036 @@
       cursor: not-allowed;
       pointer-events: none;
     }
+    /* =========================================================================
+       PRINT STUDIO DRAWER — Figma UI3 Dark + Modern CMYK Gradients
+       ========================================================================= */
+    .launcher-section[data-section="print"] .launcher-section-header {
+      background: linear-gradient(90deg, #38BDF8 0%, #C084FC 55%, #F472B6 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .action-tile-print {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.10) 0%, rgba(139, 92, 246, 0.08) 55%, rgba(236, 72, 153, 0.06) 100%), #262629;
+      border: 1px solid rgba(139, 92, 246, 0.28);
+    }
+    .action-tile-print:hover {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.16) 0%, rgba(139, 92, 246, 0.14) 55%, rgba(236, 72, 153, 0.10) 100%), #2E2E32;
+      border-color: rgba(192, 132, 252, 0.55);
+      box-shadow: 0 3px 16px rgba(139, 92, 246, 0.22);
+    }
+    .action-tile-print .tile-icon-box {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.22), rgba(168, 85, 247, 0.22));
+      color: #E9D5FF;
+    }
+    .action-tile-print:hover .tile-icon-box {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.34), rgba(236, 72, 153, 0.28));
+      color: #FFFFFF;
+    }
+
+    .print-studio-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px 16px;
+      background: #18181B;
+      color: #F4F4F5;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      box-sizing: border-box;
+      animation: slideDown 0.2s ease;
+    }
+    .print-studio-drawer.open {
+      display: flex;
+    }
+    .ps-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .ps-tabs {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 8px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .ps-tab-btn {
+      flex: 1;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #8E8E93;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+    .ps-tab-btn:hover:not(.active) {
+      color: #F4F4F5;
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .ps-tab-btn.active {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.22) 0%, rgba(168, 85, 247, 0.22) 100%);
+      border-color: rgba(168, 85, 247, 0.36);
+      color: #FFFFFF;
+      font-weight: 600;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+    .ps-unlimited-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(6, 182, 212, 0.12));
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #34D399;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .ps-unlimited-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #10B981;
+      box-shadow: 0 0 6px rgba(16, 185, 129, 0.7);
+    }
+    .ps-hero-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.10) 0%, rgba(168, 85, 247, 0.09) 55%, rgba(236, 72, 153, 0.06) 100%), #202024;
+      border: 1px solid rgba(168, 85, 247, 0.26);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+    .ps-live-preview-shell {
+      width: 44px;
+      height: 52px;
+      border-radius: 7px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      padding: 5px;
+      box-sizing: border-box;
+    }
+    .ps-live-sheet {
+      position: relative;
+      background: linear-gradient(160deg, #2B2B33, #1D1D24);
+      border: 1px dashed rgba(244, 114, 182, 0.75);
+      border-radius: 2px;
+      transition: width 0.2s ease, height 0.2s ease;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+    .ps-live-trim {
+      position: absolute;
+      border: 1px solid rgba(56, 189, 248, 0.85);
+      box-sizing: border-box;
+      transition: inset 0.18s ease;
+    }
+    .ps-live-safe {
+      position: absolute;
+      border: 1px dotted rgba(52, 211, 153, 0.85);
+      box-sizing: border-box;
+      transition: inset 0.18s ease;
+    }
+    .ps-doc-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+    }
+    .ps-doc-title-input {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      padding: 2px 6px;
+      margin-left: -6px;
+      outline: none;
+      width: 100%;
+      box-sizing: border-box;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .ps-doc-title-input:hover,
+    .ps-doc-title-input:focus {
+      background: rgba(20, 20, 23, 0.75);
+      border-color: rgba(168, 85, 247, 0.45);
+    }
+    .ps-doc-meta {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 10px;
+      color: #A1A1AA;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ps-doc-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .ps-btn-secondary {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: #262629;
+      color: #E4E4E7;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .ps-btn-secondary:hover:not(:disabled) {
+      background: #303036;
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+    }
+    .ps-btn-icon {
+      width: 28px;
+      padding: 0;
+    }
+    .ps-btn-primary {
+      height: 28px;
+      padding: 0 13px;
+      border-radius: 7px;
+      border: 1px solid rgba(168, 85, 247, 0.55);
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.38) 0%, rgba(168, 85, 247, 0.44) 60%, rgba(236, 72, 153, 0.34) 100%), #262629;
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      box-shadow: 0 2px 10px rgba(139, 92, 246, 0.22);
+      transition: all 0.15s ease;
+    }
+    .ps-btn-primary:hover:not(:disabled) {
+      border-color: rgba(192, 132, 252, 0.85);
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.52) 0%, rgba(168, 85, 247, 0.58) 60%, rgba(236, 72, 153, 0.46) 100%), #2E2E34;
+      box-shadow: 0 4px 16px rgba(168, 85, 247, 0.32);
+      transform: translateY(-0.5px);
+    }
+    .ps-btn-primary:active:not(:disabled),
+    .ps-btn-secondary:active:not(:disabled) {
+      transform: translateY(0);
+    }
+    .ps-btn-primary:disabled,
+    .ps-btn-secondary:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+    .ps-create-grid {
+      display: grid;
+      grid-template-columns: 188px 1fr;
+      gap: 10px;
+      min-height: 500px;
+    }
+    .ps-preset-rail {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 10px;
+      padding: 8px;
+      max-height: 535px;
+      min-height: 0;
+    }
+    .ps-mode-toggle {
+      display: flex;
+      background: #0F0F12;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .ps-mode-btn {
+      flex: 1;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 5px;
+      border: none;
+      background: transparent;
+      color: #8E8E93;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .ps-mode-btn:hover:not(.active) {
+      color: #E4E4E7;
+    }
+    .ps-mode-btn.active {
+      background: #2B2B33;
+      color: #FFFFFF;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+    .ps-preset-sidebar {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-right: 2px;
+      min-height: 0;
+    }
+    .ps-cat-group {
+      display: flex;
+      flex-direction: column;
+    }
+    .ps-cat-header {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: transparent;
+      border: none;
+      color: #A1A1AA;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .ps-cat-header:hover,
+    .ps-cat-header.open {
+      color: #F4F4F5;
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .ps-cat-chevron {
+      font-size: 12px;
+      color: #71717A;
+      line-height: 1;
+    }
+    .ps-cat-items {
+      display: none;
+      flex-direction: column;
+      padding: 3px 0 5px 2px;
+      gap: 2px;
+    }
+    .ps-cat-items.open {
+      display: flex;
+    }
+    .ps-preset-item {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #D4D4D8;
+      font-family: inherit;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+      text-align: left;
+      box-sizing: border-box;
+      transition: all 0.14s ease;
+    }
+    .ps-preset-item:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: #FFFFFF;
+    }
+    .ps-preset-item.active {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(168, 85, 247, 0.16));
+      border-color: rgba(168, 85, 247, 0.42);
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+    .ps-preset-item-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .ps-preset-item-size {
+      font-size: 9.5px;
+      color: #71717A;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .ps-preset-item.active .ps-preset-item-size {
+      color: #C4B5FD;
+    }
+    .ps-empty-note {
+      font-size: 10.5px;
+      color: #71717A;
+      padding: 6px 8px;
+      line-height: 1.45;
+    }
+    .ps-preset-del {
+      border: none;
+      background: transparent;
+      color: #71717A;
+      font-size: 10px;
+      padding: 1px 4px;
+      cursor: pointer;
+      border-radius: 4px;
+      line-height: 1;
+    }
+    .ps-preset-del:hover {
+      color: #FB7185;
+      background: rgba(244, 63, 94, 0.16);
+    }
+    .ps-controls-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+      max-height: 535px;
+      padding-right: 1px;
+    }
+    .ps-bento-card {
+      background: #202024;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.15s ease;
+    }
+    .ps-bento-card:hover {
+      border-color: rgba(255, 255, 255, 0.13);
+    }
+    .ps-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #E4E4E7;
+      cursor: pointer;
+      user-select: none;
+    }
+    .ps-section-title-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ps-accent-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .ps-accent-dot.cyan { background: #38BDF8; box-shadow: 0 0 6px rgba(56, 189, 248, 0.65); }
+    .ps-accent-dot.emerald { background: #34D399; box-shadow: 0 0 6px rgba(52, 211, 153, 0.65); }
+    .ps-accent-dot.rose { background: #F472B6; box-shadow: 0 0 6px rgba(244, 114, 182, 0.65); }
+    .ps-accent-dot.violet { background: #C084FC; box-shadow: 0 0 6px rgba(192, 132, 252, 0.65); }
+    .ps-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .ps-edges-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr) 28px;
+      gap: 6px;
+      align-items: end;
+    }
+    .ps-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .ps-label {
+      font-size: 10px;
+      font-weight: 500;
+      color: #8E8E93;
+    }
+    .ps-input-box {
+      display: flex;
+      align-items: center;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: #141417;
+      padding: 0 8px;
+      gap: 6px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .ps-input-box:focus-within {
+      border-color: rgba(168, 85, 247, 0.6);
+      box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.15);
+    }
+    .ps-input-prefix {
+      font-size: 10px;
+      font-weight: 700;
+      color: #71717A;
+      user-select: none;
+    }
+    .ps-input,
+    .ps-select {
+      width: 100%;
+      min-width: 0;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: #141417;
+      color: #F4F4F5;
+      font-family: inherit;
+      font-size: 11px;
+      padding: 0 8px;
+      outline: none;
+      box-sizing: border-box;
+      font-variant-numeric: tabular-nums;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .ps-input-box .ps-input {
+      border: none;
+      background: transparent;
+      padding: 0;
+      height: 26px;
+      box-shadow: none;
+    }
+    .ps-input:focus,
+    .ps-select:focus {
+      border-color: rgba(168, 85, 247, 0.6);
+      box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.15);
+    }
+    .ps-input-box .ps-input:focus {
+      box-shadow: none;
+    }
+    .ps-link-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: #141417;
+      color: #71717A;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .ps-link-btn:hover {
+      color: #E4E4E7;
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+    .ps-link-btn.linked {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.2), rgba(168, 85, 247, 0.2));
+      border-color: rgba(168, 85, 247, 0.45);
+      color: #C4B5FD;
+    }
+    .ps-rail-footer-btn {
+      width: 100%;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(168, 85, 247, 0.08));
+      color: #7DD3FC;
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+    .ps-rail-footer-btn:hover {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(168, 85, 247, 0.14));
+      color: #E0F2FE;
+    }
+    .ps-kpi-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .ps-kpi-tile {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01)), #202024;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 9px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .ps-kpi-val {
+      font-size: 15px;
+      font-weight: 700;
+      color: #FFFFFF;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+    .ps-kpi-lbl {
+      font-size: 9.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #71717A;
+    }
+    .ps-panel-card {
+      background: #202024;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ps-panel-card.accent-gradient {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.08) 0%, rgba(168, 85, 247, 0.06) 60%, rgba(236, 72, 153, 0.04) 100%), #202024;
+      border-color: rgba(168, 85, 247, 0.24);
+    }
+    .ps-issue-item {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      text-align: left;
+      color: #F4F4F5;
+      box-sizing: border-box;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .ps-issue-item:hover {
+      border-color: rgba(168, 85, 247, 0.42);
+      background: #1C1C22;
+    }
+    .ps-issue-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-top: 4px;
+      flex-shrink: 0;
+    }
+    .ps-issue-dot.error { background: #F87171; box-shadow: 0 0 6px rgba(248, 113, 113, 0.65); }
+    .ps-issue-dot.warning { background: #FBBF24; box-shadow: 0 0 6px rgba(251, 191, 36, 0.6); }
+    .ps-issue-dot.info { background: #38BDF8; box-shadow: 0 0 6px rgba(56, 189, 248, 0.6); }
+    .ps-issue-body {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .ps-issue-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #F4F4F5;
+    }
+    .ps-issue-detail {
+      font-size: 10px;
+      color: #8E8E93;
+      line-height: 1.4;
+    }
+    .ps-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      flex-shrink: 0;
+    }
+    .ps-badge.err,
+    .ps-badge.error { background: rgba(244, 63, 94, 0.16); color: #FB7185; border: 1px solid rgba(244, 63, 94, 0.3); }
+    .ps-badge.warn,
+    .ps-badge.warning { background: rgba(245, 158, 11, 0.16); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .ps-badge.info { background: rgba(56, 189, 248, 0.16); color: #7DD3FC; border: 1px solid rgba(56, 189, 248, 0.3); }
+    .ps-badge.ok { background: rgba(16, 185, 129, 0.16); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .ps-export-chips-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .ps-export-chip {
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: #A1A1AA;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s ease;
+    }
+    .ps-export-chip:hover {
+      border-color: rgba(255, 255, 255, 0.16);
+      color: #E4E4E7;
+    }
+    .ps-export-chip.is-checked {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.11), rgba(168, 85, 247, 0.12));
+      border-color: rgba(168, 85, 247, 0.42);
+      color: #F4F4F5;
+    }
+    .ps-export-chip.span-2 {
+      grid-column: span 2;
+    }
+    .ps-proof-wrap {
+      border-radius: 10px;
+      border: 1px solid rgba(168, 85, 247, 0.24);
+      background: linear-gradient(180deg, rgba(20, 20, 23, 0.95), #141417);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .ps-proof-canvas {
+      max-width: 100%;
+      max-height: 205px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    /* =========================================================================
+       QR CODE SVG STUDIO — Figma UI3 Dark + Modern Emerald/Cyan/Violet Gradients
+       ========================================================================= */
+    .action-tile-qr {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.10) 0%, rgba(14, 165, 233, 0.08) 55%, rgba(139, 92, 246, 0.06) 100%), #262629;
+      border: 1px solid rgba(14, 165, 233, 0.28);
+    }
+    .action-tile-qr:hover {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(14, 165, 233, 0.14) 55%, rgba(139, 92, 246, 0.10) 100%), #2E2E32;
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 3px 16px rgba(14, 165, 233, 0.22);
+    }
+    .action-tile-qr .tile-icon-box {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(14, 165, 233, 0.22));
+      color: #A7F3D0;
+    }
+    .action-tile-qr:hover .tile-icon-box {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.34), rgba(14, 165, 233, 0.32));
+      color: #FFFFFF;
+    }
+    .qr-studio-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px 16px;
+      background: #18181B;
+      color: #F4F4F5;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      box-sizing: border-box;
+      animation: slideDown 0.2s ease;
+    }
+    .qr-studio-drawer.open {
+      display: flex;
+    }
+    .qr-layout-grid {
+      display: grid;
+      grid-template-columns: 232px 1fr;
+      gap: 10px;
+      align-items: start;
+    }
+    .qr-preview-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: sticky;
+      top: 0;
+    }
+    .qr-preview-card {
+      background: linear-gradient(145deg, rgba(16, 185, 129, 0.08) 0%, rgba(14, 165, 233, 0.07) 55%, rgba(139, 92, 246, 0.06) 100%), #202024;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .qr-preview-stage {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 8px;
+      background-color: #141417;
+      background-image:
+        linear-gradient(45deg, rgba(255, 255, 255, 0.04) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255, 255, 255, 0.04) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.04) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.04) 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+    .qr-preview-stage svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 4px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+    }
+    .qr-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 9.5px;
+      color: #A1A1AA;
+    }
+    .qr-meta-pill {
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #7DD3FC;
+      font-weight: 600;
+    }
+    .qr-action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .qr-btn-primary {
+      width: 100%;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.38) 0%, rgba(14, 165, 233, 0.44) 55%, rgba(139, 92, 246, 0.36) 100%), #262629;
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 2px 12px rgba(14, 165, 233, 0.22);
+      transition: all 0.15s ease;
+    }
+    .qr-btn-primary:hover:not(:disabled) {
+      border-color: rgba(125, 211, 252, 0.85);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.50) 0%, rgba(14, 165, 233, 0.56) 55%, rgba(139, 92, 246, 0.48) 100%), #2E2E34;
+      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.32);
+      transform: translateY(-0.5px);
+    }
+    .qr-btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .qr-controls-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .qr-type-tabs {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 3px;
+      padding: 3px;
+      border-radius: 8px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .qr-type-btn {
+      height: 24px;
+      padding: 0 4px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #8E8E93;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .qr-type-btn:hover:not(.active) {
+      color: #F4F4F5;
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .qr-type-btn.active {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(14, 165, 233, 0.22));
+      border-color: rgba(56, 189, 248, 0.38);
+      color: #FFFFFF;
+    }
+    .qr-textarea {
+      width: 100%;
+      min-height: 54px;
+      resize: vertical;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: #141417;
+      color: #F4F4F5;
+      font-family: inherit;
+      font-size: 11px;
+      line-height: 1.45;
+      padding: 7px 8px;
+      outline: none;
+      box-sizing: border-box;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .qr-textarea:focus {
+      border-color: rgba(56, 189, 248, 0.6);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.14);
+    }
+    .qr-seg-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 3px;
+      padding: 3px;
+      border-radius: 7px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .qr-seg-grid.cols-3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .qr-seg-btn {
+      height: 24px;
+      padding: 0 4px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #8E8E93;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .qr-seg-btn:hover:not(.active) {
+      color: #E4E4E7;
+    }
+    .qr-seg-btn.active {
+      background: #2B2B33;
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    .qr-color-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .qr-color-input {
+      width: 28px;
+      height: 28px;
+      padding: 2px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #141417;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .qr-swatch-bar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .qr-preset-swatch {
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #141417;
+      color: #D4D4D8;
+      font-family: inherit;
+      font-size: 9.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .qr-preset-swatch:hover {
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #FFFFFF;
+    }
+    .qr-swatch-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .qr-selected-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.34);
+      color: #6EE7B7;
+      font-size: 10px;
+      font-weight: 600;
+    }
+    .qr-selected-banner.visible {
+      display: flex;
+    }
   </style>
 </head>
 <body>
@@ -4610,6 +5640,43 @@
             <div class="tile-info">
               <span class="tile-title">Destroyer</span>
               <span class="tile-desc">Strip all variables &amp; styles (leave raw layers)</span>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Section 5: 🖨️ Print & Prepress -->
+      <div class="launcher-section" data-section="print">
+        <div class="launcher-section-header">🖨️ Print &amp; Prepress</div>
+        <div class="bento-grid">
+          <button id="btnPrintStudio" class="action-tile action-tile-print" onclick="openSubview('print-studio')" data-tool-name="Print Studio CMYK Bleed Crop Marks DPI PDF" data-tool-desc="CMYK PDF, bleed, crop marks, margins &amp; 300 DPI — unlimited" title="Print Studio: Create print artboards with margins, bleed &amp; crop marks, run preflight DPI checks, and export press-ready CMYK PDF">
+            <div class="tile-icon-box">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 6 2 18 2 18 9"/>
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+                <rect x="6" y="14" width="12" height="8"/>
+              </svg>
+            </div>
+            <div class="tile-info">
+              <span class="tile-title">Print Studio</span>
+              <span class="tile-desc">CMYK PDF, Bleed, Marks &amp; DPI</span>
+            </div>
+          </button>
+
+          <button id="btnQrStudio" class="action-tile action-tile-qr" onclick="openSubview('qr-studio')" data-tool-name="QR Code SVG Generator Vector URL WiFi vCard" data-tool-desc="Vector QR codes as crisp SVG on canvas &amp; download" title="QR Code SVG: Generate crisp vector QR codes with custom dots, eyes, gradients, ECC &amp; logo safe zone">
+            <div class="tile-icon-box">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1"/>
+                <rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/>
+                <path d="M14 14h3v3h-3z"/>
+                <path d="M20 14v3h-3"/>
+                <path d="M14 20h7"/>
+              </svg>
+            </div>
+            <div class="tile-info">
+              <span class="tile-title">QR Code SVG</span>
+              <span class="tile-desc">Crisp vector QR · URL, Wi-Fi, vCard</span>
             </div>
           </button>
         </div>
@@ -5370,6 +6437,685 @@
     </div>
 
     <div id="pageBgList" class="page-bg-list"></div>
+  </div>
+
+  <!-- Print Studio Drawer (Figma UI3 + Modern CMYK Gradients) -->
+  <div id="printStudioDrawer" class="print-studio-drawer">
+    <div class="ps-topbar">
+      <div class="ps-tabs" role="tablist" aria-label="Print Studio tabs">
+        <button type="button" id="psTabCreate" class="ps-tab-btn active" onclick="switchPrintStudioTab('create')">Setup</button>
+        <button type="button" id="psTabReview" class="ps-tab-btn" onclick="switchPrintStudioTab('review')">Preflight</button>
+        <button type="button" id="psTabExport" class="ps-tab-btn" onclick="switchPrintStudioTab('export')">Export</button>
+      </div>
+      <span class="ps-unlimited-pill" title="100% local press engine — unlimited exports">
+        <span class="ps-unlimited-dot"></span>
+        <span>Local Engine</span>
+      </span>
+    </div>
+
+    <!-- TAB 1: SETUP -->
+    <div id="psPanelCreate" style="display: flex; flex-direction: column; gap: 10px;">
+      <div class="ps-hero-card">
+        <div class="ps-live-preview-shell" title="Live proportional preview (Pink: Bleed · Cyan: Trim · Green: Safe Margin)">
+          <div id="psLiveSheet" class="ps-live-sheet" style="width: 22px; height: 32px;">
+            <div id="psLiveTrim" class="ps-live-trim" style="inset: 2px;"></div>
+            <div id="psLiveSafe" class="ps-live-safe" style="inset: 5px;"></div>
+          </div>
+        </div>
+        <div class="ps-doc-title-wrap">
+          <input type="text" id="psDocName" class="ps-doc-title-input" value="A4 Print" aria-label="Document or preset name" />
+          <span id="psDocMeta" class="ps-doc-meta">210×297 mm · 2551×3579 px @ 300ppi</span>
+        </div>
+        <div class="ps-doc-actions">
+          <button type="button" class="ps-btn-secondary ps-btn-icon" onclick="flipPrintDimensions()" title="Swap Width &amp; Height (Portrait / Landscape)">⇄</button>
+          <button type="button" class="ps-btn-secondary" onclick="handleSavePrintPreset()" title="Save current setup as a Custom Preset">Save</button>
+          <button type="button" id="psBtnCreate" class="ps-btn-primary" onclick="handleCreatePrintDocument()">Create</button>
+        </div>
+      </div>
+
+      <div class="ps-create-grid">
+        <div class="ps-preset-rail">
+          <div class="ps-mode-toggle">
+            <button type="button" id="psModeNew" class="ps-mode-btn active" onclick="setPrintSidebarMode('new')">Presets</button>
+            <button type="button" id="psModeRecent" class="ps-mode-btn" onclick="setPrintSidebarMode('recent')">Recent</button>
+          </div>
+          <div id="psPresetSidebar" class="ps-preset-sidebar"></div>
+          <button type="button" class="ps-rail-footer-btn" onclick="handleApplyPrintGuidesToSelected()" title="Attach margins, bleed &amp; crop marks to currently selected frame(s)">
+            <span>+ Guides to Selection</span>
+          </button>
+        </div>
+
+        <div class="ps-controls-pane">
+          <!-- Format & Scale -->
+          <div class="ps-bento-card">
+            <div class="ps-section-head">
+              <span class="ps-section-title-left"><span class="ps-accent-dot cyan"></span>Format &amp; Scale</span>
+            </div>
+            <div class="ps-grid-2">
+              <div class="ps-field">
+                <label class="ps-label" for="psWidth">Width</label>
+                <div class="ps-input-box">
+                  <span class="ps-input-prefix">W</span>
+                  <input id="psWidth" type="number" step="any" min="1" class="ps-input" value="210" oninput="handlePrintDimensionEdit()" />
+                </div>
+              </div>
+              <div class="ps-field">
+                <label class="ps-label" for="psHeight">Height</label>
+                <div class="ps-input-box">
+                  <span class="ps-input-prefix">H</span>
+                  <input id="psHeight" type="number" step="any" min="1" class="ps-input" value="297" oninput="handlePrintDimensionEdit()" />
+                </div>
+              </div>
+              <div class="ps-field">
+                <label class="ps-label" for="psUnit">Unit</label>
+                <select id="psUnit" class="ps-select" onchange="handlePrintUnitChange(this.value)">
+                  <option value="mm" selected>mm</option>
+                  <option value="cm">cm</option>
+                  <option value="in">in</option>
+                  <option value="pt">pt</option>
+                  <option value="px">px</option>
+                </select>
+              </div>
+              <div class="ps-field">
+                <label class="ps-label" for="psPages">Pages</label>
+                <input id="psPages" type="number" min="1" max="50" step="1" class="ps-input" value="1" oninput="updatePrintDocMeta()" />
+              </div>
+            </div>
+            <div class="ps-field">
+              <label class="ps-label" for="psPpi">Canvas Resolution</label>
+              <select id="psPpi" class="ps-select" onchange="updatePrintDocMeta()">
+                <option value="72">1.000× · 72 PPI (Draft)</option>
+                <option value="150">2.083× · 150 PPI (Large Format)</option>
+                <option value="300" selected>4.167× · 300 PPI (Commercial Print)</option>
+                <option value="600">8.333× · 600 PPI (Fine Art)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Safe Margins -->
+          <div class="ps-bento-card">
+            <div class="ps-section-head" onclick="togglePrintSection('margins')">
+              <span class="ps-section-title-left"><span class="ps-accent-dot emerald"></span>Safe Margins</span>
+              <span id="psSecIconMargins" style="color: #71717A;">−</span>
+            </div>
+            <div id="psSecBodyMargins">
+              <div class="ps-edges-row">
+                <div class="ps-field">
+                  <label class="ps-label" for="psMarginTop">Top</label>
+                  <input id="psMarginTop" type="number" step="any" min="0" class="ps-input" value="12" oninput="handlePrintEdgeInput('margins', 'top', this.value)" />
+                </div>
+                <div class="ps-field">
+                  <label class="ps-label" for="psMarginBottom">Bottom</label>
+                  <input id="psMarginBottom" type="number" step="any" min="0" class="ps-input" value="12" oninput="handlePrintEdgeInput('margins', 'bottom', this.value)" />
+                </div>
+                <div class="ps-field">
+                  <label class="ps-label" for="psMarginLeft">Left</label>
+                  <input id="psMarginLeft" type="number" step="any" min="0" class="ps-input" value="12" oninput="handlePrintEdgeInput('margins', 'left', this.value)" />
+                </div>
+                <div class="ps-field">
+                  <label class="ps-label" for="psMarginRight">Right</label>
+                  <input id="psMarginRight" type="number" step="any" min="0" class="ps-input" value="12" oninput="handlePrintEdgeInput('margins', 'right', this.value)" />
+                </div>
+                <button type="button" id="psMarginLinkBtn" class="ps-link-btn linked" onclick="togglePrintEdgeLink('margins')" title="Link or unlink all four margins" aria-pressed="true">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bleed & Crop Marks -->
+          <div class="ps-bento-card">
+            <div class="ps-section-head" onclick="togglePrintSection('bleed')">
+              <span class="ps-section-title-left"><span class="ps-accent-dot rose"></span>Bleed &amp; Crop Marks</span>
+              <span id="psSecIconBleed" style="color: #71717A;">−</span>
+            </div>
+            <div id="psSecBodyBleed" style="display: flex; flex-direction: column; gap: 8px;">
+              <div class="ps-edges-row">
+                <div class="ps-field">
+                  <label class="ps-label" for="psBleedTop">Top</label>
+                  <input id="psBleedTop" type="number" step="any" min="0" class="ps-input" value="3" oninput="handlePrintEdgeInput('bleed', 'top', this.value)" />
+                </div>
+                <div class="ps-field">
+                  <label class="ps-label" for="psBleedBottom">Bottom</label>
+                  <input id="psBleedBottom" type="number" step="any" min="0" class="ps-input" value="3" oninput="handlePrintEdgeInput('bleed', 'bottom', this.value)" />
+                </div>
+                <div class="ps-field">
+                  <label class="ps-label" for="psBleedLeft">Left</label>
+                  <input id="psBleedLeft" type="number" step="any" min="0" class="ps-input" value="3" oninput="handlePrintEdgeInput('bleed', 'left', this.value)" />
+                </div>
+                <div class="ps-field">
+                  <label class="ps-label" for="psBleedRight">Right</label>
+                  <input id="psBleedRight" type="number" step="any" min="0" class="ps-input" value="3" oninput="handlePrintEdgeInput('bleed', 'right', this.value)" />
+                </div>
+                <button type="button" id="psBleedLinkBtn" class="ps-link-btn linked" onclick="togglePrintEdgeLink('bleed')" title="Link or unlink all four bleed edges" aria-pressed="true">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                  </svg>
+                </button>
+              </div>
+
+              <div class="ps-grid-2">
+                <div class="ps-field">
+                  <label class="ps-label" for="psBleedMode">Bleed Mode</label>
+                  <select id="psBleedMode" class="ps-select" onchange="updatePrintDocMeta()">
+                    <option value="expand" selected>Expand Outer</option>
+                    <option value="inset">Inset Inner</option>
+                  </select>
+                </div>
+                <div class="ps-field">
+                  <label class="ps-label" for="psCropMarks">Canvas Marks</label>
+                  <select id="psCropMarks" class="ps-select" onchange="updatePrintDocMeta()">
+                    <option value="disabled" selected>None</option>
+                    <option value="corners">Corner Crops</option>
+                    <option value="registration">Crops + Registration</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="ps-grid-2">
+                <div class="ps-field">
+                  <label class="ps-label" for="psFoldGuides">Fold / Crease Guides</label>
+                  <select id="psFoldGuides" class="ps-select" onchange="togglePrintSpineControls(); updatePrintDocMeta()">
+                    <option value="none" selected>None</option>
+                    <option value="bifold">Bifold (2-Panel)</option>
+                    <option value="trifold">Trifold (3-Panel)</option>
+                    <option value="gatefold">Gatefold (4-Panel)</option>
+                    <option value="spine">Book Cover Spine</option>
+                  </select>
+                </div>
+                <div class="ps-field" id="psSpineWidthField" style="display: none;">
+                  <label class="ps-label" for="psSpineMm">Spine Width (mm)</label>
+                  <input id="psSpineMm" type="number" step="0.1" min="1" max="120" class="ps-input" value="10" oninput="updatePrintDocMeta()" />
+                </div>
+              </div>
+
+              <div id="psSpineCalcRow" class="ps-grid-2" style="display: none;">
+                <div class="ps-field">
+                  <label class="ps-label" for="psSpinePages">Interior Pages</label>
+                  <input id="psSpinePages" type="number" min="4" max="1200" step="2" class="ps-input" value="160" oninput="recalcPrintSpineMm()" />
+                </div>
+                <div class="ps-field">
+                  <label class="ps-label" for="psSpinePaper">Paper Stock</label>
+                  <select id="psSpinePaper" class="ps-select" onchange="recalcPrintSpineMm()">
+                    <option value="0.095">90 gsm Coated (~0.095 mm)</option>
+                    <option value="0.115" selected>115 gsm Coated (~0.115 mm)</option>
+                    <option value="0.135">135 gsm Matte (~0.135 mm)</option>
+                    <option value="0.155">120 gsm Uncoated (~0.155 mm)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: PREFLIGHT (REVIEW) -->
+    <div id="psPanelReview" style="display: none; flex-direction: column; gap: 10px;">
+      <div class="ps-kpi-row">
+        <div class="ps-kpi-tile">
+          <span id="psKpiFrames" class="ps-kpi-val">0</span>
+          <span class="ps-kpi-lbl">Artboards</span>
+        </div>
+        <div class="ps-kpi-tile">
+          <span id="psKpiLayers" class="ps-kpi-val">0</span>
+          <span class="ps-kpi-lbl">Scanned Layers</span>
+        </div>
+        <div class="ps-kpi-tile">
+          <span id="psKpiImages" class="ps-kpi-val">0</span>
+          <span class="ps-kpi-lbl">Raster Images</span>
+        </div>
+      </div>
+
+      <div class="ps-panel-card accent-gradient">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+          <span class="ps-section-title-left" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">
+            <span class="ps-accent-dot cyan"></span>Target Artboards
+          </span>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="ps-btn-secondary" style="height: 25px; font-size: 10.5px;" onclick="togglePrintGuidesFromUI()">Toggle Guides</button>
+            <button type="button" class="ps-btn-secondary" style="height: 25px; font-size: 10.5px;" onclick="requestPrintStudioReview()">Rescan</button>
+          </div>
+        </div>
+        <div id="psReviewFramesList" style="display: flex; flex-direction: column; gap: 6px;"></div>
+      </div>
+
+      <div class="ps-panel-card">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+          <span class="ps-section-title-left" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">
+            <span class="ps-accent-dot violet"></span>Prepress Diagnostics
+          </span>
+          <span id="psReviewSummaryBadge" class="ps-badge ok">Ready</span>
+        </div>
+        <div id="psReviewIssuesList" style="display: flex; flex-direction: column; gap: 6px; max-height: 310px; overflow-y: auto;"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: EXPORT (CMYK PDF / PNG / JPG) -->
+    <div id="psPanelExport" style="display: none; flex-direction: column; gap: 10px;">
+      <div class="ps-panel-card accent-gradient">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+          <span class="ps-section-title-left" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">
+            <span class="ps-accent-dot violet"></span>Press Output Profile
+          </span>
+          <span id="psExportTargetBadge" class="ps-badge info">0 frames ready</span>
+        </div>
+
+        <div class="ps-grid-2">
+          <div class="ps-field">
+            <label class="ps-label" for="psExportFormat">Format</label>
+            <select id="psExportFormat" class="ps-select" onchange="syncPrintExportControls()">
+              <option value="pdf" selected>Press-Ready PDF (.pdf)</option>
+              <option value="png">High-Res PNG (.png)</option>
+              <option value="jpg">High-Res JPEG (.jpg)</option>
+            </select>
+          </div>
+          <div class="ps-field">
+            <label class="ps-label" for="psExportColorSpace">Color Space</label>
+            <select id="psExportColorSpace" class="ps-select" onchange="syncPrintExportControls()">
+              <option value="cmyk" selected>CMYK (Press Output)</option>
+              <option value="rgb">RGB (Digital / Proof)</option>
+              <option value="gray">Grayscale (B&amp;W Print)</option>
+            </select>
+          </div>
+          <div class="ps-field" style="grid-column: span 2;">
+            <label class="ps-label" for="psExportPressProfile">Press &amp; Paper Profile (PDF OutputIntent + TAC)</label>
+            <select id="psExportPressProfile" class="ps-select">
+              <option value="fogra39" selected>ISO Coated v2 / FOGRA39 (TAC 300% · EU Offset)</option>
+              <option value="fogra47">PSO Uncoated / FOGRA47 (TAC 260% · Uncoated Paper)</option>
+              <option value="swop">US Web Coated SWOP v2 (TAC 300% · North America)</option>
+            </select>
+          </div>
+          <div class="ps-field">
+            <label class="ps-label" for="psExportDpi">Resolution (DPI)</label>
+            <select id="psExportDpi" class="ps-select">
+              <option value="300" selected>300 DPI (Commercial Print)</option>
+              <option value="150">150 DPI (Large Format)</option>
+              <option value="600">600 DPI (Fine Print)</option>
+              <option value="72">72 DPI (Draft Proof)</option>
+            </select>
+          </div>
+          <div class="ps-field">
+            <label class="ps-label" for="psExportJpegQuality">Raster Quality</label>
+            <select id="psExportJpegQuality" class="ps-select">
+              <option value="0.96" selected>Maximum (96%)</option>
+              <option value="0.9">High (90%)</option>
+              <option value="0.82">Balanced (82%)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ps-export-chips-grid">
+          <label class="ps-export-chip is-checked">
+            <input type="checkbox" id="psExpIncludeBleed" class="sync-checkbox" checked onchange="syncPrintExportChip(this)" />
+            <span>BleedBox &amp; TrimBox</span>
+          </label>
+          <label class="ps-export-chip is-checked">
+            <input type="checkbox" id="psExpCropMarks" class="sync-checkbox" checked onchange="syncPrintExportChip(this)" />
+            <span>Vector Crop Marks</span>
+          </label>
+          <label class="ps-export-chip">
+            <input type="checkbox" id="psExpRegistration" class="sync-checkbox" onchange="syncPrintExportChip(this)" />
+            <span>Registration Targets</span>
+          </label>
+          <label class="ps-export-chip is-checked">
+            <input type="checkbox" id="psExpHideGuides" class="sync-checkbox" checked onchange="syncPrintExportChip(this)" />
+            <span>Auto-Hide Guides</span>
+          </label>
+          <label class="ps-export-chip is-checked span-2">
+            <input type="checkbox" id="psExpPureK" class="sync-checkbox" checked onchange="syncPrintExportChip(this)" />
+            <span>Preserve pure 100% K-Black for dark neutral text</span>
+          </label>
+        </div>
+
+        <div style="display: flex; gap: 8px; padding-top: 2px;">
+          <button type="button" id="psBtnSoftProof" class="ps-btn-secondary" style="flex: 1; height: 34px;" onclick="handleRunCmykSoftProof()">
+            CMYK Soft Proof
+          </button>
+          <button type="button" id="psBtnExport" class="ps-btn-primary" style="flex: 1.6; height: 34px;" onclick="handleStartPrintExport()">
+            Export Press-Ready PDF
+          </button>
+        </div>
+        <div id="psExportStatus" style="font-size: 10.5px; color: #A1A1AA; display: none;"></div>
+      </div>
+
+      <div id="psProofContainer" class="ps-proof-wrap" style="display: none;">
+        <div style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+          <span class="ps-section-title-left" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #E4E4E7;">
+            <span class="ps-accent-dot rose"></span>CMYK Gamut Soft-Proof
+          </span>
+          <div class="ps-mode-toggle" style="width: 112px;">
+            <button type="button" id="psProofModeCmyk" class="ps-mode-btn active" onclick="renderSoftProofMode('cmyk')">CMYK</button>
+            <button type="button" id="psProofModeRgb" class="ps-mode-btn" onclick="renderSoftProofMode('rgb')">RGB</button>
+          </div>
+        </div>
+        <canvas id="psProofCanvas" class="ps-proof-canvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR Code SVG Studio Drawer (Figma UI3 Dark + Modern Gradients) -->
+  <div id="qrStudioDrawer" class="qr-studio-drawer">
+    <div id="qrSelectedBanner" class="qr-selected-banner">
+      <span id="qrSelectedLabel">Editing selected QR layer</span>
+      <button type="button" class="ps-btn-secondary" style="height: 22px; font-size: 10px; padding: 0 7px;" onclick="qrLoadFromSelected()">Load Settings</button>
+    </div>
+
+    <div class="qr-layout-grid">
+      <!-- Left Sticky Preview & Actions -->
+      <div class="qr-preview-col">
+        <div class="qr-preview-card">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+            <span class="ps-section-title-left" style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #E4E4E7;">
+              <span class="ps-accent-dot emerald"></span>Live Vector SVG
+            </span>
+            <span id="qrVersionPill" class="qr-meta-pill">v2 · 25×25</span>
+          </div>
+
+          <div id="qrPreviewStage" class="qr-preview-stage" aria-label="Live QR Code SVG preview"></div>
+
+          <div class="qr-meta-row">
+            <span id="qrCapacityInfo">ECC M · 256×256 px</span>
+            <span id="qrByteCount">0 B</span>
+          </div>
+
+          <div id="qrContrastPill" class="ps-badge ok" style="width: 100%; text-align: center; box-sizing: border-box; padding: 4px 8px; font-size: 9.5px;">
+            Contrast 18.8:1 · Scannable ✓
+          </div>
+
+          <div class="qr-action-stack">
+            <button type="button" id="qrBtnInsert" class="qr-btn-primary" onclick="handleQrInsertCanvas(false, false)">
+              <span>Insert Vector QR</span>
+            </button>
+            <button type="button" id="qrBtnInsertWithLogo" class="ps-btn-secondary" style="width: 100%; height: 28px;" onclick="handleQrInsertCanvas(false, true)" title="Auto-scales currently selected layer on canvas into the center safe cutout">
+              <span>+ Embed Selected Logo</span>
+            </button>
+            <button type="button" id="qrBtnUpdateSelected" class="ps-btn-secondary" style="width: 100%; height: 28px; display: none;" onclick="handleQrInsertCanvas(true, false)">
+              <span>Update Selected QR</span>
+            </button>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+              <button type="button" class="ps-btn-secondary" style="height: 28px;" onclick="handleQrDownloadSvg()" title="Download pure vector .svg file">
+                Download .svg
+              </button>
+              <button type="button" class="ps-btn-secondary" style="height: 28px;" onclick="handleQrCopySvg()" title="Copy raw SVG markup to clipboard">
+                Copy SVG
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Scrollable Controls -->
+      <div class="qr-controls-col">
+        <!-- Content Card -->
+        <div class="ps-bento-card">
+          <div class="ps-section-head" style="cursor: default;">
+            <span class="ps-section-title-left"><span class="ps-accent-dot cyan"></span>Content</span>
+            <div class="ps-mode-toggle" style="width: 120px;">
+              <button type="button" id="qrModeSingleBtn" class="ps-mode-btn active" onclick="setQrBatchMode(false)">Single</button>
+              <button type="button" id="qrModeBatchBtn" class="ps-mode-btn" onclick="setQrBatchMode(true)">Batch</button>
+            </div>
+          </div>
+
+          <div id="qrBatchPanel" style="display: none; flex-direction: column; gap: 6px;">
+            <label class="ps-label" for="qrBatchInput">One entry per line (`Label | URL` or plain URL/text · up to 60)</label>
+            <textarea id="qrBatchInput" class="qr-textarea" style="min-height: 76px; font-family: ui-monospace, monospace; font-size: 10.5px;" placeholder="Table 01 | https://example.com/t1&#10;Table 02 | https://example.com/t2&#10;https://meandmyfriends.pl"></textarea>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <select id="qrBatchCols" class="ps-select" style="width: 106px;">
+                <option value="2">2 Columns</option>
+                <option value="3">3 Columns</option>
+                <option value="4" selected>4 Columns</option>
+                <option value="6">6 Columns</option>
+              </select>
+              <button type="button" class="qr-btn-primary" style="height: 28px; flex: 1; font-size: 11px;" onclick="handleQrGenerateBatch()">
+                Generate Batch Grid
+              </button>
+            </div>
+          </div>
+
+          <div id="qrSinglePanel" style="display: flex; flex-direction: column; gap: 8px;">
+          <div class="qr-type-tabs" role="tablist" aria-label="QR content type">
+            <button type="button" class="qr-type-btn active" data-qr-type="url" onclick="setQrContentType('url')">URL</button>
+            <button type="button" class="qr-type-btn" data-qr-type="text" onclick="setQrContentType('text')">Text</button>
+            <button type="button" class="qr-type-btn" data-qr-type="wifi" onclick="setQrContentType('wifi')">Wi-Fi</button>
+            <button type="button" class="qr-type-btn" data-qr-type="email" onclick="setQrContentType('email')">Email</button>
+            <button type="button" class="qr-type-btn" data-qr-type="phone" onclick="setQrContentType('phone')">Phone</button>
+            <button type="button" class="qr-type-btn" data-qr-type="vcard" onclick="setQrContentType('vcard')">vCard</button>
+          </div>
+
+          <div id="qrFieldsUrl" class="ps-field">
+            <label class="ps-label" for="qrInputUrl">Website URL</label>
+            <input id="qrInputUrl" type="text" class="ps-input" value="https://meandmyfriends.pl" placeholder="https://example.com" oninput="renderQrStudioPreview()" />
+          </div>
+
+          <div id="qrFieldsText" class="ps-field" style="display: none;">
+            <label class="ps-label" for="qrInputText">Plain Text</label>
+            <textarea id="qrInputText" class="qr-textarea" placeholder="Enter any text, note, or UTF-8 message..." oninput="renderQrStudioPreview()"></textarea>
+          </div>
+
+          <div id="qrFieldsWifi" style="display: none; flex-direction: column; gap: 6px;">
+            <div class="ps-grid-2">
+              <div class="ps-field">
+                <label class="ps-label" for="qrWifiSsid">Network (SSID)</label>
+                <input id="qrWifiSsid" type="text" class="ps-input" placeholder="Office_5G" oninput="renderQrStudioPreview()" />
+              </div>
+              <div class="ps-field">
+                <label class="ps-label" for="qrWifiAuth">Security</label>
+                <select id="qrWifiAuth" class="ps-select" onchange="renderQrStudioPreview()">
+                  <option value="WPA" selected>WPA / WPA2 / WPA3</option>
+                  <option value="WEP">WEP</option>
+                  <option value="nopass">Open (No Password)</option>
+                </select>
+              </div>
+            </div>
+            <div class="ps-field">
+              <label class="ps-label" for="qrWifiPass">Password</label>
+              <input id="qrWifiPass" type="text" class="ps-input" placeholder="Network password" oninput="renderQrStudioPreview()" />
+            </div>
+          </div>
+
+          <div id="qrFieldsEmail" style="display: none; flex-direction: column; gap: 6px;">
+            <div class="ps-grid-2">
+              <div class="ps-field">
+                <label class="ps-label" for="qrEmailTo">Recipient</label>
+                <input id="qrEmailTo" type="email" class="ps-input" placeholder="hello@studio.com" oninput="renderQrStudioPreview()" />
+              </div>
+              <div class="ps-field">
+                <label class="ps-label" for="qrEmailSubject">Subject</label>
+                <input id="qrEmailSubject" type="text" class="ps-input" placeholder="Project Inquiry" oninput="renderQrStudioPreview()" />
+              </div>
+            </div>
+            <div class="ps-field">
+              <label class="ps-label" for="qrEmailBody">Message</label>
+              <input id="qrEmailBody" type="text" class="ps-input" placeholder="Optional body text" oninput="renderQrStudioPreview()" />
+            </div>
+          </div>
+
+          <div id="qrFieldsPhone" class="ps-field" style="display: none;">
+            <label class="ps-label" for="qrPhoneNum">Phone Number</label>
+            <input id="qrPhoneNum" type="tel" class="ps-input" placeholder="+48 500 000 000" oninput="renderQrStudioPreview()" />
+          </div>
+
+          <div id="qrFieldsVcard" style="display: none; flex-direction: column; gap: 6px;">
+            <div class="ps-grid-2">
+              <div class="ps-field">
+                <label class="ps-label" for="qrVcardName">Full Name</label>
+                <input id="qrVcardName" type="text" class="ps-input" placeholder="Alex Rivera" oninput="renderQrStudioPreview()" />
+              </div>
+              <div class="ps-field">
+                <label class="ps-label" for="qrVcardOrg">Company</label>
+                <input id="qrVcardOrg" type="text" class="ps-input" placeholder="Me &amp; My Friends" oninput="renderQrStudioPreview()" />
+              </div>
+              <div class="ps-field">
+                <label class="ps-label" for="qrVcardPhone">Phone</label>
+                <input id="qrVcardPhone" type="tel" class="ps-input" placeholder="+48 500 000 000" oninput="renderQrStudioPreview()" />
+              </div>
+              <div class="ps-field">
+                <label class="ps-label" for="qrVcardEmail">Email</label>
+                <input id="qrVcardEmail" type="email" class="ps-input" placeholder="alex@studio.com" oninput="renderQrStudioPreview()" />
+              </div>
+            </div>
+            <div class="ps-field">
+              <label class="ps-label" for="qrVcardUrl">Website</label>
+              <input id="qrVcardUrl" type="text" class="ps-input" placeholder="https://meandmyfriends.pl" oninput="renderQrStudioPreview()" />
+            </div>
+          </div>
+          </div>
+        </div>
+
+        <!-- Style & Modules Card -->
+        <div class="ps-bento-card">
+          <div class="ps-section-head" style="cursor: default;">
+            <span class="ps-section-title-left"><span class="ps-accent-dot violet"></span>Vector Style &amp; ECC</span>
+          </div>
+
+          <div class="ps-field">
+            <span class="ps-label">Module Pattern</span>
+            <div class="qr-seg-grid">
+              <button type="button" class="qr-seg-btn active" data-qr-module="square" onclick="setQrModuleStyle('square')">Square</button>
+              <button type="button" class="qr-seg-btn" data-qr-module="rounded" onclick="setQrModuleStyle('rounded')">Rounded</button>
+              <button type="button" class="qr-seg-btn" data-qr-module="dots" onclick="setQrModuleStyle('dots')">Dots</button>
+              <button type="button" class="qr-seg-btn" data-qr-module="fluid" onclick="setQrModuleStyle('fluid')">Fluid</button>
+            </div>
+          </div>
+
+          <div class="ps-grid-2">
+            <div class="ps-field">
+              <span class="ps-label">Finder Eyes</span>
+              <div class="qr-seg-grid cols-3">
+                <button type="button" class="qr-seg-btn active" data-qr-eye="square" onclick="setQrEyeStyle('square')">Square</button>
+                <button type="button" class="qr-seg-btn" data-qr-eye="rounded" onclick="setQrEyeStyle('rounded')">Round</button>
+                <button type="button" class="qr-seg-btn" data-qr-eye="circle" onclick="setQrEyeStyle('circle')">Circle</button>
+              </div>
+            </div>
+
+            <div class="ps-field">
+              <span class="ps-label">Error Correction</span>
+              <div class="qr-seg-grid">
+                <button type="button" class="qr-seg-btn" data-qr-ecc="L" onclick="setQrEcc('L')" title="7% recovery">L</button>
+                <button type="button" class="qr-seg-btn active" data-qr-ecc="M" onclick="setQrEcc('M')" title="15% recovery">M</button>
+                <button type="button" class="qr-seg-btn" data-qr-ecc="Q" onclick="setQrEcc('Q')" title="25% recovery">Q</button>
+                <button type="button" class="qr-seg-btn" data-qr-ecc="H" onclick="setQrEcc('H')" title="30% recovery — best for center logo">H</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ps-grid-2">
+            <div class="ps-field">
+              <label class="ps-label" for="qrLogoCutout">Center Logo Cutout</label>
+              <select id="qrLogoCutout" class="ps-select" onchange="handleQrLogoCutoutChange(this.value)">
+                <option value="none" selected>None (Full Matrix)</option>
+                <option value="small">Small Safe Zone (18%)</option>
+                <option value="medium">Medium Safe Zone (22%)</option>
+                <option value="large">Large Safe Zone (26%)</option>
+              </select>
+            </div>
+            <div class="ps-field">
+              <label class="ps-label" for="qrLayerName">Layer Name</label>
+              <input id="qrLayerName" type="text" class="ps-input" value="QR Code" placeholder="QR Code" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Colors & Dimensions Card -->
+        <div class="ps-bento-card">
+          <div class="ps-section-head" style="cursor: default;">
+            <span class="ps-section-title-left"><span class="ps-accent-dot rose"></span>Colors &amp; Geometry</span>
+          </div>
+
+          <div class="qr-swatch-bar">
+            <button type="button" class="qr-preset-swatch" onclick="applyQrColorPreset('#111114', '#FFFFFF', false, false)">
+              <span class="qr-swatch-dot" style="background:#111114;"></span>Classic
+            </button>
+            <button type="button" class="qr-preset-swatch" onclick="applyQrPrintSafePreset()" title="Pure black #000000 on white, Quiet Zone 4, ECC H">
+              <span class="qr-swatch-dot" style="background:#000000;"></span>Print 100% K
+            </button>
+            <button type="button" class="qr-preset-swatch" onclick="applyQrColorPreset('#FFFFFF', '#111114', false, false)">
+              <span class="qr-swatch-dot" style="background:#FFFFFF;"></span>Inverted
+            </button>
+            <button type="button" class="qr-preset-swatch" onclick="applyQrColorPreset('#0EA5E9', '#FFFFFF', true, false, '#8B5CF6')">
+              <span class="qr-swatch-dot" style="background:linear-gradient(135deg,#0EA5E9,#8B5CF6);"></span>Cyan–Violet
+            </button>
+            <button type="button" class="qr-preset-swatch" onclick="applyQrColorPreset('#D83B41', '#FFFFFF', false, false)">
+              <span class="qr-swatch-dot" style="background:#D83B41;"></span>Brand Red
+            </button>
+          </div>
+
+          <div class="ps-grid-2">
+            <div class="ps-field">
+              <label class="ps-label" for="qrFgColor">Foreground</label>
+              <div class="qr-color-row">
+                <input id="qrFgColor" type="color" class="qr-color-input" value="#111114" oninput="syncQrColorHex('fg', this.value)" />
+                <input id="qrFgHex" type="text" class="ps-input" value="#111114" oninput="syncQrColorPicker('fg', this.value)" />
+              </div>
+            </div>
+            <div class="ps-field">
+              <label class="ps-label" for="qrBgColor">Background</label>
+              <div class="qr-color-row">
+                <input id="qrBgColor" type="color" class="qr-color-input" value="#FFFFFF" oninput="syncQrColorHex('bg', this.value)" />
+                <input id="qrBgHex" type="text" class="ps-input" value="#FFFFFF" oninput="syncQrColorPicker('bg', this.value)" />
+              </div>
+            </div>
+          </div>
+
+          <div id="qrGradientRow" class="ps-grid-2" style="display: none;">
+            <div class="ps-field">
+              <label class="ps-label" for="qrFgColor2">Gradient End</label>
+              <div class="qr-color-row">
+                <input id="qrFgColor2" type="color" class="qr-color-input" value="#8B5CF6" oninput="syncQrColorHex('fg2', this.value)" />
+                <input id="qrFgHex2" type="text" class="ps-input" value="#8B5CF6" oninput="syncQrColorPicker('fg2', this.value)" />
+              </div>
+            </div>
+            <div class="ps-field">
+              <label class="ps-label" for="qrGradientAngle">Angle (deg)</label>
+              <input id="qrGradientAngle" type="number" min="0" max="360" step="15" class="ps-input" value="135" oninput="renderQrStudioPreview()" />
+            </div>
+          </div>
+
+          <div id="qrEyeColorRow" class="ps-field" style="display: none;">
+            <label class="ps-label" for="qrEyeColor">Custom Finder Eye Color</label>
+            <div class="qr-color-row">
+              <input id="qrEyeColor" type="color" class="qr-color-input" value="#D83B41" oninput="syncQrColorHex('eye', this.value)" />
+              <input id="qrEyeHex" type="text" class="ps-input" value="#D83B41" oninput="syncQrColorPicker('eye', this.value)" />
+            </div>
+          </div>
+
+          <div class="ps-export-chips-grid">
+            <label class="ps-export-chip">
+              <input type="checkbox" id="qrTransparentBg" class="sync-checkbox" onchange="syncPrintExportChip(this); renderQrStudioPreview()" />
+              <span>Transparent BG</span>
+            </label>
+            <label class="ps-export-chip">
+              <input type="checkbox" id="qrUseGradient" class="sync-checkbox" onchange="syncPrintExportChip(this); toggleQrGradientRow(); renderQrStudioPreview()" />
+              <span>Linear Gradient</span>
+            </label>
+            <label class="ps-export-chip span-2">
+              <input type="checkbox" id="qrCustomEyeColor" class="sync-checkbox" onchange="syncPrintExportChip(this); toggleQrEyeColorRow(); renderQrStudioPreview()" />
+              <span>Custom Finder Eye Color</span>
+            </label>
+          </div>
+
+          <div class="ps-grid-2">
+            <div class="ps-field">
+              <label class="ps-label" for="qrSizePx">Canvas Size (px)</label>
+              <input id="qrSizePx" type="number" min="48" max="4096" step="16" class="ps-input" value="256" oninput="renderQrStudioPreview()" />
+            </div>
+            <div class="ps-field">
+              <label class="ps-label" for="qrQuietZone">Quiet Zone (modules)</label>
+              <select id="qrQuietZone" class="ps-select" onchange="renderQrStudioPreview()">
+                <option value="0">0 (Edge-to-Edge)</option>
+                <option value="2" selected>2 (Compact Print)</option>
+                <option value="4">4 (ISO Standard)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Token Audit View Container -->
@@ -6556,6 +8302,8 @@
         const isPerspectiveMockupOpen = typeof perspectiveMockupDrawer !== 'undefined' && perspectiveMockupDrawer && perspectiveMockupDrawer.classList.contains('open');
         const isFontReplacerOpen = typeof fontReplacerDrawer !== 'undefined' && fontReplacerDrawer && fontReplacerDrawer.classList.contains('open');
         const isPageBgOpen = typeof pageBgDrawer !== 'undefined' && pageBgDrawer && pageBgDrawer.classList.contains('open');
+        const isPrintStudioOpen = typeof printStudioDrawer !== 'undefined' && printStudioDrawer && printStudioDrawer.classList.contains('open');
+        const isQrStudioOpen = typeof qrStudioDrawer !== 'undefined' && qrStudioDrawer && qrStudioDrawer.classList.contains('open');
         const syncModal = document.getElementById('syncComponentsModal');
         const isSyncModalOpen = syncModal && syncModal.classList.contains('active');
         const connectModalEl = document.getElementById('connectModal');
@@ -6564,7 +8312,7 @@
         const isMissingModalOpen = missingModal && missingModal.classList.contains('active');
 
         // Manage body background class to eliminate any color cutoff
-        const anyDrawerOpen = isGeneratorOpen || isAiOpen || isRetextifierOpen || isTextCaseOpen || isSmartSwapOpen || isPerspectiveMockupOpen || isFontReplacerOpen || isPageBgOpen;
+        const anyDrawerOpen = isGeneratorOpen || isAiOpen || isRetextifierOpen || isTextCaseOpen || isSmartSwapOpen || isPerspectiveMockupOpen || isFontReplacerOpen || isPageBgOpen || isPrintStudioOpen || isQrStudioOpen;
         if (anyDrawerOpen) {
           document.body.classList.add('has-drawer-open');
         } else {
@@ -6610,6 +8358,12 @@
         } else if (isPageBgOpen) {
           targetWidth = 640;
           targetHeight = 760;
+        } else if (isPrintStudioOpen) {
+          targetWidth = 640;
+          targetHeight = 740;
+        } else if (isQrStudioOpen) {
+          targetWidth = 640;
+          targetHeight = 680;
         } else {
           // Command Launcher Dashboard
           targetWidth = 640;
@@ -6638,6 +8392,8 @@
       if (typeof perspectiveMockupDrawer !== 'undefined' && perspectiveMockupDrawer) { perspectiveMockupDrawer.classList.remove('open'); if (btnPerspectiveMockup) btnPerspectiveMockup.classList.remove('active'); }
       if (typeof fontReplacerDrawer !== 'undefined' && fontReplacerDrawer) { fontReplacerDrawer.classList.remove('open'); if (btnFontReplacer) btnFontReplacer.classList.remove('active'); }
       if (typeof pageBgDrawer !== 'undefined' && pageBgDrawer) { pageBgDrawer.classList.remove('open'); if (btnMultiPageBg) btnMultiPageBg.classList.remove('active'); }
+      if (typeof printStudioDrawer !== 'undefined' && printStudioDrawer) { printStudioDrawer.classList.remove('open'); if (btnPrintStudio) btnPrintStudio.classList.remove('active'); }
+      if (typeof qrStudioDrawer !== 'undefined' && qrStudioDrawer) { qrStudioDrawer.classList.remove('open'); if (btnQrStudio) btnQrStudio.classList.remove('active'); }
 
       if (viewName === 'variables' || viewName === 'audit') {
         if (stickyHeader) stickyHeader.style.display = 'none';
@@ -6694,6 +8450,18 @@
         if (stickyIcon) stickyIcon.textContent = '🎨';
         if (stickyText) stickyText.textContent = 'Page Setup';
         initPageBackgroundView();
+      } else if (viewName === 'print-studio') {
+        if (printStudioDrawer) printStudioDrawer.classList.add('open');
+        if (btnPrintStudio) btnPrintStudio.classList.add('active');
+        if (stickyIcon) stickyIcon.textContent = '🖨️';
+        if (stickyText) stickyText.textContent = 'Print Studio';
+        initPrintStudioView();
+      } else if (viewName === 'qr-studio') {
+        if (qrStudioDrawer) qrStudioDrawer.classList.add('open');
+        if (btnQrStudio) btnQrStudio.classList.add('active');
+        if (stickyIcon) stickyIcon.textContent = '▦';
+        if (stickyText) stickyText.textContent = 'QR Code SVG';
+        initQrStudioView();
       }
 
       updateWindowSize();
@@ -6702,7 +8470,9 @@
           type: 'subview-state-change',
           retextifierOpen: viewName === 'retextifier',
           smartSwapOpen: viewName === 'smart-swap',
-          perspectiveMockupOpen: viewName === 'perspective-mockup'
+          perspectiveMockupOpen: viewName === 'perspective-mockup',
+          printStudioOpen: viewName === 'print-studio',
+          qrStudioOpen: viewName === 'qr-studio'
         }
       }, '*');
     }
@@ -6719,6 +8489,8 @@
       if (typeof perspectiveMockupDrawer !== 'undefined' && perspectiveMockupDrawer) { perspectiveMockupDrawer.classList.remove('open'); if (btnPerspectiveMockup) btnPerspectiveMockup.classList.remove('active'); }
       if (typeof fontReplacerDrawer !== 'undefined' && fontReplacerDrawer) { fontReplacerDrawer.classList.remove('open'); if (btnFontReplacer) btnFontReplacer.classList.remove('active'); }
       if (typeof pageBgDrawer !== 'undefined' && pageBgDrawer) { pageBgDrawer.classList.remove('open'); if (btnMultiPageBg) btnMultiPageBg.classList.remove('active'); }
+      if (typeof printStudioDrawer !== 'undefined' && printStudioDrawer) { printStudioDrawer.classList.remove('open'); if (btnPrintStudio) btnPrintStudio.classList.remove('active'); }
+      if (typeof qrStudioDrawer !== 'undefined' && qrStudioDrawer) { qrStudioDrawer.classList.remove('open'); if (btnQrStudio) btnQrStudio.classList.remove('active'); }
 
       closeVariablesView();
 
@@ -6731,7 +8503,9 @@
           type: 'subview-state-change',
           retextifierOpen: false,
           smartSwapOpen: false,
-          perspectiveMockupOpen: false
+          perspectiveMockupOpen: false,
+          printStudioOpen: false,
+          qrStudioOpen: false
         }
       }, '*');
     }
@@ -6777,7 +8551,9 @@
           type: 'subview-state-change',
           retextifierOpen: false,
           smartSwapOpen: false,
-          perspectiveMockupOpen: false
+          perspectiveMockupOpen: false,
+          printStudioOpen: false,
+          qrStudioOpen: false
         }
       }, '*');
       if (typeof fontReplacerDrawer !== 'undefined' && fontReplacerDrawer && fontReplacerDrawer.classList.contains('open')) {
@@ -6787,6 +8563,14 @@
       if (typeof pageBgDrawer !== 'undefined' && pageBgDrawer && pageBgDrawer.classList.contains('open')) {
         pageBgDrawer.classList.remove('open');
         if (typeof btnMultiPageBg !== 'undefined' && btnMultiPageBg) btnMultiPageBg.classList.remove('active');
+      }
+      if (typeof printStudioDrawer !== 'undefined' && printStudioDrawer && printStudioDrawer.classList.contains('open')) {
+        printStudioDrawer.classList.remove('open');
+        if (typeof btnPrintStudio !== 'undefined' && btnPrintStudio) btnPrintStudio.classList.remove('active');
+      }
+      if (typeof qrStudioDrawer !== 'undefined' && qrStudioDrawer && qrStudioDrawer.classList.contains('open')) {
+        qrStudioDrawer.classList.remove('open');
+        if (typeof btnQrStudio !== 'undefined' && btnQrStudio) btnQrStudio.classList.remove('active');
       }
 
       if (stickyHeader) stickyHeader.style.display = 'none';
@@ -11477,127 +13261,6 @@ Instructions:
     function handleAuditAutoFix(mode) {
       const targetIssues = getActiveFilteredAuditIssues();
       if (targetIssues.length === 0) return;
-      const nodeIds = Array.from(new Set(targetIssues.flatMap(i => (i.nodeIds && i.nodeIds.length > 0) ? i.nodeIds : [i.nodeId])));
-      if (nodeIds.length === 0) return;
-      parent.postMessage({
-        pluginMessage: {
-          type: 'audit-auto-fix',
-          mode: mode === 'exact' ? 'exact' : 'snap',
-          filter: currentAuditFilter || 'all',
-          scope: currentAuditScope,
-          nodeIds: nodeIds
-        }
-      }, '*');
-    }
-
-    function handleRestoreAllIgnored() {
-      if (!lastAuditResult || !lastAuditResult.issues) return;
-      const ignoredIssues = lastAuditResult.issues.filter(i => !!i.isIgnored);
-      const allIgnoredNodeIds = Array.from(new Set(ignoredIssues.flatMap(i => (i.nodeIds && i.nodeIds.length > 0) ? i.nodeIds : [i.nodeId])));
-      if (allIgnoredNodeIds.length === 0) return;
-      parent.postMessage({
-        pluginMessage: {
-          type: 'restore-all-audit-ignored',
-          nodeIds: allIgnoredNodeIds,
-          scope: currentAuditScope
-        }
-      }, '*');
-    }
-
-    function renderAuditResults(data) {
-      const summary = data.summary || {
-        totalIssues: 0,
-        unboundCount: 0,
-        missingCount: 0,
-        gapCount: 0,
-        paddingCount: 0,
-        radiusCount: 0,
-        colorCount: 0,
-        scannedNodesCount: 0,
-        scope: currentAuditScope,
-        activeCount: 0,
-        ignoredCount: 0,
-      };
-      const issues = data.issues || [];
-      const activeIssues = issues.filter(i => !i.isIgnored);
-      const ignoredIssues = issues.filter(i => !!i.isIgnored);
-
-      const auditList = document.getElementById('auditList');
-      const badge = document.getElementById('auditIssueBadge');
-      const statusText = document.getElementById('auditSummaryStatus');
-      const badgeUnbound = document.getElementById('auditSummaryBadgeUnbound');
-      const badgeMissing = document.getElementById('auditSummaryBadgeMissing');
-      const badgeForeign = document.getElementById('auditSummaryBadgeForeign');
-      const btnSelectAll = document.getElementById('btnSelectAllIssues');
-      const autoFixBanner = document.getElementById('auditAutoFixBanner');
-
-      renderTrustedLibrariesBar(data.trustedLibraries || []);
-
-      // Update badge on Audit tab (only active issues count)
-      if (badge) {
-        badge.textContent = `${activeIssues.length}`;
-        badge.style.display = activeIssues.length > 0 ? 'inline-block' : 'none';
-      }
-
-      // Update subtabs count
-      const subtabActiveCount = document.getElementById('auditSubtabActiveCount');
-      const subtabIgnoredCount = document.getElementById('auditSubtabIgnoredCount');
-      if (subtabActiveCount) subtabActiveCount.textContent = `${activeIssues.length}`;
-      if (subtabIgnoredCount) subtabIgnoredCount.textContent = `${ignoredIssues.length}`;
-
-      const btnRestoreAll = document.getElementById('btnRestoreAllIgnored');
-      if (btnRestoreAll) {
-        btnRestoreAll.style.display = (currentAuditSubtab === 'ignored' && ignoredIssues.length > 0) ? 'inline-flex' : 'none';
-      }
-
-      // Update Summary Header
-      if (data.emptyReason === 'no-selection') {
-        if (statusText) statusText.textContent = 'No selection on canvas';
-        if (badgeUnbound) badgeUnbound.style.display = 'none';
-        if (badgeMissing) badgeMissing.style.display = 'none';
-        if (badgeForeign) badgeForeign.style.display = 'none';
-        if (btnSelectAll) btnSelectAll.style.display = 'none';
-        if (autoFixBanner) autoFixBanner.style.display = 'none';
-        if (auditList) {
-          auditList.innerHTML = `
-            <div class="empty-state">
-              <h3>No layers selected</h3>
-              <p>Select one or more components or frames on canvas to audit, or switch to Page scope.</p>
-              <button class="mamf-btn mamf-btn-secondary" onclick="switchAuditScope('page')" style="margin-top: 10px; height: 28px; padding: 0 12px; font-size: 11px;">
-                Switch to Page Scope 📄
-              </button>
-            </div>
-          `;
-        }
-        return;
-      }
-
-      if (activeIssues.length === 0) {
-        if (statusText) {
-          if (ignoredIssues.length > 0) {
-            statusText.innerHTML = `<span style="color: var(--status-green);">✓ 100% Compliant</span> <span style="font-size: 10px; color: var(--figma-color-text-secondary);">(${ignoredIssues.length} ignored)</span>`;
-          } else {
-            statusText.innerHTML = '<span style="color: var(--status-green);">✓ 100% Token Compliant</span>';
-          }
-        }
-        if (badgeUnbound) badgeUnbound.style.display = 'none';
-        if (badgeMissing) badgeMissing.style.display = 'none';
-        if (badgeForeign) badgeForeign.style.display = 'none';
-      } else {
-        if (statusText) {
-          const totalActiveOccurrences = activeIssues.reduce((acc, cur) => acc + (cur.count || 1), 0);
-          if (totalActiveOccurrences > activeIssues.length) {
-            statusText.innerHTML = `<span style="color: var(--status-red);">${totalActiveOccurrences} Issues in ${activeIssues.length} ${activeIssues.length === 1 ? 'group' : 'groups'} (${summary.scannedNodesCount} layers)</span>`;
-          } else {
-            statusText.innerHTML = `<span style="color: var(--status-red);">${activeIssues.length} ${activeIssues.length === 1 ? 'Issue' : 'Issues'} (${summary.scannedNodesCount} layers)</span>`;
-          }
-        }
-        const activeUnbound = activeIssues.filter(i => i.issueType === 'unbound').length;
-        const activeMissing = activeIssues.filter(i => i.issueType === 'missing').length;
-        const activeForeign = activeIssues.filter(i => i.issueType === 'foreign').length;
-
-        if (badgeUnbound) {
-          badgeUnbound.textContent = `${activeUnbound} Unbound`;
           badgeUnbound.style.display = activeUnbound > 0 ? 'inline-flex' : 'none';
         }
         if (badgeMissing) {
@@ -12269,6 +13932,31 @@ Instructions:
         handlePerspectiveMockupComplete(msg);
       } else if (msg.type === 'perspective-mockup-error') {
         handlePerspectiveMockupError(msg.error);
+      } else if (msg.type === 'print-studio-state') {
+        handlePrintStudioState(msg);
+      } else if (msg.type === 'print-studio-created') {
+        handlePrintStudioCreated(msg);
+      } else if (msg.type === 'print-studio-presets-updated') {
+        handlePrintPresetsUpdated(msg.customPresets || []);
+      } else if (msg.type === 'print-studio-review-data') {
+        handlePrintStudioReviewData(msg.review);
+      } else if (msg.type === 'print-studio-export-ready') {
+        handlePrintStudioExportReady(msg);
+      } else if (msg.type === 'print-studio-export-error') {
+        handlePrintStudioExportError(msg.error);
+      } else if (msg.type === 'print-studio-error') {
+        setPrintExportBusy(false);
+        showToast(`Print Studio error: ${msg.error || 'Unknown error'}`, true, 4000);
+      } else if (msg.type === 'qr-studio-selection') {
+        handleQrStudioSelection(msg.selectedQr || null);
+      } else if (msg.type === 'qr-studio-inserted') {
+        handleQrStudioInserted(msg.result);
+      } else if (msg.type === 'qr-studio-batch-inserted') {
+        if (msg.result) {
+          showToast(`Generated ${msg.result.count} vector QR code${msg.result.count === 1 ? '' : 's'} on canvas ✨`, false, 3000);
+        }
+      } else if (msg.type === 'qr-studio-error') {
+        showToast(`QR Studio error: ${msg.error || 'Unknown error'}`, true, 4000);
       } else if (msg.type === 'destroyer-complete') {
         const destroyerBtn = document.getElementById('btnDestroyer');
         if (destroyerBtn) destroyerBtn.disabled = false;
@@ -13094,6 +14782,2347 @@ Instructions:
           }
         }
       });
+    }
+
+    // =========================================================================
+    // PRINT STUDIO (CMYK, BLEED, CROP MARKS, PREFLIGHT, PRESS-READY PDF ENGINE)
+    // =========================================================================
+    const printStudioDrawer = document.getElementById('printStudioDrawer');
+    const btnPrintStudio = document.getElementById('btnPrintStudio');
+
+    const PRINT_BUILTIN_PRESETS = [
+      {
+        category: 'Popular',
+        items: [
+          { id: 'pop-a4', name: 'A4', width: 210, height: 297, unit: 'mm', margin: 12, bleed: 3, ppi: 300 },
+          { id: 'pop-a5', name: 'A5', width: 148, height: 210, unit: 'mm', margin: 10, bleed: 3, ppi: 300 },
+          { id: 'pop-letter', name: 'US Letter', width: 8.5, height: 11, unit: 'in', margin: 0.5, bleed: 0.125, ppi: 300 },
+          { id: 'pop-bc-eu', name: 'Business Card (EU)', width: 85, height: 55, unit: 'mm', margin: 5, bleed: 3, ppi: 300 },
+          { id: 'pop-bc-us', name: 'Business Card (US)', width: 3.5, height: 2, unit: 'in', margin: 0.2, bleed: 0.125, ppi: 300 },
+          { id: 'pop-postcard', name: 'Postcard', width: 100, height: 150, unit: 'mm', margin: 12, bleed: 3, ppi: 300 },
+          { id: 'pop-dl', name: 'DL Flyer', width: 99, height: 210, unit: 'mm', margin: 10, bleed: 3, ppi: 300 },
+          { id: 'pop-square', name: 'Square Brochure', width: 210, height: 210, unit: 'mm', margin: 12, bleed: 3, ppi: 300 }
+        ]
+      },
+      {
+        category: 'ANSI (North America)',
+        items: [
+          { id: 'ansi-letter', name: 'ANSI A · Letter', width: 8.5, height: 11, unit: 'in', margin: 0.5, bleed: 0.125, ppi: 300 },
+          { id: 'ansi-legal', name: 'Legal', width: 8.5, height: 14, unit: 'in', margin: 0.5, bleed: 0.125, ppi: 300 },
+          { id: 'ansi-tabloid', name: 'ANSI B · Tabloid', width: 11, height: 17, unit: 'in', margin: 0.5, bleed: 0.125, ppi: 300 },
+          { id: 'ansi-half', name: 'Half Letter', width: 5.5, height: 8.5, unit: 'in', margin: 0.375, bleed: 0.125, ppi: 300 },
+          { id: 'ansi-c', name: 'ANSI C', width: 17, height: 22, unit: 'in', margin: 0.5, bleed: 0.125, ppi: 150 },
+          { id: 'ansi-d', name: 'ANSI D', width: 22, height: 34, unit: 'in', margin: 0.75, bleed: 0.125, ppi: 150 },
+          { id: 'ansi-poster-18', name: 'Poster 18×24', width: 18, height: 24, unit: 'in', margin: 0.75, bleed: 0.125, ppi: 150 },
+          { id: 'ansi-poster-24', name: 'Poster 24×36', width: 24, height: 36, unit: 'in', margin: 1, bleed: 0.125, ppi: 150 }
+        ]
+      },
+      {
+        category: 'ISO (International)',
+        items: [
+          { id: 'iso-a0', name: 'A0', width: 841, height: 1189, unit: 'mm', margin: 20, bleed: 5, ppi: 150 },
+          { id: 'iso-a1', name: 'A1', width: 594, height: 841, unit: 'mm', margin: 18, bleed: 5, ppi: 150 },
+          { id: 'iso-a2', name: 'A2', width: 420, height: 594, unit: 'mm', margin: 15, bleed: 3, ppi: 300 },
+          { id: 'iso-a3', name: 'A3', width: 297, height: 420, unit: 'mm', margin: 15, bleed: 3, ppi: 300 },
+          { id: 'iso-a4', name: 'A4', width: 210, height: 297, unit: 'mm', margin: 12, bleed: 3, ppi: 300 },
+          { id: 'iso-a5', name: 'A5', width: 148, height: 210, unit: 'mm', margin: 10, bleed: 3, ppi: 300 },
+          { id: 'iso-a6', name: 'A6', width: 105, height: 148, unit: 'mm', margin: 8, bleed: 3, ppi: 300 },
+          { id: 'iso-a7', name: 'A7', width: 74, height: 105, unit: 'mm', margin: 6, bleed: 3, ppi: 300 },
+          { id: 'iso-b4', name: 'B4', width: 250, height: 353, unit: 'mm', margin: 12, bleed: 3, ppi: 300 },
+          { id: 'iso-b5', name: 'B5', width: 176, height: 250, unit: 'mm', margin: 10, bleed: 3, ppi: 300 },
+          { id: 'iso-b2', name: 'B2 Poster', width: 500, height: 707, unit: 'mm', margin: 18, bleed: 5, ppi: 150 },
+          { id: 'iso-b1', name: 'B1 Poster', width: 707, height: 1000, unit: 'mm', margin: 20, bleed: 5, ppi: 150 },
+          { id: 'iso-c5', name: 'C5 Envelope', width: 162, height: 229, unit: 'mm', margin: 10, bleed: 3, ppi: 300 },
+          { id: 'iso-dl-env', name: 'DL Envelope', width: 110, height: 220, unit: 'mm', margin: 10, bleed: 3, ppi: 300 }
+        ]
+      },
+      {
+        category: 'Miscellaneous',
+        items: [
+          { id: 'misc-rollup', name: 'Roll-Up Banner', width: 850, height: 2000, unit: 'mm', margin: 30, bleed: 10, ppi: 150 },
+          { id: 'misc-vinyl', name: 'Vinyl LP Sleeve', width: 315, height: 315, unit: 'mm', margin: 12, bleed: 5, ppi: 300 },
+          { id: 'misc-cd', name: 'CD Booklet Cover', width: 120, height: 120, unit: 'mm', margin: 6, bleed: 3, ppi: 300 },
+          { id: 'misc-trifold', name: 'A4 Trifold (Landscape)', width: 297, height: 210, unit: 'mm', margin: 10, bleed: 3, ppi: 300 },
+          { id: 'misc-bookmark', name: 'Bookmark', width: 50, height: 150, unit: 'mm', margin: 5, bleed: 3, ppi: 300 },
+          { id: 'misc-ticket', name: 'Event Ticket', width: 210, height: 70, unit: 'mm', margin: 6, bleed: 3, ppi: 300 },
+          { id: 'misc-door', name: 'Door Hanger', width: 105, height: 280, unit: 'mm', margin: 10, bleed: 3, ppi: 300 },
+          { id: 'misc-sticker', name: 'Square Sticker', width: 75, height: 75, unit: 'mm', margin: 5, bleed: 3, ppi: 300 }
+        ]
+      }
+    ];
+
+    const printStudioState = {
+      activeTab: 'create',
+      sidebarMode: 'new',
+      selectedPresetId: 'pop-a4',
+      openCategories: {
+        'Popular': true,
+        'ANSI (North America)': false,
+        'ISO (International)': false,
+        'Miscellaneous': false,
+        'Custom Presets': true
+      },
+      marginsLinked: true,
+      bleedLinked: true,
+      currentUnit: 'mm',
+      customPresets: [],
+      recentConfigs: [],
+      review: null,
+      softProofBitmap: null,
+      softProofMode: 'cmyk',
+      isBusy: false
+    };
+
+    function psEscapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function psRound(n, digits = 2) {
+      const f = Math.pow(10, digits);
+      return Math.round((Number(n) || 0) * f) / f;
+    }
+
+    function psUnitToMm(val, unit, ppi) {
+      const v = Number(val) || 0;
+      const d = Math.max(1, Number(ppi) || 300);
+      if (unit === 'cm') return v * 10;
+      if (unit === 'in') return v * 25.4;
+      if (unit === 'pt') return (v / 72) * 25.4;
+      if (unit === 'px') return (v / d) * 25.4;
+      return v;
+    }
+
+    function psMmToUnit(mm, unit, ppi) {
+      const m = Number(mm) || 0;
+      const d = Math.max(1, Number(ppi) || 300);
+      if (unit === 'cm') return psRound(m / 10, 2);
+      if (unit === 'in') return psRound(m / 25.4, 3);
+      if (unit === 'pt') return psRound((m / 25.4) * 72, 1);
+      if (unit === 'px') return Math.round((m / 25.4) * d);
+      return psRound(m, 2);
+    }
+
+    function psMmToPx(mm, ppi) {
+      return ((Number(mm) || 0) / 25.4) * Math.max(1, Number(ppi) || 300);
+    }
+
+    function initPrintStudioView() {
+      renderPrintPresetSidebar();
+      updatePrintDocMeta();
+      syncPrintExportControls();
+      parent.postMessage({ pluginMessage: { type: 'print-studio-init' } }, '*');
+    }
+
+    function switchPrintStudioTab(tab) {
+      printStudioState.activeTab = tab;
+      const tabs = ['create', 'review', 'export'];
+      tabs.forEach((t) => {
+        const btn = document.getElementById('psTab' + t.charAt(0).toUpperCase() + t.slice(1));
+        const panel = document.getElementById('psPanel' + t.charAt(0).toUpperCase() + t.slice(1));
+        if (btn) btn.classList.toggle('active', t === tab);
+        if (panel) panel.style.display = t === tab ? 'flex' : 'none';
+      });
+      if (tab === 'review' || tab === 'export') {
+        requestPrintStudioReview();
+      }
+      updateWindowSize();
+    }
+
+    function setPrintSidebarMode(mode) {
+      printStudioState.sidebarMode = mode === 'recent' ? 'recent' : 'new';
+      const btnNew = document.getElementById('psModeNew');
+      const btnRecent = document.getElementById('psModeRecent');
+      if (btnNew) btnNew.classList.toggle('active', printStudioState.sidebarMode === 'new');
+      if (btnRecent) btnRecent.classList.toggle('active', printStudioState.sidebarMode === 'recent');
+      renderPrintPresetSidebar();
+    }
+
+    function togglePrintCategory(cat) {
+      printStudioState.openCategories[cat] = !printStudioState.openCategories[cat];
+      renderPrintPresetSidebar();
+    }
+
+    function renderPrintPresetSidebar() {
+      const container = document.getElementById('psPresetSidebar');
+      if (!container) return;
+
+      if (printStudioState.sidebarMode === 'recent') {
+        const recents = printStudioState.recentConfigs || [];
+        if (recents.length === 0) {
+          container.innerHTML = '<div class="ps-empty-note" style="padding: 12px 8px;">No recent print documents yet.<br>Create an artboard to populate recent setups.</div>';
+          return;
+        }
+        container.innerHTML = recents.map((item, idx) => {
+          const isActive = printStudioState.selectedPresetId === item.id;
+          return `
+            <button type="button" class="ps-preset-item${isActive ? ' active' : ''}" onclick="applyPrintRecentByIndex(${idx})">
+              <span class="ps-preset-item-name">${psEscapeHtml(item.name || 'Custom')}</span>
+              <span class="ps-preset-item-size">${psRound(item.width, 2)}×${psRound(item.height, 2)} ${psEscapeHtml(item.unit || 'mm')}</span>
+            </button>
+          `;
+        }).join('');
+        return;
+      }
+
+      const chunks = [];
+      PRINT_BUILTIN_PRESETS.forEach((group, gIdx) => {
+        const isOpen = Boolean(printStudioState.openCategories[group.category]);
+        chunks.push(`
+          <div class="ps-cat-group">
+            <button type="button" class="ps-cat-header${isOpen ? ' open' : ''}" onclick="togglePrintCategory('${psEscapeHtml(group.category)}')">
+              <span>${psEscapeHtml(group.category)}</span>
+              <span class="ps-cat-chevron">${isOpen ? '⌄' : '›'}</span>
+            </button>
+            <div class="ps-cat-items${isOpen ? ' open' : ''}">
+              ${group.items.map((item, iIdx) => {
+                const isActive = printStudioState.selectedPresetId === item.id;
+                return `
+                  <button type="button" class="ps-preset-item${isActive ? ' active' : ''}" onclick="applyPrintBuiltinPreset(${gIdx}, ${iIdx})">
+                    <span class="ps-preset-item-name">${psEscapeHtml(item.name)}</span>
+                    <span class="ps-preset-item-size">${item.width}×${item.height} ${psEscapeHtml(item.unit)}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `);
+      });
+
+      const customOpen = Boolean(printStudioState.openCategories['Custom Presets']);
+      const customs = printStudioState.customPresets || [];
+      chunks.push(`
+        <div class="ps-cat-group">
+          <button type="button" class="ps-cat-header${customOpen ? ' open' : ''}" onclick="togglePrintCategory('Custom Presets')">
+            <span>Custom Presets</span>
+            <span class="ps-cat-chevron">${customOpen ? '⌄' : '›'}</span>
+          </button>
+          <div class="ps-cat-items${customOpen ? ' open' : ''}">
+            ${customs.length === 0
+              ? '<div class="ps-empty-note">No Custom Presets</div>'
+              : customs.map((item, cIdx) => {
+                  const isActive = printStudioState.selectedPresetId === item.id;
+                  return `
+                    <div class="ps-preset-item${isActive ? ' active' : ''}" onclick="applyPrintCustomPresetByIndex(${cIdx})">
+                      <span class="ps-preset-item-name">${psEscapeHtml(item.name)}</span>
+                      <span style="display:flex;align-items:center;gap:4px;">
+                        <span class="ps-preset-item-size">${psRound(item.width, 2)}×${psRound(item.height, 2)} ${psEscapeHtml(item.unit || 'mm')}</span>
+                        <button type="button" class="ps-preset-del" title="Delete preset" onclick="event.stopPropagation(); deletePrintCustomPresetUI('${psEscapeHtml(item.id)}')">✕</button>
+                      </span>
+                    </div>
+                  `;
+                }).join('')
+            }
+          </div>
+        </div>
+      `);
+
+      container.innerHTML = chunks.join('');
+    }
+
+    function applyPrintBuiltinPreset(groupIdx, itemIdx) {
+      const group = PRINT_BUILTIN_PRESETS[groupIdx];
+      if (!group || !group.items[itemIdx]) return;
+      const p = group.items[itemIdx];
+      printStudioState.selectedPresetId = p.id;
+      applyPrintConfigToUI({
+        name: p.name,
+        width: p.width,
+        height: p.height,
+        unit: p.unit,
+        pages: Number(document.getElementById('psPages')?.value || 1),
+        margins: { top: p.margin, bottom: p.margin, left: p.margin, right: p.margin, linked: true },
+        bleed: { top: p.bleed, bottom: p.bleed, left: p.bleed, right: p.bleed, linked: true },
+        bleedMode: document.getElementById('psBleedMode')?.value || 'expand',
+        cropMarks: document.getElementById('psCropMarks')?.value || 'disabled',
+        ppi: p.ppi || 300
+      });
+      renderPrintPresetSidebar();
+    }
+
+    function applyPrintCustomPresetByIndex(idx) {
+      const p = (printStudioState.customPresets || [])[idx];
+      if (!p) return;
+      printStudioState.selectedPresetId = p.id;
+      applyPrintConfigToUI(p);
+      renderPrintPresetSidebar();
+    }
+
+    function applyPrintRecentByIndex(idx) {
+      const p = (printStudioState.recentConfigs || [])[idx];
+      if (!p) return;
+      printStudioState.selectedPresetId = p.id;
+      applyPrintConfigToUI(p);
+      renderPrintPresetSidebar();
+    }
+
+    function applyPrintConfigToUI(cfg) {
+      const setVal = (id, v) => {
+        const el = document.getElementById(id);
+        if (el && v !== undefined && v !== null) el.value = String(v);
+      };
+      const unit = cfg.unit || 'mm';
+      printStudioState.currentUnit = unit;
+      setVal('psDocName', cfg.name || 'Custom');
+      setVal('psWidth', psRound(cfg.width, 3));
+      setVal('psHeight', psRound(cfg.height, 3));
+      setVal('psUnit', unit);
+      setVal('psPages', Math.max(1, Math.min(50, Math.round(Number(cfg.pages || 1)))));
+
+      const m = cfg.margins || { top: 12, bottom: 12, left: 12, right: 12, linked: true };
+      setVal('psMarginTop', psRound(m.top, 3));
+      setVal('psMarginBottom', psRound(m.bottom, 3));
+      setVal('psMarginLeft', psRound(m.left, 3));
+      setVal('psMarginRight', psRound(m.right, 3));
+      printStudioState.marginsLinked = m.linked !== false;
+      syncPrintLinkButton('margins');
+
+      const b = cfg.bleed || { top: 3, bottom: 3, left: 3, right: 3, linked: true };
+      setVal('psBleedTop', psRound(b.top, 3));
+      setVal('psBleedBottom', psRound(b.bottom, 3));
+      setVal('psBleedLeft', psRound(b.left, 3));
+      setVal('psBleedRight', psRound(b.right, 3));
+      printStudioState.bleedLinked = b.linked !== false;
+      syncPrintLinkButton('bleed');
+
+      setVal('psBleedMode', cfg.bleedMode === 'inset' ? 'inset' : 'expand');
+      setVal('psCropMarks', cfg.cropMarks || 'disabled');
+      setVal('psFoldGuides', cfg.foldGuides || 'none');
+      if (cfg.spineMm !== undefined) setVal('psSpineMm', psRound(cfg.spineMm, 2));
+      togglePrintSpineControls();
+      setVal('psPpi', String(cfg.ppi || 300));
+      updatePrintDocMeta();
+    }
+
+    function togglePrintSpineControls() {
+      const mode = document.getElementById('psFoldGuides')?.value || 'none';
+      const isSpine = mode === 'spine';
+      const wField = document.getElementById('psSpineWidthField');
+      const calcRow = document.getElementById('psSpineCalcRow');
+      if (wField) wField.style.display = isSpine ? 'flex' : 'none';
+      if (calcRow) calcRow.style.display = isSpine ? 'grid' : 'none';
+    }
+
+    function recalcPrintSpineMm() {
+      const pages = Math.max(4, Number(document.getElementById('psSpinePages')?.value || 160));
+      const caliper = Number(document.getElementById('psSpinePaper')?.value || 0.115);
+      const spineMm = psRound((pages / 2) * caliper + 0.5, 1);
+      const spineEl = document.getElementById('psSpineMm');
+      if (spineEl) spineEl.value = String(spineMm);
+      updatePrintDocMeta();
+    }
+
+    function syncPrintLinkButton(group) {
+      const isMargins = group === 'margins';
+      const linked = isMargins ? printStudioState.marginsLinked : printStudioState.bleedLinked;
+      const btn = document.getElementById(isMargins ? 'psMarginLinkBtn' : 'psBleedLinkBtn');
+      if (btn) {
+        btn.classList.toggle('linked', linked);
+        btn.setAttribute('aria-pressed', linked ? 'true' : 'false');
+      }
+    }
+
+    function togglePrintEdgeLink(group) {
+      if (group === 'margins') {
+        printStudioState.marginsLinked = !printStudioState.marginsLinked;
+        syncPrintLinkButton('margins');
+        if (printStudioState.marginsLinked) {
+          const topVal = document.getElementById('psMarginTop')?.value ?? '0';
+          handlePrintEdgeInput('margins', 'top', topVal);
+        }
+      } else {
+        printStudioState.bleedLinked = !printStudioState.bleedLinked;
+        syncPrintLinkButton('bleed');
+        if (printStudioState.bleedLinked) {
+          const topVal = document.getElementById('psBleedTop')?.value ?? '0';
+          handlePrintEdgeInput('bleed', 'top', topVal);
+        }
+      }
+    }
+
+    function handlePrintEdgeInput(group, side, rawValue) {
+      const linked = group === 'margins' ? printStudioState.marginsLinked : printStudioState.bleedLinked;
+      const prefix = group === 'margins' ? 'psMargin' : 'psBleed';
+      if (linked) {
+        ['Top', 'Bottom', 'Left', 'Right'].forEach((s) => {
+          if (s.toLowerCase() !== side) {
+            const el = document.getElementById(prefix + s);
+            if (el) el.value = rawValue;
+          }
+        });
+      }
+      updatePrintDocMeta();
+    }
+
+    function togglePrintSection(section) {
+      const map = {
+        margins: ['psSecBodyMargins', 'psSecIconMargins'],
+        bleed: ['psSecBodyBleed', 'psSecIconBleed'],
+        advanced: ['psSecBodyAdvanced', 'psSecIconAdvanced']
+      };
+      const pair = map[section];
+      if (!pair) return;
+      const body = document.getElementById(pair[0]);
+      const icon = document.getElementById(pair[1]);
+      if (!body || !icon) return;
+      const isHidden = body.style.display === 'none';
+      body.style.display = isHidden ? (section === 'bleed' ? 'flex' : 'block') : 'none';
+      icon.textContent = isHidden ? '−' : '+';
+    }
+
+    function flipPrintDimensions() {
+      const wEl = document.getElementById('psWidth');
+      const hEl = document.getElementById('psHeight');
+      if (!wEl || !hEl) return;
+      const prevW = wEl.value;
+      wEl.value = hEl.value;
+      hEl.value = prevW;
+      updatePrintDocMeta();
+    }
+
+    function handlePrintDimensionEdit() {
+      printStudioState.selectedPresetId = null;
+      const nameEl = document.getElementById('psDocName');
+      if (nameEl && !nameEl.value.trim()) nameEl.value = 'Custom';
+      updatePrintDocMeta();
+      renderPrintPresetSidebar();
+    }
+
+    function handlePrintUnitChange(newUnit) {
+      const oldUnit = printStudioState.currentUnit || 'mm';
+      if (oldUnit === newUnit) {
+        updatePrintDocMeta();
+        return;
+      }
+      const ppi = Number(document.getElementById('psPpi')?.value || 300);
+      const ids = [
+        'psWidth', 'psHeight',
+        'psMarginTop', 'psMarginBottom', 'psMarginLeft', 'psMarginRight',
+        'psBleedTop', 'psBleedBottom', 'psBleedLeft', 'psBleedRight'
+      ];
+      ids.forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const mm = psUnitToMm(Number(el.value || 0), oldUnit, ppi);
+        el.value = String(psMmToUnit(mm, newUnit, ppi));
+      });
+      printStudioState.currentUnit = newUnit;
+      updatePrintDocMeta();
+    }
+
+    function collectPrintConfigFromUI() {
+      const num = (id, fb) => {
+        const v = Number(document.getElementById(id)?.value);
+        return Number.isFinite(v) ? v : fb;
+      };
+      const unit = document.getElementById('psUnit')?.value || 'mm';
+      return {
+        name: (document.getElementById('psDocName')?.value || 'Custom').trim() || 'Custom',
+        width: Math.max(1, num('psWidth', 100)),
+        height: Math.max(1, num('psHeight', 150)),
+        unit,
+        pages: Math.max(1, Math.min(50, Math.round(num('psPages', 1)))),
+        margins: {
+          top: Math.max(0, num('psMarginTop', 0)),
+          bottom: Math.max(0, num('psMarginBottom', 0)),
+          left: Math.max(0, num('psMarginLeft', 0)),
+          right: Math.max(0, num('psMarginRight', 0)),
+          linked: printStudioState.marginsLinked
+        },
+        bleed: {
+          top: Math.max(0, num('psBleedTop', 0)),
+          bottom: Math.max(0, num('psBleedBottom', 0)),
+          left: Math.max(0, num('psBleedLeft', 0)),
+          right: Math.max(0, num('psBleedRight', 0)),
+          linked: printStudioState.bleedLinked
+        },
+        bleedMode: document.getElementById('psBleedMode')?.value === 'inset' ? 'inset' : 'expand',
+        cropMarks: document.getElementById('psCropMarks')?.value || 'disabled',
+        foldGuides: document.getElementById('psFoldGuides')?.value || 'none',
+        spineMm: Math.max(0, num('psSpineMm', 10)),
+        ppi: Math.max(72, num('psPpi', 300))
+      };
+    }
+
+    function updatePrintDocMeta() {
+      const metaEl = document.getElementById('psDocMeta');
+      const cfg = collectPrintConfigFromUI();
+      const wMm = psUnitToMm(cfg.width, cfg.unit, cfg.ppi);
+      const hMm = psUnitToMm(cfg.height, cfg.unit, cfg.ppi);
+      const blLeftMm = psUnitToMm(cfg.bleed.left, cfg.unit, cfg.ppi);
+      const blRightMm = psUnitToMm(cfg.bleed.right, cfg.unit, cfg.ppi);
+      const blTopMm = psUnitToMm(cfg.bleed.top, cfg.unit, cfg.ppi);
+      const blBottomMm = psUnitToMm(cfg.bleed.bottom, cfg.unit, cfg.ppi);
+
+      const frameWMm = cfg.bleedMode === 'expand' ? wMm + blLeftMm + blRightMm : wMm;
+      const frameHMm = cfg.bleedMode === 'expand' ? hMm + blTopMm + blBottomMm : hMm;
+      const pxW = Math.max(1, Math.round(psMmToPx(frameWMm, cfg.ppi)));
+      const pxH = Math.max(1, Math.round(psMmToPx(frameHMm, cfg.ppi)));
+      const pagesTxt = cfg.pages > 1 ? ` · ${cfg.pages}p` : '';
+      if (metaEl) {
+        metaEl.textContent = `${psRound(cfg.width, 2)}×${psRound(cfg.height, 2)} ${cfg.unit} · ${pxW}×${pxH} px @ ${cfg.ppi}ppi${pagesTxt}`;
+      }
+
+      // Live proportional artboard preview thumbnail
+      const sheet = document.getElementById('psLiveSheet');
+      const trim = document.getElementById('psLiveTrim');
+      const safe = document.getElementById('psLiveSafe');
+      if (sheet && trim && safe) {
+        const maxW = 32;
+        const maxH = 40;
+        const aspect = Math.max(0.25, Math.min(4, frameWMm / Math.max(0.1, frameHMm)));
+        let sw = maxW;
+        let sh = sw / aspect;
+        if (sh > maxH) {
+          sh = maxH;
+          sw = sh * aspect;
+        }
+        sw = Math.max(14, Math.round(sw));
+        sh = Math.max(14, Math.round(sh));
+        sheet.style.width = `${sw}px`;
+        sheet.style.height = `${sh}px`;
+
+        const hasBleed = blTopMm > 0 || blBottomMm > 0 || blLeftMm > 0 || blRightMm > 0;
+        sheet.style.borderStyle = hasBleed ? 'dashed' : 'solid';
+        sheet.style.borderColor = hasBleed ? 'rgba(244, 114, 182, 0.78)' : 'rgba(56, 189, 248, 0.75)';
+        const bleedInset = hasBleed ? 2 : 0;
+        trim.style.inset = `${bleedInset}px`;
+        trim.style.opacity = hasBleed ? '1' : '0';
+
+        const mTopMm = psUnitToMm(cfg.margins.top, cfg.unit, cfg.ppi);
+        const mLeftMm = psUnitToMm(cfg.margins.left, cfg.unit, cfg.ppi);
+        const hasMargin = mTopMm > 0 || mLeftMm > 0;
+        const safeInsetX = Math.min(Math.floor(sw * 0.32), bleedInset + Math.max(2, Math.round((mLeftMm / Math.max(1, frameWMm)) * sw)));
+        const safeInsetY = Math.min(Math.floor(sh * 0.32), bleedInset + Math.max(2, Math.round((mTopMm / Math.max(1, frameHMm)) * sh)));
+        safe.style.inset = `${safeInsetY}px ${safeInsetX}px`;
+        safe.style.opacity = hasMargin ? '1' : '0';
+      }
+    }
+
+    function syncPrintExportChip(checkbox) {
+      if (!checkbox) return;
+      const chip = checkbox.closest('.ps-export-chip');
+      if (chip) chip.classList.toggle('is-checked', Boolean(checkbox.checked));
+    }
+
+    function handleCreatePrintDocument() {
+      const cfg = collectPrintConfigFromUI();
+      const btn = document.getElementById('psBtnCreate');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Creating…';
+      }
+      parent.postMessage({ pluginMessage: { type: 'print-studio-create', config: cfg } }, '*');
+    }
+
+    function handleApplyPrintGuidesToSelected() {
+      const cfg = collectPrintConfigFromUI();
+      parent.postMessage({ pluginMessage: { type: 'print-studio-apply-existing', config: cfg } }, '*');
+    }
+
+    function handleSavePrintPreset() {
+      const cfg = collectPrintConfigFromUI();
+      if (!cfg.name || cfg.name.toLowerCase() === 'custom') {
+        cfg.name = `Custom ${psRound(cfg.width, 1)}×${psRound(cfg.height, 1)} ${cfg.unit}`;
+        const nameEl = document.getElementById('psDocName');
+        if (nameEl) nameEl.value = cfg.name;
+      }
+      printStudioState.openCategories['Custom Presets'] = true;
+      parent.postMessage({ pluginMessage: { type: 'print-studio-save-preset', config: cfg } }, '*');
+    }
+
+    function deletePrintCustomPresetUI(presetId) {
+      parent.postMessage({ pluginMessage: { type: 'print-studio-delete-preset', presetId } }, '*');
+    }
+
+    function requestPrintStudioReview() {
+      parent.postMessage({ pluginMessage: { type: 'print-studio-review' } }, '*');
+    }
+
+    function togglePrintGuidesFromUI() {
+      parent.postMessage({ pluginMessage: { type: 'print-studio-toggle-guides' } }, '*');
+    }
+
+    function focusPrintLayerFromUI(nodeId) {
+      if (!nodeId) return;
+      parent.postMessage({ pluginMessage: { type: 'print-studio-select-node', nodeId } }, '*');
+    }
+
+    function handlePrintStudioState(msg) {
+      printStudioState.customPresets = Array.isArray(msg.customPresets) ? msg.customPresets : [];
+      printStudioState.recentConfigs = Array.isArray(msg.recentConfigs) ? msg.recentConfigs : [];
+      renderPrintPresetSidebar();
+      if (msg.review) handlePrintStudioReviewData(msg.review);
+    }
+
+    function handlePrintStudioCreated(msg) {
+      const btn = document.getElementById('psBtnCreate');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Create';
+      }
+      if (Array.isArray(msg.recentConfigs)) {
+        printStudioState.recentConfigs = msg.recentConfigs;
+        if (printStudioState.sidebarMode === 'recent') renderPrintPresetSidebar();
+      }
+      if (msg.review) handlePrintStudioReviewData(msg.review);
+      if (msg.result) {
+        showToast(
+          `Created ${msg.result.count} print artboard${msg.result.count === 1 ? '' : 's'} (${msg.result.pixelWidth}×${msg.result.pixelHeight} px) ✨`,
+          false,
+          3000
+        );
+      }
+    }
+
+    function handlePrintPresetsUpdated(presets) {
+      printStudioState.customPresets = Array.isArray(presets) ? presets : [];
+      renderPrintPresetSidebar();
+    }
+
+    function handlePrintStudioReviewData(review) {
+      printStudioState.review = review || { frames: [], issues: [], scannedNodeCount: 0, imageCount: 0, lowResImageCount: 0 };
+      const frames = printStudioState.review.frames || [];
+      const issues = printStudioState.review.issues || [];
+
+      const kpiFrames = document.getElementById('psKpiFrames');
+      const kpiLayers = document.getElementById('psKpiLayers');
+      const kpiImages = document.getElementById('psKpiImages');
+      if (kpiFrames) kpiFrames.textContent = String(frames.length);
+      if (kpiLayers) kpiLayers.textContent = String(printStudioState.review.scannedNodeCount || 0);
+      if (kpiImages) kpiImages.textContent = String(printStudioState.review.imageCount || 0);
+
+      const exportBadge = document.getElementById('psExportTargetBadge');
+      if (exportBadge) {
+        exportBadge.textContent = `${frames.length} ${frames.length === 1 ? 'frame' : 'frames'} ready`;
+        exportBadge.className = 'ps-badge ' + (frames.length > 0 ? 'ok' : 'warn');
+      }
+
+      const framesList = document.getElementById('psReviewFramesList');
+      if (framesList) {
+        if (frames.length === 0) {
+          framesList.innerHTML = '<div class="ps-empty-note" style="padding: 6px 0;">Select any Frame or create a Print Studio artboard to run preflight checks.</div>';
+        } else {
+          framesList.innerHTML = frames.map((f) => {
+            const bleedTxt = (f.bleedMm.top || f.bleedMm.left)
+              ? `Bleed ${f.bleedMm.top}mm`
+              : 'No bleed';
+            const guideStatus = f.hasGuides ? (f.guidesVisible ? 'Guides ON' : 'Guides OFF') : 'No guides';
+            return `
+              <div class="ps-issue-item" onclick="focusPrintLayerFromUI('${psEscapeHtml(f.id)}')" style="cursor:pointer;">
+                <span class="ps-issue-dot ${f.hasPrintConfig ? 'info' : 'warning'}"></span>
+                <div class="ps-issue-body">
+                  <div class="ps-issue-title">${psEscapeHtml(f.name)}</div>
+                  <div class="ps-issue-detail">${f.widthMm}×${f.heightMm} mm · ${f.widthPx}×${f.heightPx} px @ ${f.ppi} DPI · ${bleedTxt} · ${guideStatus}</div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      const summaryBadge = document.getElementById('psReviewSummaryBadge');
+      const errorsCount = issues.filter((i) => i.severity === 'error').length;
+      const warningsCount = issues.filter((i) => i.severity === 'warning').length;
+      if (summaryBadge) {
+        if (frames.length === 0) {
+          summaryBadge.textContent = 'No frames';
+          summaryBadge.className = 'ps-badge info';
+        } else if (errorsCount > 0) {
+          summaryBadge.textContent = `${errorsCount} error${errorsCount === 1 ? '' : 's'}, ${warningsCount} warn`;
+          summaryBadge.className = 'ps-badge err';
+        } else if (warningsCount > 0) {
+          summaryBadge.textContent = `${warningsCount} warning${warningsCount === 1 ? '' : 's'}`;
+          summaryBadge.className = 'ps-badge warn';
+        } else {
+          summaryBadge.textContent = 'Press Ready ✓';
+          summaryBadge.className = 'ps-badge ok';
+        }
+      }
+
+      const issuesList = document.getElementById('psReviewIssuesList');
+      if (issuesList) {
+        if (frames.length === 0) {
+          issuesList.innerHTML = '<div class="ps-empty-note" style="padding: 8px 0;">Nothing scanned yet.</div>';
+        } else if (issues.length === 0) {
+          issuesList.innerHTML = `
+            <div class="ps-issue-item">
+              <span class="ps-issue-dot info" style="background:#34D399;"></span>
+              <div class="ps-issue-body">
+                <div class="ps-issue-title">All prepress checks passed</div>
+                <div class="ps-issue-detail">Scanned ${printStudioState.review.scannedNodeCount} layer(s) and ${printStudioState.review.imageCount} raster image(s). Ready for CMYK press export.</div>
+              </div>
+            </div>
+          `;
+        } else {
+          issuesList.innerHTML = issues.map((issue) => `
+            <div class="ps-issue-item" onclick="focusPrintLayerFromUI('${psEscapeHtml(issue.nodeId)}')" style="cursor:pointer;" title="Click to select layer on canvas">
+              <span class="ps-issue-dot ${psEscapeHtml(issue.severity)}"></span>
+              <div class="ps-issue-body">
+                <div class="ps-issue-title">${psEscapeHtml(issue.title)}</div>
+                <div class="ps-issue-detail">${psEscapeHtml(issue.detail)}</div>
+              </div>
+            </div>
+          `).join('');
+        }
+      }
+    }
+
+    function syncPrintExportControls() {
+      const format = document.getElementById('psExportFormat')?.value || 'pdf';
+      const btn = document.getElementById('psBtnExport');
+      if (btn) {
+        if (format === 'pdf') btn.textContent = 'Export Press-Ready PDF';
+        else if (format === 'png') btn.textContent = 'Export High-Res PNG';
+        else btn.textContent = 'Export High-Res JPEG';
+      }
+      const qualitySel = document.getElementById('psExportJpegQuality');
+      if (qualitySel) {
+        qualitySel.disabled = format === 'png';
+      }
+      const colorSpace = document.getElementById('psExportColorSpace')?.value || 'cmyk';
+      const profileSel = document.getElementById('psExportPressProfile');
+      if (profileSel) {
+        profileSel.disabled = colorSpace !== 'cmyk';
+      }
+    }
+
+    function setPrintExportStatus(text, isError = false) {
+      const el = document.getElementById('psExportStatus');
+      if (!el) return;
+      if (!text) {
+        el.style.display = 'none';
+        el.textContent = '';
+        return;
+      }
+      el.style.display = 'block';
+      el.style.color = isError ? '#FCA5A5' : '#93C5FD';
+      el.textContent = text;
+    }
+
+    function setPrintExportBusy(busy) {
+      printStudioState.isBusy = busy;
+      const btnExp = document.getElementById('psBtnExport');
+      const btnProof = document.getElementById('psBtnSoftProof');
+      const btnCreate = document.getElementById('psBtnCreate');
+      if (btnExp) btnExp.disabled = busy;
+      if (btnProof) btnProof.disabled = busy;
+      if (btnCreate && !busy) {
+        btnCreate.disabled = false;
+        btnCreate.textContent = 'Create';
+      }
+    }
+
+    function handleRunCmykSoftProof() {
+      if (printStudioState.isBusy) return;
+      setPrintExportBusy(true);
+      setPrintExportStatus('Rendering CMYK gamut soft-proof…');
+      parent.postMessage({
+        pluginMessage: {
+          type: 'print-studio-export-prepare',
+          targetDpi: 150,
+          includeCropMarks: false,
+          includeRegistration: false,
+          includeBleed: document.getElementById('psExpIncludeBleed')?.checked !== false,
+          hideGuides: document.getElementById('psExpHideGuides')?.checked !== false,
+          previewOnly: true,
+          exportOptions: {
+            pureK: document.getElementById('psExpPureK')?.checked !== false
+          }
+        }
+      }, '*');
+    }
+
+    function handleStartPrintExport() {
+      if (printStudioState.isBusy) return;
+      const format = document.getElementById('psExportFormat')?.value || 'pdf';
+      const colorSpace = document.getElementById('psExportColorSpace')?.value || 'cmyk';
+      const pressProfile = document.getElementById('psExportPressProfile')?.value || 'fogra39';
+      const targetDpi = Number(document.getElementById('psExportDpi')?.value || 300);
+      const jpegQuality = Number(document.getElementById('psExportJpegQuality')?.value || 0.96);
+      const includeBleed = document.getElementById('psExpIncludeBleed')?.checked !== false;
+      const includeCropMarks = Boolean(document.getElementById('psExpCropMarks')?.checked);
+      const includeRegistration = Boolean(document.getElementById('psExpRegistration')?.checked);
+      const hideGuides = document.getElementById('psExpHideGuides')?.checked !== false;
+      const pureK = document.getElementById('psExpPureK')?.checked !== false;
+
+      setPrintExportBusy(true);
+      setPrintExportStatus(`Exporting at ${targetDpi} DPI (${colorSpace.toUpperCase()} · ${pressProfile.toUpperCase()})…`);
+
+      parent.postMessage({
+        pluginMessage: {
+          type: 'print-studio-export-prepare',
+          targetDpi,
+          includeCropMarks,
+          includeRegistration,
+          includeBleed,
+          hideGuides,
+          previewOnly: false,
+          exportOptions: {
+            format,
+            colorSpace,
+            pressProfile,
+            targetDpi,
+            jpegQuality,
+            includeBleed,
+            includeCropMarks,
+            includeRegistration,
+            pureK
+          }
+        }
+      }, '*');
+    }
+
+    function handlePrintStudioExportError(errorMsg) {
+      setPrintExportBusy(false);
+      setPrintExportStatus(errorMsg || 'Export failed.', true);
+    }
+
+    async function psDecodePngBytesToCanvas(pngBytes) {
+      const bytes = pngBytes instanceof Uint8Array ? pngBytes : new Uint8Array(pngBytes);
+      const blob = new Blob([bytes], { type: 'image/png' });
+      const canvas = document.createElement('canvas');
+      if (typeof createImageBitmap === 'function') {
+        const bmp = await createImageBitmap(blob);
+        canvas.width = bmp.width;
+        canvas.height = bmp.height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(bmp, 0, 0);
+        if (typeof bmp.close === 'function') bmp.close();
+        return canvas;
+      }
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const i = new Image();
+          i.onload = () => resolve(i);
+          i.onerror = reject;
+          i.src = url;
+        });
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        return canvas;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    // Perceptual RGB -> CMYK conversion with GCR, configurable TAC cap (300% Coated / 260% Uncoated) & pure K-Black preservation
+    function psRgbToCmykPixel(r, g, b, pureK, maxTac = 3.0) {
+      if (pureK) {
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        if (maxC <= 52 && (maxC - minC) <= 10) {
+          const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          const kByte = Math.min(255, Math.max(0, Math.round((1 - luma / 255) * 255)));
+          return [0, 0, 0, kByte];
+        }
+      }
+
+      const rn = r / 255;
+      const gn = g / 255;
+      const bn = b / 255;
+
+      // Slight press gamut shaping (coated FOGRA39 / uncoated FOGRA47 ink response)
+      let c = 1 - rn;
+      let m = 1 - gn;
+      let y = 1 - bn;
+      let k = Math.min(c, m, y);
+
+      if (k >= 0.999) {
+        return [0, 0, 0, 255];
+      }
+
+      // Gray Component Replacement (GCR) curve for cleaner shadows & neutral grays
+      const gcr = Math.pow(k, 1.35) * 0.85;
+      const denom = 1 - gcr;
+      c = Math.max(0, (c - gcr) / denom);
+      m = Math.max(0, (m - gcr) / denom);
+      y = Math.max(0, (y - gcr) / denom);
+      k = gcr;
+
+      // Enforce Total Area Coverage (TAC <= 3.0 Coated or 2.6 Uncoated) for offset printing safety
+      const tac = c + m + y + k;
+      const MAX_TAC = Math.max(2.2, Math.min(3.4, Number(maxTac) || 3.0));
+      if (tac > MAX_TAC) {
+        const excess = tac - MAX_TAC;
+        const cmySum = c + m + y;
+        if (cmySum > 0.0001) {
+          const scale = Math.max(0, (cmySum - excess) / cmySum);
+          c *= scale;
+          m *= scale;
+          y *= scale;
+        }
+      }
+
+      return [
+        Math.min(255, Math.max(0, Math.round(c * 255))),
+        Math.min(255, Math.max(0, Math.round(m * 255))),
+        Math.min(255, Math.max(0, Math.round(y * 255))),
+        Math.min(255, Math.max(0, Math.round(k * 255)))
+      ];
+    }
+
+    function psGetPressProfileSpec(profileId) {
+      if (profileId === 'fogra47') {
+        return { id: 'FOGRA47', info: 'PSO Uncoated ISO12647 (ECI)', registry: 'http://www.color.org', maxTac: 2.6 };
+      }
+      if (profileId === 'swop') {
+        return { id: 'CGATS TR 001', info: 'US Web Coated (SWOP) v2', registry: 'http://www.color.org', maxTac: 3.0 };
+      }
+      return { id: 'FOGRA39', info: 'ISO Coated v2 (ECI)', registry: 'http://www.color.org', maxTac: 3.0 };
+    }
+
+    // Approximate coated CMYK press appearance back to sRGB for soft-proofing
+    function psCmykToProofRgb(cByte, mByte, yByte, kByte) {
+      const c = cByte / 255;
+      const m = mByte / 255;
+      const y = yByte / 255;
+      const k = kByte / 255;
+
+      // Coated paper white (~98.5% brightness, subtle warm tint) & press ink gamut compression
+      const paperR = 252;
+      const paperG = 251;
+      const paperB = 248;
+
+      const rInk = (1 - Math.min(1, c * 0.92 + m * 0.08 + y * 0.02)) * (1 - k * 0.94);
+      const gInk = (1 - Math.min(1, c * 0.14 + m * 0.84 + y * 0.07)) * (1 - k * 0.94);
+      const bInk = (1 - Math.min(1, c * 0.05 + m * 0.24 + y * 0.82)) * (1 - k * 0.93);
+
+      return [
+        Math.min(255, Math.max(12, Math.round(paperR * rInk))),
+        Math.min(255, Math.max(12, Math.round(paperG * gInk))),
+        Math.min(255, Math.max(14, Math.round(paperB * bInk)))
+      ];
+    }
+
+    function psConvertRgbaToCmykBytes(rgba, pureK, maxTac = 3.0) {
+      const pxCount = rgba.length / 4;
+      const out = new Uint8Array(pxCount * 4);
+      for (let i = 0, o = 0; i < rgba.length; i += 4, o += 4) {
+        const res = psRgbToCmykPixel(rgba[i], rgba[i + 1], rgba[i + 2], pureK, maxTac);
+        out[o] = res[0];
+        out[o + 1] = res[1];
+        out[o + 2] = res[2];
+        out[o + 3] = res[3];
+      }
+      return out;
+    }
+
+    function psConvertRgbaToGrayBytes(rgba) {
+      const pxCount = rgba.length / 4;
+      const out = new Uint8Array(pxCount);
+      for (let i = 0, o = 0; i < rgba.length; i += 4, o += 1) {
+        out[o] = Math.min(255, Math.max(0, Math.round(0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2])));
+      }
+      return out;
+    }
+
+    async function psZlibCompress(bytes) {
+      if (typeof CompressionStream === 'undefined') {
+        return { data: bytes, compressed: false };
+      }
+      try {
+        const cs = new CompressionStream('deflate');
+        const writer = cs.writable.getWriter();
+        writer.write(bytes);
+        writer.close();
+        const reader = cs.readable.getReader();
+        const chunks = [];
+        let totalLen = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          totalLen += value.length;
+        }
+        const out = new Uint8Array(totalLen);
+        let offset = 0;
+        for (let i = 0; i < chunks.length; i += 1) {
+          out.set(chunks[i], offset);
+          offset += chunks[i].length;
+        }
+        // RFC 1950 zlib stream starts with CMF byte where (CMF & 0x0F) === 8 (commonly 0x78)
+        if (out.length > 2 && (out[0] & 0x0f) === 8) {
+          return { data: out, compressed: true };
+        }
+      } catch (e) {
+        console.warn('[Print Studio] Deflate compression skipped:', e);
+      }
+      return { data: bytes, compressed: false };
+    }
+
+    function psDataUrlToUint8Array(dataUrl) {
+      const base64 = dataUrl.split(',')[1] || '';
+      const bin = atob(base64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) {
+        out[i] = bin.charCodeAt(i);
+      }
+      return out;
+    }
+
+    function psBuildCropMarksPdfStream(opts) {
+      const {
+        trimLeft, trimBottom, trimRight, trimTop,
+        bleedLeft, bleedBottom, bleedRight, bleedTop,
+        includeCropMarks, includeRegistration, colorSpace
+      } = opts;
+      if (!includeCropMarks && !includeRegistration) return '';
+
+      const f = (n) => (Math.round(n * 1000) / 1000).toString();
+      const lines = ['q'];
+      // Registration black (100% on all plates in CMYK; black in RGB/Gray)
+      if (colorSpace === 'cmyk') {
+        lines.push('1 1 1 1 K');
+      } else if (colorSpace === 'gray') {
+        lines.push('0 G');
+      } else {
+        lines.push('0 0 0 RG');
+      }
+      lines.push('0.5 w');
+
+      const gap = 8.504; // 3 mm offset outside bleed
+      const markLen = 17.008; // 6 mm mark length
+
+      if (includeCropMarks) {
+        const outLeft = Math.min(trimLeft, bleedLeft) - gap;
+        const outRight = Math.max(trimRight, bleedRight) + gap;
+        const outBottom = Math.min(trimBottom, bleedBottom) - gap;
+        const outTop = Math.max(trimTop, bleedTop) + gap;
+
+        // Bottom-left corner
+        lines.push(`${f(outLeft - markLen)} ${f(trimBottom)} m ${f(outLeft)} ${f(trimBottom)} l S`);
+        lines.push(`${f(trimLeft)} ${f(outBottom - markLen)} m ${f(trimLeft)} ${f(outBottom)} l S`);
+        // Bottom-right corner
+        lines.push(`${f(outRight)} ${f(trimBottom)} m ${f(outRight + markLen)} ${f(trimBottom)} l S`);
+        lines.push(`${f(trimRight)} ${f(outBottom - markLen)} m ${f(trimRight)} ${f(outBottom)} l S`);
+        // Top-left corner
+        lines.push(`${f(outLeft - markLen)} ${f(trimTop)} m ${f(outLeft)} ${f(trimTop)} l S`);
+        lines.push(`${f(trimLeft)} ${f(outTop)} m ${f(trimLeft)} ${f(outTop + markLen)} l S`);
+        // Top-right corner
+        lines.push(`${f(outRight)} ${f(trimTop)} m ${f(outRight + markLen)} ${f(trimTop)} l S`);
+        lines.push(`${f(trimRight)} ${f(outTop)} m ${f(trimRight)} ${f(outTop + markLen)} l S`);
+      }
+
+      if (includeRegistration) {
+        const cx = (trimLeft + trimRight) / 2;
+        const cy = (trimBottom + trimTop) / 2;
+        const r = 4.25; // ~1.5 mm radius
+        const arm = 7.5;
+        const regDist = gap + markLen * 0.5;
+        const targets = [
+          [cx, Math.max(trimTop, bleedTop) + regDist],
+          [cx, Math.min(trimBottom, bleedBottom) - regDist],
+          [Math.min(trimLeft, bleedLeft) - regDist, cy],
+          [Math.max(trimRight, bleedRight) + regDist, cy]
+        ];
+        const k = 0.55228475 * r;
+        targets.forEach(([tx, ty]) => {
+          // Crosshair
+          lines.push(`${f(tx - arm)} ${f(ty)} m ${f(tx + arm)} ${f(ty)} l S`);
+          lines.push(`${f(tx)} ${f(ty - arm)} m ${f(tx)} ${f(ty + arm)} l S`);
+          // Circle via 4 cubic Beziers
+          lines.push(`${f(tx + r)} ${f(ty)} m`);
+          lines.push(`${f(tx + r)} ${f(ty + k)} ${f(tx + k)} ${f(ty + r)} ${f(tx)} ${f(ty + r)} c`);
+          lines.push(`${f(tx - k)} ${f(ty + r)} ${f(tx - r)} ${f(ty + k)} ${f(tx - r)} ${f(ty)} c`);
+          lines.push(`${f(tx - r)} ${f(ty - k)} ${f(tx - k)} ${f(ty - r)} ${f(tx)} ${f(ty - r)} c`);
+          lines.push(`${f(tx + k)} ${f(ty - r)} ${f(tx + r)} ${f(ty - k)} ${f(tx + r)} ${f(ty)} c S`);
+        });
+      }
+
+      lines.push('Q');
+      return lines.join('\n') + '\n';
+    }
+
+    async function buildPressReadyPdf(pages, opts) {
+      const encoder = new TextEncoder();
+      const objects = []; // 1-indexed via array push; objects[id - 1] = Uint8Array
+
+      function addObject(content) {
+        const bytes = typeof content === 'string' ? encoder.encode(content) : content;
+        objects.push(bytes);
+        return objects.length;
+      }
+
+      function buildStreamObject(dictStr, streamBytes) {
+        const head = encoder.encode(dictStr + '\nstream\n');
+        const tail = encoder.encode('\nendstream');
+        const out = new Uint8Array(head.length + streamBytes.length + tail.length);
+        out.set(head, 0);
+        out.set(streamBytes, head.length);
+        out.set(tail, head.length + streamBytes.length);
+        return out;
+      }
+
+      // Reserve IDs 1 (Catalog) and 2 (Pages)
+      addObject('');
+      addObject('');
+
+      const pageIds = [];
+      const colorSpace = opts.colorSpace || 'cmyk';
+      const pressProfile = psGetPressProfileSpec(opts.pressProfile || 'fogra39');
+      const jpegQuality = Math.min(1, Math.max(0.5, Number(opts.jpegQuality || 0.96)));
+      const includeCropMarks = Boolean(opts.includeCropMarks);
+      const includeRegistration = Boolean(opts.includeRegistration);
+      const pureK = opts.pureK !== false;
+      const markMarginPt = (includeCropMarks || includeRegistration) ? 31.181 : 0; // 11 mm slug around bleed
+
+      for (let i = 0; i < pages.length; i += 1) {
+        const page = pages[i];
+        setPrintExportStatus(`Building page ${i + 1}/${pages.length} (${colorSpace.toUpperCase()} @ ${page.effectiveDpi} DPI)…`);
+
+        const canvas = await psDecodePngBytesToCanvas(page.pngBytes);
+        const imgW = canvas.width;
+        const imgH = canvas.height;
+        const ctx = canvas.getContext('2d');
+
+        let imgObjId;
+        if (colorSpace === 'rgb') {
+          const jpegBytes = psDataUrlToUint8Array(canvas.toDataURL('image/jpeg', jpegQuality));
+          imgObjId = addObject(buildStreamObject(
+            `<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>`,
+            jpegBytes
+          ));
+        } else if (colorSpace === 'gray') {
+          const imgData = ctx.getImageData(0, 0, imgW, imgH);
+          const grayRaw = psConvertRgbaToGrayBytes(imgData.data);
+          const { data, compressed } = await psZlibCompress(grayRaw);
+          const filterPart = compressed ? '/Filter /FlateDecode ' : '';
+          imgObjId = addObject(buildStreamObject(
+            `<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceGray /BitsPerComponent 8 ${filterPart}/Length ${data.length} >>`,
+            data
+          ));
+        } else {
+          // DeviceCMYK with selected paper/ink TAC profile
+          const imgData = ctx.getImageData(0, 0, imgW, imgH);
+          const cmykRaw = psConvertRgbaToCmykBytes(imgData.data, pureK, pressProfile.maxTac);
+          const { data, compressed } = await psZlibCompress(cmykRaw);
+          const filterPart = compressed ? '/Filter /FlateDecode ' : '';
+          imgObjId = addObject(buildStreamObject(
+            `<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceCMYK /BitsPerComponent 8 ${filterPart}/Length ${data.length} >>`,
+            data
+          ));
+        }
+
+        const isInset = page.bleedMode === 'inset';
+        const artW = isInset
+          ? page.trimWidthPt
+          : page.trimWidthPt + page.bleedLeftPt + page.bleedRightPt;
+        const artH = isInset
+          ? page.trimHeightPt
+          : page.trimHeightPt + page.bleedTopPt + page.bleedBottomPt;
+
+        const mediaW = artW + markMarginPt * 2;
+        const mediaH = artH + markMarginPt * 2;
+
+        const bleedLeft = markMarginPt;
+        const bleedBottom = markMarginPt;
+        const bleedRight = markMarginPt + artW;
+        const bleedTop = markMarginPt + artH;
+
+        const trimLeft = bleedLeft + (isInset ? page.bleedLeftPt : page.bleedLeftPt);
+        const trimBottom = bleedBottom + (isInset ? page.bleedBottomPt : page.bleedBottomPt);
+        const trimRight = bleedRight - (isInset ? page.bleedRightPt : page.bleedRightPt);
+        const trimTop = bleedTop - (isInset ? page.bleedTopPt : page.bleedTopPt);
+
+        const f = (n) => (Math.round(n * 1000) / 1000).toString();
+        let contentStr = `q\n${f(artW)} 0 0 ${f(artH)} ${f(bleedLeft)} ${f(bleedBottom)} cm\n/Im0 Do\nQ\n`;
+        contentStr += psBuildCropMarksPdfStream({
+          trimLeft, trimBottom, trimRight, trimTop,
+          bleedLeft, bleedBottom, bleedRight, bleedTop,
+          includeCropMarks, includeRegistration, colorSpace
+        });
+
+        const contentRaw = encoder.encode(contentStr);
+        const contentComp = await psZlibCompress(contentRaw);
+        const contentFilter = contentComp.compressed ? '/Filter /FlateDecode ' : '';
+        const contentObjId = addObject(buildStreamObject(
+          `<< ${contentFilter}/Length ${contentComp.data.length} >>`,
+          contentComp.data
+        ));
+
+        const pageObjId = addObject(
+          `<< /Type /Page /Parent 2 0 R ` +
+          `/MediaBox [0 0 ${f(mediaW)} ${f(mediaH)}] ` +
+          `/BleedBox [${f(bleedLeft)} ${f(bleedBottom)} ${f(bleedRight)} ${f(bleedTop)}] ` +
+          `/TrimBox [${f(trimLeft)} ${f(trimBottom)} ${f(trimRight)} ${f(trimTop)}] ` +
+          `/Resources << /XObject << /Im0 ${imgObjId} 0 R >> >> ` +
+          `/Contents ${contentObjId} 0 R >>`
+        );
+        pageIds.push(pageObjId);
+      }
+
+      const infoObjId = addObject(
+        `<< /Title (Print Studio Export) /Creator (Components Setup Print Studio) /Producer (Local Press PDF 1.4 Engine · ${pressProfile.id}) >>`
+      );
+
+      let outputIntentPart = '';
+      if (colorSpace === 'cmyk') {
+        const oiId = addObject(
+          `<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (${pressProfile.id}) /RegistryName (${pressProfile.registry}) /Info (${pressProfile.info}) >>`
+        );
+        outputIntentPart = ` /OutputIntents [${oiId} 0 R]`;
+      }
+
+      objects[0] = encoder.encode(`<< /Type /Catalog /Pages 2 0 R${outputIntentPart} >>`);
+      objects[1] = encoder.encode(`<< /Type /Pages /Count ${pageIds.length} /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] >>`);
+
+      // Assemble PDF binary with exact byte offsets
+      const chunks = [];
+      let byteOffset = 0;
+      const pushBytes = (b) => {
+        chunks.push(b);
+        byteOffset += b.length;
+      };
+      const pushStr = (s) => pushBytes(encoder.encode(s));
+
+      // Header + binary comment line (recommended by PDF spec for binary streams)
+      pushBytes(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+
+      const offsets = [0];
+      for (let i = 0; i < objects.length; i += 1) {
+        offsets.push(byteOffset);
+        pushStr(`${i + 1} 0 obj\n`);
+        pushBytes(objects[i]);
+        pushStr(`\nendobj\n`);
+      }
+
+      const xrefOffset = byteOffset;
+      pushStr(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`);
+      for (let i = 1; i <= objects.length; i += 1) {
+        pushStr(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
+      }
+      pushStr(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info ${infoObjId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+
+      const pdfBytes = new Uint8Array(byteOffset);
+      let cursor = 0;
+      for (let i = 0; i < chunks.length; i += 1) {
+        pdfBytes.set(chunks[i], cursor);
+        cursor += chunks[i].length;
+      }
+      return pdfBytes;
+    }
+
+    function psTriggerDownload(blob, fileName) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    function renderSoftProofMode(mode) {
+      printStudioState.softProofMode = mode === 'rgb' ? 'rgb' : 'cmyk';
+      const btnCmyk = document.getElementById('psProofModeCmyk');
+      const btnRgb = document.getElementById('psProofModeRgb');
+      if (btnCmyk) btnCmyk.classList.toggle('active', printStudioState.softProofMode === 'cmyk');
+      if (btnRgb) btnRgb.classList.toggle('active', printStudioState.softProofMode === 'rgb');
+
+      const srcCanvas = printStudioState.softProofBitmap;
+      const proofCanvas = document.getElementById('psProofCanvas');
+      if (!srcCanvas || !proofCanvas) return;
+
+      const maxW = 540;
+      const scale = Math.min(1, maxW / Math.max(1, srcCanvas.width));
+      proofCanvas.width = Math.max(1, Math.round(srcCanvas.width * scale));
+      proofCanvas.height = Math.max(1, Math.round(srcCanvas.height * scale));
+      const ctx = proofCanvas.getContext('2d');
+      ctx.drawImage(srcCanvas, 0, 0, proofCanvas.width, proofCanvas.height);
+
+      if (printStudioState.softProofMode === 'cmyk') {
+        const pureK = document.getElementById('psExpPureK')?.checked !== false;
+        const imgData = ctx.getImageData(0, 0, proofCanvas.width, proofCanvas.height);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const cmyk = psRgbToCmykPixel(d[i], d[i + 1], d[i + 2], pureK);
+          const proofRgb = psCmykToProofRgb(cmyk[0], cmyk[1], cmyk[2], cmyk[3]);
+          d[i] = proofRgb[0];
+          d[i + 1] = proofRgb[1];
+          d[i + 2] = proofRgb[2];
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+    }
+
+    async function handlePrintStudioExportReady(msg) {
+      try {
+        const pages = msg.pages || [];
+        if (pages.length === 0) {
+          throw new Error('No pages received for export.');
+        }
+
+        if (msg.previewOnly) {
+          const srcCanvas = await psDecodePngBytesToCanvas(pages[0].pngBytes);
+          printStudioState.softProofBitmap = srcCanvas;
+          const wrap = document.getElementById('psProofContainer');
+          if (wrap) wrap.style.display = 'flex';
+          renderSoftProofMode('cmyk');
+          setPrintExportStatus(`CMYK soft-proof ready (${pages[0].name}). Toggle CMYK / RGB to compare gamut.`);
+          setPrintExportBusy(false);
+          updateWindowSize();
+          return;
+        }
+
+        const opts = msg.exportOptions || {};
+        const format = opts.format || 'pdf';
+        const colorSpace = opts.colorSpace || 'cmyk';
+        const baseName = msg.suggestedFileName || 'print-export';
+
+        if (format === 'pdf') {
+          const pdfBytes = await buildPressReadyPdf(pages, opts);
+          const suffix = colorSpace === 'cmyk' ? '-cmyk' : (colorSpace === 'gray' ? '-gray' : '-rgb');
+          const fileName = `${baseName}${suffix}.pdf`;
+          psTriggerDownload(new Blob([pdfBytes], { type: 'application/pdf' }), fileName);
+          const kb = Math.max(1, Math.round(pdfBytes.length / 1024));
+          const cappedNote = pages.some((p) => p.wasCapped) ? ' · auto-capped to 4096px max side' : '';
+          setPrintExportStatus(`Downloaded ${fileName} (${pages.length} page${pages.length === 1 ? '' : 's'}, ${kb} KB, ${colorSpace.toUpperCase()}${cappedNote})`);
+          showToast(`Exported ${fileName} (${colorSpace.toUpperCase()}) ✨`, false, 3600);
+        } else {
+          const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+          const ext = format === 'jpg' ? 'jpg' : 'png';
+          const quality = Math.min(1, Math.max(0.5, Number(opts.jpegQuality || 0.96)));
+          const pureK = opts.pureK !== false;
+
+          for (let i = 0; i < pages.length; i += 1) {
+            const page = pages[i];
+            const canvas = await psDecodePngBytesToCanvas(page.pngBytes);
+            if (colorSpace === 'cmyk' || colorSpace === 'gray') {
+              const ctx = canvas.getContext('2d');
+              const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const d = imgData.data;
+              for (let p = 0; p < d.length; p += 4) {
+                if (colorSpace === 'gray') {
+                  const l = Math.min(255, Math.max(0, Math.round(0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2])));
+                  d[p] = l; d[p + 1] = l; d[p + 2] = l;
+                } else {
+                  const cmyk = psRgbToCmykPixel(d[p], d[p + 1], d[p + 2], pureK);
+                  const rgb = psCmykToProofRgb(cmyk[0], cmyk[1], cmyk[2], cmyk[3]);
+                  d[p] = rgb[0]; d[p + 1] = rgb[1]; d[p + 2] = rgb[2];
+                }
+              }
+              ctx.putImageData(imgData, 0, 0);
+            }
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, quality));
+            const suffix = pages.length > 1 ? `-p${i + 1}` : '';
+            psTriggerDownload(blob, `${baseName}${suffix}-${page.effectiveDpi}dpi.${ext}`);
+          }
+          setPrintExportStatus(`Exported ${pages.length} ${ext.toUpperCase()} file${pages.length === 1 ? '' : 's'} at ${pages[0].effectiveDpi} DPI.`);
+          showToast(`Exported ${pages.length} high-res ${ext.toUpperCase()} file${pages.length === 1 ? '' : 's'} ✨`, false, 3200);
+        }
+      } catch (err) {
+        setPrintExportStatus(`Export failed: ${err?.message || String(err)}`, true);
+        showToast(`Print Export failed: ${err?.message || String(err)}`, true, 4000);
+      } finally {
+        setPrintExportBusy(false);
+      }
+    }
+
+    // =========================================================================
+    // QR CODE SVG STUDIO (ISO/IEC 18004 v1-40 Pure Vector SVG Engine)
+    // =========================================================================
+    const qrStudioDrawer = document.getElementById('qrStudioDrawer');
+    const btnQrStudio = document.getElementById('btnQrStudio');
+
+    const QR_ECC_CODEWORDS_PER_BLOCK = {
+      L: [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+      M: [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
+      Q: [-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+      H: [-1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30]
+    };
+
+    const QR_NUM_ERROR_CORRECTION_BLOCKS = {
+      L: [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
+      M: [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
+      Q: [-1, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
+      H: [-1, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81]
+    };
+
+    const QR_ECL_FORMAT_BITS = { L: 1, M: 0, Q: 3, H: 2 };
+
+    function qrGetNumRawDataModules(ver) {
+      let result = (16 * ver + 128) * ver + 64;
+      if (ver >= 2) {
+        const numAlign = Math.floor(ver / 7) + 2;
+        result -= (25 * numAlign - 10) * numAlign - 55;
+        if (ver >= 7) result -= 36;
+      }
+      return result;
+    }
+
+    function qrGetNumDataCodewords(ver, ecl) {
+      return Math.floor(qrGetNumRawDataModules(ver) / 8) -
+        QR_ECC_CODEWORDS_PER_BLOCK[ecl][ver] * QR_NUM_ERROR_CORRECTION_BLOCKS[ecl][ver];
+    }
+
+    function qrGetAlignmentPositions(ver) {
+      if (ver === 1) return [];
+      const numAlign = Math.floor(ver / 7) + 2;
+      const step = ver === 32 ? 26 : Math.ceil((ver * 4 + 4) / (numAlign * 2 - 2)) * 2;
+      const result = [6];
+      for (let pos = ver * 4 + 10; result.length < numAlign; pos -= step) {
+        result.splice(1, 0, pos);
+      }
+      return result;
+    }
+
+    function qrRsMultiply(x, y) {
+      let z = 0;
+      for (let i = 7; i >= 0; i -= 1) {
+        z = (z << 1) ^ ((z >>> 7) * 0x11d);
+        z ^= ((y >>> i) & 1) * x;
+      }
+      return z;
+    }
+
+    function qrRsComputeDivisor(degree) {
+      const result = new Uint8Array(degree);
+      result[degree - 1] = 1;
+      let root = 1;
+      for (let i = 0; i < degree; i += 1) {
+        for (let j = 0; j < result.length; j += 1) {
+          result[j] = qrRsMultiply(result[j], root);
+          if (j + 1 < result.length) {
+            result[j] ^= result[j + 1];
+          }
+        }
+        root = qrRsMultiply(root, 0x02);
+      }
+      return result;
+    }
+
+    function qrRsComputeRemainder(data, divisor) {
+      const result = new Uint8Array(divisor.length);
+      for (let i = 0; i < data.length; i += 1) {
+        const factor = data[i] ^ result[0];
+        for (let j = 0; j < result.length - 1; j += 1) {
+          result[j] = result[j + 1];
+        }
+        result[result.length - 1] = 0;
+        for (let j = 0; j < divisor.length; j += 1) {
+          result[j] ^= qrRsMultiply(divisor[j], factor);
+        }
+      }
+      return result;
+    }
+
+    function qrEncodeMatrix(text, ecl) {
+      const level = QR_ECL_FORMAT_BITS[ecl] !== undefined ? ecl : 'M';
+      const utf8Bytes = new TextEncoder().encode(text || ' ');
+
+      // Find smallest QR version 1..40 that fits byte payload
+      let version = -1;
+      for (let v = 1; v <= 40; v += 1) {
+        const charCountBits = v <= 9 ? 8 : 16;
+        const neededBits = 4 + charCountBits + utf8Bytes.length * 8;
+        const capacityBits = qrGetNumDataCodewords(v, level) * 8;
+        if (neededBits <= capacityBits) {
+          version = v;
+          break;
+        }
+      }
+      if (version === -1) {
+        throw new Error('Content exceeds maximum QR Code capacity.');
+      }
+
+      const dataCapacityBytes = qrGetNumDataCodewords(version, level);
+      const dataCapacityBits = dataCapacityBytes * 8;
+      const bitBuf = [];
+      const appendBits = (val, len) => {
+        for (let i = len - 1; i >= 0; i -= 1) {
+          bitBuf.push((val >>> i) & 1);
+        }
+      };
+
+      // Mode 0100 (Byte), Char Count, UTF-8 payload
+      appendBits(4, 4);
+      appendBits(utf8Bytes.length, version <= 9 ? 8 : 16);
+      for (let i = 0; i < utf8Bytes.length; i += 1) {
+        appendBits(utf8Bytes[i], 8);
+      }
+
+      // Terminator + pad to byte boundary
+      appendBits(0, Math.min(4, dataCapacityBits - bitBuf.length));
+      appendBits(0, (8 - (bitBuf.length % 8)) % 8);
+
+      // Alternating pad bytes 0xEC, 0x11
+      for (let padIdx = 0; bitBuf.length < dataCapacityBits; padIdx += 1) {
+        appendBits((padIdx & 1) === 0 ? 0xec : 0x11, 8);
+      }
+
+      const dataCodewords = new Uint8Array(dataCapacityBytes);
+      for (let i = 0; i < bitBuf.length; i += 1) {
+        dataCodewords[i >>> 3] |= bitBuf[i] << (7 - (i & 7));
+      }
+
+      // Split into RS blocks & interleave
+      const numBlocks = QR_NUM_ERROR_CORRECTION_BLOCKS[level][version];
+      const blockEccLen = QR_ECC_CODEWORDS_PER_BLOCK[level][version];
+      const rawCodewords = Math.floor(qrGetNumRawDataModules(version) / 8);
+      const numShortBlocks = numBlocks - (rawCodewords % numBlocks);
+      const shortBlockLen = Math.floor(rawCodewords / numBlocks);
+
+      const rsDiv = qrRsComputeDivisor(blockEccLen);
+      const blocks = [];
+      let cursor = 0;
+      for (let b = 0; b < numBlocks; b += 1) {
+        const datLen = shortBlockLen - blockEccLen + (b < numShortBlocks ? 0 : 1);
+        const dat = dataCodewords.subarray(cursor, cursor + datLen);
+        cursor += datLen;
+        const ecc = qrRsComputeRemainder(dat, rsDiv);
+        blocks.push({ dat, ecc });
+      }
+
+      const interleaved = [];
+      const maxDatLen = shortBlockLen - blockEccLen + (numShortBlocks < numBlocks ? 1 : 0);
+      for (let i = 0; i < maxDatLen; i += 1) {
+        for (let b = 0; b < blocks.length; b += 1) {
+          if (i < blocks[b].dat.length) interleaved.push(blocks[b].dat[i]);
+        }
+      }
+      for (let i = 0; i < blockEccLen; i += 1) {
+        for (let b = 0; b < blocks.length; b += 1) {
+          interleaved.push(blocks[b].ecc[i]);
+        }
+      }
+
+      const size = version * 4 + 17;
+      const modules = Array.from({ length: size }, () => new Uint8Array(size));
+      const isFunction = Array.from({ length: size }, () => new Uint8Array(size));
+
+      const setFunctionModule = (r, c, isDark) => {
+        if (r < 0 || r >= size || c < 0 || c >= size) return;
+        modules[r][c] = isDark ? 1 : 0;
+        isFunction[r][c] = 1;
+      };
+
+      // Timing patterns
+      for (let i = 0; i < size; i += 1) {
+        setFunctionModule(6, i, (i & 1) === 0);
+        setFunctionModule(i, 6, (i & 1) === 0);
+      }
+
+      // 3 Finder patterns + 1-module white separators
+      const drawFinder = (cr, cc) => {
+        for (let dr = -4; dr <= 4; dr += 1) {
+          for (let dc = -4; dc <= 4; dc += 1) {
+            const r = cr + dr;
+            const c = cc + dc;
+            if (r >= 0 && r < size && c >= 0 && c < size) {
+              const dist = Math.max(Math.abs(dr), Math.abs(dc));
+              setFunctionModule(r, c, dist !== 2 && dist !== 4);
+            }
+          }
+        }
+      };
+      drawFinder(3, 3);
+      drawFinder(3, size - 4);
+      drawFinder(size - 4, 3);
+
+      // Alignment patterns
+      const alignPos = qrGetAlignmentPositions(version);
+      for (let i = 0; i < alignPos.length; i += 1) {
+        for (let j = 0; j < alignPos.length; j += 1) {
+          const skipCorner =
+            (i === 0 && j === 0) ||
+            (i === 0 && j === alignPos.length - 1) ||
+            (i === alignPos.length - 1 && j === 0);
+          if (skipCorner) continue;
+          const ar = alignPos[i];
+          const ac = alignPos[j];
+          for (let dr = -2; dr <= 2; dr += 1) {
+            for (let dc = -2; dc <= 2; dc += 1) {
+              setFunctionModule(ar + dr, ac + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+            }
+          }
+        }
+      }
+
+      // Reserve Format Info & Dark Module
+      const drawFormatBits = (maskIdx) => {
+        const data = (QR_ECL_FORMAT_BITS[level] << 3) | maskIdx;
+        let rem = data;
+        for (let i = 0; i < 10; i += 1) {
+          rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+        }
+        const bits = ((data << 10) | rem) ^ 0x5412;
+
+        // First copy (top-left)
+        for (let i = 0; i <= 5; i += 1) setFunctionModule(i, 8, ((bits >>> i) & 1) !== 0);
+        setFunctionModule(7, 8, ((bits >>> 6) & 1) !== 0);
+        setFunctionModule(8, 8, ((bits >>> 7) & 1) !== 0);
+        setFunctionModule(8, 7, ((bits >>> 8) & 1) !== 0);
+        for (let i = 9; i < 15; i += 1) setFunctionModule(8, 14 - i, ((bits >>> i) & 1) !== 0);
+
+        // Second copy (top-right + bottom-left)
+        for (let i = 0; i < 8; i += 1) setFunctionModule(8, size - 1 - i, ((bits >>> i) & 1) !== 0);
+        for (let i = 8; i < 15; i += 1) setFunctionModule(size - 15 + i, 8, ((bits >>> i) & 1) !== 0);
+        // Fixed dark module
+        setFunctionModule(size - 8, 8, true);
+      };
+      drawFormatBits(0);
+
+      // Version info (version >= 7)
+      if (version >= 7) {
+        let rem = version;
+        for (let i = 0; i < 12; i += 1) {
+          rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+        }
+        const bits = (version << 12) | rem;
+        for (let i = 0; i < 18; i += 1) {
+          const isDark = ((bits >>> i) & 1) !== 0;
+          const a = size - 11 + (i % 3);
+          const b = Math.floor(i / 3);
+          setFunctionModule(a, b, isDark);
+          setFunctionModule(b, a, isDark);
+        }
+      }
+
+      // Zigzag codeword placement
+      let bitIndex = 0;
+      for (let right = size - 1; right >= 1; right -= 2) {
+        if (right === 6) right = 5;
+        for (let vert = 0; vert < size; vert += 1) {
+          for (let j = 0; j < 2; j += 1) {
+            const c = right - j;
+            const upward = ((right + 1) & 2) === 0;
+            const r = upward ? size - 1 - vert : vert;
+            if (!isFunction[r][c] && bitIndex < interleaved.length * 8) {
+              modules[r][c] = (interleaved[bitIndex >>> 3] >>> (7 - (bitIndex & 7))) & 1;
+              bitIndex += 1;
+            }
+          }
+        }
+      }
+
+      // Masking & 4-rule ISO penalty evaluation
+      const applyMask = (maskIdx) => {
+        for (let r = 0; r < size; r += 1) {
+          for (let c = 0; c < size; c += 1) {
+            if (isFunction[r][c]) continue;
+            let invert = false;
+            switch (maskIdx) {
+              case 0: invert = (r + c) % 2 === 0; break;
+              case 1: invert = r % 2 === 0; break;
+              case 2: invert = c % 3 === 0; break;
+              case 3: invert = (r + c) % 3 === 0; break;
+              case 4: invert = (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0; break;
+              case 5: invert = ((r * c) % 2) + ((r * c) % 3) === 0; break;
+              case 6: invert = (((r * c) % 2) + ((r * c) % 3)) % 2 === 0; break;
+              case 7: invert = (((r + c) % 2) + ((r * c) % 3)) % 2 === 0; break;
+            }
+            if (invert) modules[r][c] ^= 1;
+          }
+        }
+      };
+
+      const computePenalty = () => {
+        let penalty = 0;
+        // Rule 1: adjacent runs >= 5
+        for (let r = 0; r < size; r += 1) {
+          let runColor = modules[r][0];
+          let runLen = 1;
+          for (let c = 1; c < size; c += 1) {
+            if (modules[r][c] === runColor) {
+              runLen += 1;
+              if (runLen === 5) penalty += 3;
+              else if (runLen > 5) penalty += 1;
+            } else {
+              runColor = modules[r][c];
+              runLen = 1;
+            }
+          }
+        }
+        for (let c = 0; c < size; c += 1) {
+          let runColor = modules[0][c];
+          let runLen = 1;
+          for (let r = 1; r < size; r += 1) {
+            if (modules[r][c] === runColor) {
+              runLen += 1;
+              if (runLen === 5) penalty += 3;
+              else if (runLen > 5) penalty += 1;
+            } else {
+              runColor = modules[r][c];
+              runLen = 1;
+            }
+          }
+        }
+        // Rule 2: 2x2 blocks
+        for (let r = 0; r < size - 1; r += 1) {
+          for (let c = 0; c < size - 1; c += 1) {
+            const v = modules[r][c];
+            if (v === modules[r][c + 1] && v === modules[r + 1][c] && v === modules[r + 1][c + 1]) {
+              penalty += 3;
+            }
+          }
+        }
+        // Rule 3: finder-like patterns 10111010000 or 00001011101
+        for (let r = 0; r < size; r += 1) {
+          for (let c = 0; c <= size - 11; c += 1) {
+            const p1 = modules[r][c] === 1 && modules[r][c + 1] === 0 && modules[r][c + 2] === 1 &&
+              modules[r][c + 3] === 1 && modules[r][c + 4] === 1 && modules[r][c + 5] === 0 &&
+              modules[r][c + 6] === 1 && modules[r][c + 7] === 0 && modules[r][c + 8] === 0 &&
+              modules[r][c + 9] === 0 && modules[r][c + 10] === 0;
+            const p2 = modules[r][c] === 0 && modules[r][c + 1] === 0 && modules[r][c + 2] === 0 &&
+              modules[r][c + 3] === 0 && modules[r][c + 4] === 1 && modules[r][c + 5] === 0 &&
+              modules[r][c + 6] === 1 && modules[r][c + 7] === 1 && modules[r][c + 8] === 1 &&
+              modules[r][c + 9] === 0 && modules[r][c + 10] === 1;
+            if (p1 || p2) penalty += 40;
+          }
+        }
+        for (let c = 0; c < size; c += 1) {
+          for (let r = 0; r <= size - 11; r += 1) {
+            const p1 = modules[r][c] === 1 && modules[r + 1][c] === 0 && modules[r + 2][c] === 1 &&
+              modules[r + 3][c] === 1 && modules[r + 4][c] === 1 && modules[r + 5][c] === 0 &&
+              modules[r + 6][c] === 1 && modules[r + 7][c] === 0 && modules[r + 8][c] === 0 &&
+              modules[r + 9][c] === 0 && modules[r + 10][c] === 0;
+            const p2 = modules[r][c] === 0 && modules[r + 1][c] === 0 && modules[r + 2][c] === 0 &&
+              modules[r + 3][c] === 0 && modules[r + 4][c] === 1 && modules[r + 5][c] === 0 &&
+              modules[r + 6][c] === 1 && modules[r + 7][c] === 1 && modules[r + 8][c] === 1 &&
+              modules[r + 9][c] === 0 && modules[r + 10][c] === 1;
+            if (p1 || p2) penalty += 40;
+          }
+        }
+        // Rule 4: dark/light balance
+        let darkCount = 0;
+        for (let r = 0; r < size; r += 1) {
+          for (let c = 0; c < size; c += 1) {
+            if (modules[r][c]) darkCount += 1;
+          }
+        }
+        const total = size * size;
+        const k = Math.ceil(Math.abs(darkCount * 20 - total * 10) / total) - 1;
+        penalty += Math.max(0, k) * 10;
+        return penalty;
+      };
+
+      let bestMask = 0;
+      let minPenalty = Infinity;
+      for (let m = 0; m < 8; m += 1) {
+        applyMask(m);
+        drawFormatBits(m);
+        const pen = computePenalty();
+        if (pen < minPenalty) {
+          minPenalty = pen;
+          bestMask = m;
+        }
+        applyMask(m); // undo XOR
+      }
+      applyMask(bestMask);
+      drawFormatBits(bestMask);
+
+      return { version, size, modules, byteLength: utf8Bytes.length, mask: bestMask };
+    }
+
+    function qrIsFinderModule(r, c, size) {
+      return (
+        (r < 7 && c < 7) ||
+        (r < 7 && c >= size - 7) ||
+        (r >= size - 7 && c < 7)
+      );
+    }
+
+    function qrRoundedRectPath(x, y, w, h, tl, tr, br, bl) {
+      const f = (n) => (Math.round(n * 1000) / 1000).toString();
+      return (
+        `M${f(x + tl)} ${f(y)}` +
+        `H${f(x + w - tr)}` +
+        (tr > 0 ? `A${f(tr)} ${f(tr)} 0 0 1 ${f(x + w)} ${f(y + tr)}` : '') +
+        `V${f(y + h - br)}` +
+        (br > 0 ? `A${f(br)} ${f(br)} 0 0 1 ${f(x + w - br)} ${f(y + h)}` : '') +
+        `H${f(x + bl)}` +
+        (bl > 0 ? `A${f(bl)} ${f(bl)} 0 0 1 ${f(x)} ${f(y + h - bl)}` : '') +
+        `V${f(y + tl)}` +
+        (tl > 0 ? `A${f(tl)} ${f(tl)} 0 0 1 ${f(x + tl)} ${f(y)}` : '') +
+        'Z'
+      );
+    }
+
+    function qrBuildFinderEyePaths(ox, oy, eyeStyle, fillAttr) {
+      const f = (n) => (Math.round(n * 1000) / 1000).toString();
+      if (eyeStyle === 'circle') {
+        const cx = ox + 3.5;
+        const cy = oy + 3.5;
+        // Outer ring (r=3.5 outer, r=2.5 inner via evenodd) + center dot (r=1.5)
+        const ring =
+          `M${f(cx + 3.5)} ${f(cy)} A3.5 3.5 0 1 0 ${f(cx - 3.5)} ${f(cy)} A3.5 3.5 0 1 0 ${f(cx + 3.5)} ${f(cy)} Z ` +
+          `M${f(cx + 2.5)} ${f(cy)} A2.5 2.5 0 1 0 ${f(cx - 2.5)} ${f(cy)} A2.5 2.5 0 1 0 ${f(cx + 2.5)} ${f(cy)} Z`;
+        const dot =
+          `M${f(cx + 1.5)} ${f(cy)} A1.5 1.5 0 1 0 ${f(cx - 1.5)} ${f(cy)} A1.5 1.5 0 1 0 ${f(cx + 1.5)} ${f(cy)} Z`;
+        return `<path d="${ring}" fill="${fillAttr}" fill-rule="evenodd"/><path d="${dot}" fill="${fillAttr}"/>`;
+      }
+
+      if (eyeStyle === 'rounded') {
+        const outer = qrRoundedRectPath(ox, oy, 7, 7, 1.85, 1.85, 1.85, 1.85);
+        const hole = qrRoundedRectPath(ox + 1, oy + 1, 5, 5, 1.1, 1.1, 1.1, 1.1);
+        const pupil = qrRoundedRectPath(ox + 2, oy + 2, 3, 3, 0.85, 0.85, 0.85, 0.85);
+        return `<path d="${outer} ${hole}" fill="${fillAttr}" fill-rule="evenodd"/><path d="${pupil}" fill="${fillAttr}"/>`;
+      }
+
+      // Square classic
+      const outer = `M${f(ox)} ${f(oy)}h7v7h-7z M${f(ox + 1)} ${f(oy + 1)}h5v5h-5z`;
+      const pupil = `M${f(ox + 2)} ${f(oy + 2)}h3v3h-3z`;
+      return `<path d="${outer}" fill="${fillAttr}" fill-rule="evenodd"/><path d="${pupil}" fill="${fillAttr}"/>`;
+    }
+
+    function qrBuildSvgString(encoded, cfg) {
+      const { size, modules } = encoded;
+      const qz = Math.max(0, Math.min(8, Number(cfg.quietZone) || 0));
+      const viewSize = size + qz * 2;
+      const pixelSize = Math.max(48, Math.min(4096, Math.round(Number(cfg.sizePx) || 256)));
+
+      // Determine center logo cutout bounds (never touch finder patterns)
+      const cutoutRatio = cfg.logoCutout === 'small' ? 0.18 : (cfg.logoCutout === 'medium' ? 0.22 : (cfg.logoCutout === 'large' ? 0.26 : 0));
+      let cutMin = -1;
+      let cutMax = -1;
+      if (cutoutRatio > 0) {
+        let cutModules = Math.max(3, Math.floor(size * cutoutRatio));
+        if ((size - cutModules) % 2 !== 0) cutModules -= 1;
+        cutModules = Math.max(3, Math.min(size - 16, cutModules));
+        cutMin = Math.floor((size - cutModules) / 2);
+        cutMax = cutMin + cutModules - 1;
+      }
+
+      const isModuleActive = (r, c) => {
+        if (r < 0 || r >= size || c < 0 || c >= size) return false;
+        if (!modules[r][c]) return false;
+        if (qrIsFinderModule(r, c, size)) return false;
+        if (cutMin >= 0 && r >= cutMin && r <= cutMax && c >= cutMin && c <= cutMax) return false;
+        return true;
+      };
+
+      const fgFill = cfg.useGradient ? 'url(#qrGrad)' : (cfg.fgColor || '#111114');
+      let defsMarkup = '';
+      if (cfg.useGradient) {
+        const angle = ((Number(cfg.gradientAngle) || 135) * Math.PI) / 180;
+        const x1 = Math.round((0.5 - Math.cos(angle) * 0.5) * 100);
+        const y1 = Math.round((0.5 - Math.sin(angle) * 0.5) * 100);
+        const x2 = Math.round((0.5 + Math.cos(angle) * 0.5) * 100);
+        const y2 = Math.round((0.5 + Math.sin(angle) * 0.5) * 100);
+        defsMarkup = `<defs><linearGradient id="qrGrad" x1="${x1}%" y1="${y1}%" x2="${x2}%" y2="${y2}%"><stop offset="0%" stop-color="${cfg.fgColor || '#0EA5E9'}"/><stop offset="100%" stop-color="${cfg.fgColor2 || '#8B5CF6'}"/></linearGradient></defs>`;
+      }
+
+      const bgMarkup = cfg.transparentBg
+        ? ''
+        : `<rect width="${viewSize}" height="${viewSize}" fill="${cfg.bgColor || '#FFFFFF'}"/>`;
+
+      const f = (n) => (Math.round(n * 1000) / 1000).toString();
+      const parts = [];
+      const style = cfg.moduleStyle || 'square';
+
+      for (let r = 0; r < size; r += 1) {
+        for (let c = 0; c < size; c += 1) {
+          if (!isModuleActive(r, c)) continue;
+          const x = c + qz;
+          const y = r + qz;
+
+          if (style === 'dots') {
+            const rad = 0.43;
+            const cx = x + 0.5;
+            const cy = y + 0.5;
+            parts.push(`M${f(cx + rad)} ${f(cy)}A${rad} ${rad} 0 1 0 ${f(cx - rad)} ${f(cy)}A${rad} ${rad} 0 1 0 ${f(cx + rad)} ${f(cy)}Z`);
+          } else if (style === 'rounded') {
+            parts.push(qrRoundedRectPath(x + 0.06, y + 0.06, 0.88, 0.88, 0.28, 0.28, 0.28, 0.28));
+          } else if (style === 'fluid') {
+            const top = isModuleActive(r - 1, c);
+            const bottom = isModuleActive(r + 1, c);
+            const left = isModuleActive(r, c - 1);
+            const right = isModuleActive(r, c + 1);
+            const rad = 0.42;
+            const tl = (!top && !left) ? rad : 0;
+            const tr = (!top && !right) ? rad : 0;
+            const br = (!bottom && !right) ? rad : 0;
+            const bl = (!bottom && !left) ? rad : 0;
+            parts.push(qrRoundedRectPath(x, y, 1, 1, tl, tr, br, bl));
+          } else {
+            parts.push(`M${x} ${y}h1v1h-1z`);
+          }
+        }
+      }
+
+      const eyeStyle = cfg.eyeStyle || 'square';
+      const eyeFill = cfg.customEyeColor ? (cfg.eyeColor || '#D83B41') : fgFill;
+      const eyesMarkup =
+        qrBuildFinderEyePaths(qz, qz, eyeStyle, eyeFill) +
+        qrBuildFinderEyePaths(qz + size - 7, qz, eyeStyle, eyeFill) +
+        qrBuildFinderEyePaths(qz, qz + size - 7, eyeStyle, eyeFill);
+
+      const dataPathMarkup = parts.length > 0
+        ? `<path d="${parts.join('')}" fill="${fgFill}"/>`
+        : '';
+
+      return (
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${pixelSize}" height="${pixelSize}" viewBox="0 0 ${viewSize} ${viewSize}" shape-rendering="geometricPrecision">` +
+        defsMarkup +
+        bgMarkup +
+        eyesMarkup +
+        dataPathMarkup +
+        `</svg>`
+      );
+    }
+
+    const qrStudioState = {
+      contentType: 'url',
+      ecc: 'M',
+      moduleStyle: 'square',
+      eyeStyle: 'square',
+      lastSvg: '',
+      lastEncoded: null,
+      selectedQr: null
+    };
+
+    function initQrStudioView() {
+      renderQrStudioPreview();
+      parent.postMessage({ pluginMessage: { type: 'qr-studio-init' } }, '*');
+    }
+
+    function setQrContentType(type) {
+      qrStudioState.contentType = type;
+      document.querySelectorAll('.qr-type-btn').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-qr-type') === type);
+      });
+      const map = {
+        url: 'qrFieldsUrl',
+        text: 'qrFieldsText',
+        wifi: 'qrFieldsWifi',
+        email: 'qrFieldsEmail',
+        phone: 'qrFieldsPhone',
+        vcard: 'qrFieldsVcard'
+      };
+      Object.keys(map).forEach((k) => {
+        const el = document.getElementById(map[k]);
+        if (!el) return;
+        const isFlex = k === 'wifi' || k === 'email' || k === 'vcard';
+        el.style.display = k === type ? (isFlex ? 'flex' : 'flex') : 'none';
+      });
+      renderQrStudioPreview();
+    }
+
+    function setQrModuleStyle(style) {
+      qrStudioState.moduleStyle = style;
+      document.querySelectorAll('[data-qr-module]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-qr-module') === style);
+      });
+      renderQrStudioPreview();
+    }
+
+    function setQrEyeStyle(style) {
+      qrStudioState.eyeStyle = style;
+      document.querySelectorAll('[data-qr-eye]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-qr-eye') === style);
+      });
+      renderQrStudioPreview();
+    }
+
+    function setQrEcc(ecc) {
+      qrStudioState.ecc = ecc;
+      document.querySelectorAll('[data-qr-ecc]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-qr-ecc') === ecc);
+      });
+      renderQrStudioPreview();
+    }
+
+    function handleQrLogoCutoutChange(val) {
+      if (val && val !== 'none' && qrStudioState.ecc !== 'H') {
+        setQrEcc('H');
+        showToast('Switched ECC to H (30%) for logo cutout reliability ✨', false, 2400);
+        return;
+      }
+      renderQrStudioPreview();
+    }
+
+    function toggleQrGradientRow() {
+      const checked = Boolean(document.getElementById('qrUseGradient')?.checked);
+      const row = document.getElementById('qrGradientRow');
+      if (row) row.style.display = checked ? 'grid' : 'none';
+    }
+
+    function toggleQrEyeColorRow() {
+      const checked = Boolean(document.getElementById('qrCustomEyeColor')?.checked);
+      const row = document.getElementById('qrEyeColorRow');
+      if (row) row.style.display = checked ? 'flex' : 'none';
+    }
+
+    function setQrBatchMode(isBatch) {
+      const singleBtn = document.getElementById('qrModeSingleBtn');
+      const batchBtn = document.getElementById('qrModeBatchBtn');
+      const singlePanel = document.getElementById('qrSinglePanel');
+      const batchPanel = document.getElementById('qrBatchPanel');
+      if (singleBtn) singleBtn.classList.toggle('active', !isBatch);
+      if (batchBtn) batchBtn.classList.toggle('active', isBatch);
+      if (singlePanel) singlePanel.style.display = isBatch ? 'none' : 'flex';
+      if (batchPanel) batchPanel.style.display = isBatch ? 'flex' : 'none';
+    }
+
+    function syncQrColorHex(which, hex) {
+      const clean = String(hex || '').toUpperCase();
+      const hexId = which === 'fg' ? 'qrFgHex' : (which === 'fg2' ? 'qrFgHex2' : (which === 'eye' ? 'qrEyeHex' : 'qrBgHex'));
+      const el = document.getElementById(hexId);
+      if (el) el.value = clean;
+      renderQrStudioPreview();
+    }
+
+    function syncQrColorPicker(which, rawHex) {
+      const normalized = rawHex.startsWith('#') ? rawHex : '#' + rawHex;
+      if (/^#[0-9A-Fa-f]{6}$/.test(normalized)) {
+        const pickerId = which === 'fg' ? 'qrFgColor' : (which === 'fg2' ? 'qrFgColor2' : (which === 'eye' ? 'qrEyeColor' : 'qrBgColor'));
+        const picker = document.getElementById(pickerId);
+        if (picker) picker.value = normalized;
+        renderQrStudioPreview();
+      }
+    }
+
+    function applyQrPrintSafePreset() {
+      applyQrColorPreset('#000000', '#FFFFFF', false, false);
+      const eyeChk = document.getElementById('qrCustomEyeColor');
+      if (eyeChk) {
+        eyeChk.checked = false;
+        syncPrintExportChip(eyeChk);
+        toggleQrEyeColorRow();
+      }
+      const qzEl = document.getElementById('qrQuietZone');
+      if (qzEl) qzEl.value = '4';
+      setQrEcc('H');
+      showToast('Applied Print-Safe preset (100% K · Quiet Zone 4 · ECC H) ✨', false, 2600);
+    }
+
+    function applyQrColorPreset(fg, bg, useGrad, transparentBg, fg2) {
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setVal('qrFgColor', fg);
+      setVal('qrFgHex', fg.toUpperCase());
+      setVal('qrBgColor', bg);
+      setVal('qrBgHex', bg.toUpperCase());
+      if (fg2) {
+        setVal('qrFgColor2', fg2);
+        setVal('qrFgHex2', fg2.toUpperCase());
+      }
+      const gradChk = document.getElementById('qrUseGradient');
+      if (gradChk) {
+        gradChk.checked = Boolean(useGrad);
+        syncPrintExportChip(gradChk);
+      }
+      const transChk = document.getElementById('qrTransparentBg');
+      if (transChk) {
+        transChk.checked = Boolean(transparentBg);
+        syncPrintExportChip(transChk);
+      }
+      toggleQrGradientRow();
+      renderQrStudioPreview();
+    }
+
+    function qrEscapeWifi(s) {
+      return String(s || '').replace(/([\\;,:"])/g, '\\$1');
+    }
+
+    function qrBuildPayloadFromUI() {
+      const val = (id) => (document.getElementById(id)?.value || '').trim();
+      const type = qrStudioState.contentType;
+      if (type === 'url') {
+        return { payload: val('qrInputUrl') || 'https://meandmyfriends.pl', fields: { url: val('qrInputUrl') } };
+      }
+      if (type === 'text') {
+        return { payload: val('qrInputText') || 'Hello from Components Setup', fields: { text: val('qrInputText') } };
+      }
+      if (type === 'wifi') {
+        const ssid = val('qrWifiSsid') || 'Studio_WiFi';
+        const auth = val('qrWifiAuth') || 'WPA';
+        const pass = val('qrWifiPass');
+        const payload = `WIFI:T:${auth};S:${qrEscapeWifi(ssid)};P:${auth === 'nopass' ? '' : qrEscapeWifi(pass)};;`;
+        return { payload, fields: { ssid, auth, pass } };
+      }
+      if (type === 'email') {
+        const to = val('qrEmailTo') || 'hello@studio.com';
+        const subject = val('qrEmailSubject');
+        const body = val('qrEmailBody');
+        const params = [];
+        if (subject) params.push('subject=' + encodeURIComponent(subject));
+        if (body) params.push('body=' + encodeURIComponent(body));
+        const payload = `mailto:${to}${params.length ? '?' + params.join('&') : ''}`;
+        return { payload, fields: { to, subject, body } };
+      }
+      if (type === 'phone') {
+        const phone = val('qrPhoneNum') || '+48500000000';
+        return { payload: `tel:${phone.replace(/\s+/g, '')}`, fields: { phone } };
+      }
+      // vCard 3.0
+      const name = val('qrVcardName') || 'Alex Rivera';
+      const org = val('qrVcardOrg');
+      const phone = val('qrVcardPhone');
+      const email = val('qrVcardEmail');
+      const url = val('qrVcardUrl');
+      const lines = ['BEGIN:VCARD', 'VERSION:3.0', `FN:${name}`];
+      if (org) lines.push(`ORG:${org}`);
+      if (phone) lines.push(`TEL:${phone}`);
+      if (email) lines.push(`EMAIL:${email}`);
+      if (url) lines.push(`URL:${url}`);
+      lines.push('END:VCARD');
+      return { payload: lines.join('\n'), fields: { name, org, phone, email, url } };
+    }
+
+    function collectQrConfigFromUI() {
+      const { payload, fields } = qrBuildPayloadFromUI();
+      return {
+        contentType: qrStudioState.contentType,
+        payload,
+        fields,
+        ecc: qrStudioState.ecc,
+        moduleStyle: qrStudioState.moduleStyle,
+        eyeStyle: qrStudioState.eyeStyle,
+        fgColor: document.getElementById('qrFgColor')?.value || '#111114',
+        fgColor2: document.getElementById('qrFgColor2')?.value || '#8B5CF6',
+        useGradient: Boolean(document.getElementById('qrUseGradient')?.checked),
+        gradientAngle: Number(document.getElementById('qrGradientAngle')?.value || 135),
+        eyeColor: document.getElementById('qrEyeColor')?.value || '#D83B41',
+        customEyeColor: Boolean(document.getElementById('qrCustomEyeColor')?.checked),
+        bgColor: document.getElementById('qrBgColor')?.value || '#FFFFFF',
+        transparentBg: Boolean(document.getElementById('qrTransparentBg')?.checked),
+        quietZone: Number(document.getElementById('qrQuietZone')?.value ?? 2),
+        sizePx: Math.max(48, Math.min(4096, Math.round(Number(document.getElementById('qrSizePx')?.value || 256)))),
+        logoCutout: document.getElementById('qrLogoCutout')?.value || 'none'
+      };
+    }
+
+    function qrHexLuminance(hex) {
+      const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ''));
+      if (!m) return 0;
+      const toLin = (v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      };
+      return 0.2126 * toLin(parseInt(m[1], 16)) + 0.7152 * toLin(parseInt(m[2], 16)) + 0.0722 * toLin(parseInt(m[3], 16));
+    }
+
+    function qrUpdateScannabilityGuard(cfg) {
+      const pill = document.getElementById('qrContrastPill');
+      if (!pill) return;
+      if (cfg.transparentBg) {
+        pill.className = 'ps-badge info';
+        pill.textContent = 'Transparent BG · Verify contrast on target surface';
+        return;
+      }
+      const lFg = qrHexLuminance(cfg.fgColor);
+      const lBg = qrHexLuminance(cfg.bgColor);
+      const ratio = (Math.max(lFg, lBg) + 0.05) / (Math.min(lFg, lBg) + 0.05);
+      const ratioStr = ratio.toFixed(1) + ':1';
+      const isInverted = lFg > lBg;
+
+      if (ratio < 3.2) {
+        pill.className = 'ps-badge err';
+        pill.textContent = `Low Contrast (${ratioStr}) · Hard to scan`;
+      } else if (isInverted && cfg.quietZone < 2) {
+        pill.className = 'ps-badge warn';
+        pill.textContent = `Inverted (${ratioStr}) · Use Quiet Zone ≥ 2`;
+      } else if (ratio < 4.5 || isInverted) {
+        pill.className = 'ps-badge warn';
+        pill.textContent = isInverted
+          ? `Inverted (${ratioStr}) · Some scanners prefer dark-on-light`
+          : `Moderate Contrast (${ratioStr}) · Increase for print`;
+      } else {
+        pill.className = 'ps-badge ok';
+        pill.textContent = `Contrast ${ratioStr} · Scannable ✓`;
+      }
+    }
+
+    function renderQrStudioPreview() {
+      const stage = document.getElementById('qrPreviewStage');
+      const verPill = document.getElementById('qrVersionPill');
+      const capInfo = document.getElementById('qrCapacityInfo');
+      const byteEl = document.getElementById('qrByteCount');
+      const insertBtn = document.getElementById('qrBtnInsert');
+      if (!stage) return;
+
+      try {
+        const cfg = collectQrConfigFromUI();
+        const encoded = qrEncodeMatrix(cfg.payload, cfg.ecc);
+        const svg = qrBuildSvgString(encoded, cfg);
+        qrStudioState.lastSvg = svg;
+        qrStudioState.lastEncoded = encoded;
+        stage.innerHTML = svg;
+        if (verPill) verPill.textContent = `v${encoded.version} · ${encoded.size}×${encoded.size}`;
+        if (capInfo) capInfo.textContent = `ECC ${cfg.ecc} · ${cfg.sizePx}×${cfg.sizePx} px`;
+        if (byteEl) byteEl.textContent = `${encoded.byteLength} B`;
+        if (insertBtn) insertBtn.disabled = false;
+        qrUpdateScannabilityGuard(cfg);
+      } catch (err) {
+        qrStudioState.lastSvg = '';
+        stage.innerHTML = `<div class="ps-empty-note" style="text-align:center;color:#FCA5A5;">${psEscapeHtml(err?.message || 'Unable to encode QR')}</div>`;
+        if (insertBtn) insertBtn.disabled = true;
+      }
+    }
+
+    function handleQrInsertCanvas(replaceSelected, embedSelectedLogo = false) {
+      if (embedSelectedLogo) {
+        const cutoutSel = document.getElementById('qrLogoCutout');
+        if (cutoutSel && cutoutSel.value === 'none') {
+          cutoutSel.value = 'medium';
+          if (qrStudioState.ecc !== 'H') setQrEcc('H');
+          else renderQrStudioPreview();
+        }
+      }
+      if (!qrStudioState.lastSvg) return;
+      const cfg = collectQrConfigFromUI();
+      const layerName = (document.getElementById('qrLayerName')?.value || 'QR Code').trim() || 'QR Code';
+      parent.postMessage({
+        pluginMessage: {
+          type: 'qr-studio-insert',
+          svg: qrStudioState.lastSvg,
+          name: layerName,
+          sizePx: cfg.sizePx,
+          config: cfg,
+          replaceSelected: Boolean(replaceSelected),
+          embedSelectedLogo: Boolean(embedSelectedLogo)
+        }
+      }, '*');
+    }
+
+    function handleQrGenerateBatch() {
+      const raw = (document.getElementById('qrBatchInput')?.value || '').trim();
+      const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 60);
+      if (lines.length === 0) {
+        showToast('Paste at least one URL or `Label | URL` line first.', true, 3000);
+        return;
+      }
+      const baseCfg = collectQrConfigFromUI();
+      const columns = Number(document.getElementById('qrBatchCols')?.value || 4);
+      const items = [];
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i];
+        const sepIdx = line.indexOf('|');
+        const name = sepIdx > 0 ? line.slice(0, sepIdx).trim() : `QR ${String(i + 1).padStart(2, '0')}`;
+        const payload = sepIdx > 0 ? line.slice(sepIdx + 1).trim() : line;
+        if (!payload) continue;
+        const itemCfg = { ...baseCfg, contentType: 'text', payload, fields: { text: payload } };
+        const encoded = qrEncodeMatrix(payload, itemCfg.ecc);
+        const svg = qrBuildSvgString(encoded, itemCfg);
+        items.push({ name, svg, config: itemCfg });
+      }
+      if (items.length === 0) {
+        showToast('No valid lines found for batch generation.', true, 3000);
+        return;
+      }
+      parent.postMessage({
+        pluginMessage: {
+          type: 'qr-studio-batch-insert',
+          items,
+          sizePx: baseCfg.sizePx,
+          columns
+        }
+      }, '*');
+    }
+
+    function handleQrDownloadSvg() {
+      if (!qrStudioState.lastSvg) return;
+      const rawName = (document.getElementById('qrLayerName')?.value || 'qr-code')
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'qr-code';
+      const blob = new Blob([qrStudioState.lastSvg], { type: 'image/svg+xml;charset=utf-8' });
+      psTriggerDownload(blob, `${rawName}.svg`);
+      showToast(`Downloaded ${rawName}.svg ✨`, false, 2400);
+    }
+
+    async function handleQrCopySvg() {
+      if (!qrStudioState.lastSvg) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(qrStudioState.lastSvg);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = qrStudioState.lastSvg;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        showToast('Copied vector SVG code to clipboard ✨', false, 2400);
+      } catch (e) {
+        showToast('Could not copy SVG to clipboard.', true, 3000);
+      }
+    }
+
+    function handleQrStudioSelection(selectedQr) {
+      qrStudioState.selectedQr = selectedQr || null;
+      const banner = document.getElementById('qrSelectedBanner');
+      const label = document.getElementById('qrSelectedLabel');
+      const updateBtn = document.getElementById('qrBtnUpdateSelected');
+      if (selectedQr && selectedQr.config) {
+        if (banner) banner.classList.add('visible');
+        if (label) label.textContent = `Selected QR: ${selectedQr.nodeName}`;
+        if (updateBtn) updateBtn.style.display = 'inline-flex';
+      } else {
+        if (banner) banner.classList.remove('visible');
+        if (updateBtn) updateBtn.style.display = 'none';
+      }
+    }
+
+    function qrLoadFromSelected() {
+      const sel = qrStudioState.selectedQr;
+      if (!sel || !sel.config) return;
+      const cfg = sel.config;
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = String(v); };
+
+      setVal('qrLayerName', sel.nodeName || 'QR Code');
+      setQrContentType(cfg.contentType || 'url');
+      const f = cfg.fields || {};
+      if (cfg.contentType === 'url') setVal('qrInputUrl', f.url || cfg.payload || '');
+      else if (cfg.contentType === 'text') setVal('qrInputText', f.text || cfg.payload || '');
+      else if (cfg.contentType === 'wifi') {
+        setVal('qrWifiSsid', f.ssid || '');
+        setVal('qrWifiAuth', f.auth || 'WPA');
+        setVal('qrWifiPass', f.pass || '');
+      } else if (cfg.contentType === 'email') {
+        setVal('qrEmailTo', f.to || '');
+        setVal('qrEmailSubject', f.subject || '');
+        setVal('qrEmailBody', f.body || '');
+      } else if (cfg.contentType === 'phone') {
+        setVal('qrPhoneNum', f.phone || '');
+      } else if (cfg.contentType === 'vcard') {
+        setVal('qrVcardName', f.name || '');
+        setVal('qrVcardOrg', f.org || '');
+        setVal('qrVcardPhone', f.phone || '');
+        setVal('qrVcardEmail', f.email || '');
+        setVal('qrVcardUrl', f.url || '');
+      }
+
+      setQrEcc(cfg.ecc || 'M');
+      setQrModuleStyle(cfg.moduleStyle || 'square');
+      setQrEyeStyle(cfg.eyeStyle || 'square');
+      setVal('qrLogoCutout', cfg.logoCutout || 'none');
+      setVal('qrSizePx', cfg.sizePx || 256);
+      setVal('qrQuietZone', cfg.quietZone !== undefined ? cfg.quietZone : 2);
+      setVal('qrGradientAngle', cfg.gradientAngle !== undefined ? cfg.gradientAngle : 135);
+      applyQrColorPreset(
+        cfg.fgColor || '#111114',
+        cfg.bgColor || '#FFFFFF',
+        Boolean(cfg.useGradient),
+        Boolean(cfg.transparentBg),
+        cfg.fgColor2 || '#8B5CF6'
+      );
+      showToast(`Loaded settings from "${sel.nodeName}" ✨`, false, 2200);
+    }
+
+    function handleQrStudioInserted(result) {
+      if (!result) return;
+      showToast(
+        result.replaced
+          ? `Updated "${result.nodeName}" (${result.sizePx}×${result.sizePx} px) ✨`
+          : `Inserted vector QR "${result.nodeName}" (${result.sizePx}×${result.sizePx} px) ✨`,
+        false,
+        2800
+      );
     }
 
     // Connect to Antigravity MCP bridge

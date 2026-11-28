@@ -89,6 +89,18 @@ import {
   applyPerspectiveWarpResult
 } from './mockup/perspectiveMockup';
 import {
+  createPrintArtboards,
+  applyPrintSetupToSelection,
+  togglePrintGuidesVisibility,
+  inspectPrintSelection,
+  preparePrintExportPages,
+  getPrintStudioStorage,
+  savePrintCustomPreset,
+  deletePrintCustomPreset,
+  focusPrintNodeById
+} from './print/printStudio';
+import { insertBatchQrSvgsToCanvas, insertQrSvgToCanvas, readSelectedQrConfig } from './qr/qrStudio';
+import {
   runAuditAutoFix,
   runSmartTokenAutoBinder,
   runSmartTokenAutoBinderSync,
@@ -111,7 +123,33 @@ let currentPluginMode: PluginTabMode = 'master';
 let currentUiBundle: 'components' | 'generator' | null = null;
 let isSmartSwapDrawerOpen = false;
 let isPerspectiveMockupDrawerOpen = false;
+let isPrintStudioDrawerOpen = false;
+let isQrStudioDrawerOpen = false;
 let selectionSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+function sendQrStudioSelectionToUI() {
+  try {
+    const selectedQr = readSelectedQrConfig();
+    figma.ui.postMessage({
+      type: 'qr-studio-selection',
+      selectedQr
+    });
+  } catch (e) {
+    console.warn('[QrStudio] Selection sync error:', e);
+  }
+}
+
+async function sendPrintStudioReviewToUI() {
+  try {
+    const review = await inspectPrintSelection();
+    figma.ui.postMessage({
+      type: 'print-studio-review-data',
+      review
+    });
+  } catch (e) {
+    console.warn('[PrintStudio] Review sync error:', e);
+  }
+}
 
 async function sendPerspectiveMockupStateToUI() {
   try {
@@ -140,6 +178,12 @@ function scheduleSelectionSync() {
     sendSmartSwapSelectionToUI();
     if (currentPluginMode === 'mockup' || isPerspectiveMockupDrawerOpen) {
       sendPerspectiveMockupStateToUI();
+    }
+    if (isPrintStudioDrawerOpen) {
+      sendPrintStudioReviewToUI();
+    }
+    if (isQrStudioDrawerOpen) {
+      sendQrStudioSelectionToUI();
     }
   }, 80);
 }
@@ -1213,6 +1257,8 @@ const handleUiMessage = async (msg: any) => {
     setRetextifierDrawerOpen(!!msg.retextifierOpen);
     isSmartSwapDrawerOpen = !!msg.smartSwapOpen;
     isPerspectiveMockupDrawerOpen = !!msg.perspectiveMockupOpen;
+    isPrintStudioDrawerOpen = !!msg.printStudioOpen;
+    isQrStudioDrawerOpen = !!msg.qrStudioOpen;
     return;
   } else if (msg.type === 'switch-plugin-mode') {
     const targetMode = normalizePluginTabMode(msg.mode);
@@ -2566,6 +2612,178 @@ const handleUiMessage = async (msg: any) => {
       sendSelectionToUI();
     } catch (e: any) {
       figma.notify(`Style binding error: ${e.message}`, { error: true });
+    }
+  } else if (msg.type === 'print-studio-init') {
+    try {
+      const storage = await getPrintStudioStorage();
+      const review = await inspectPrintSelection();
+      figma.ui.postMessage({
+        type: 'print-studio-state',
+        customPresets: storage.customPresets,
+        recentConfigs: storage.recentConfigs,
+        review
+      });
+    } catch (e: any) {
+      figma.ui.postMessage({
+        type: 'print-studio-error',
+        error: e?.message || String(e)
+      });
+    }
+  } else if (msg.type === 'print-studio-create') {
+    try {
+      const result = await createPrintArtboards(msg.config || {});
+      const storage = await getPrintStudioStorage();
+      const review = await inspectPrintSelection();
+      figma.notify(
+        `Created ${result.count} print artboard${result.count === 1 ? '' : 's'} (${result.pixelWidth}×${result.pixelHeight}px) ✨`
+      );
+      figma.ui.postMessage({
+        type: 'print-studio-created',
+        result,
+        recentConfigs: storage.recentConfigs,
+        review
+      });
+      sendSelectionToUI();
+    } catch (e: any) {
+      const errMsg = e?.message || String(e);
+      figma.notify(`Print Studio error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({ type: 'print-studio-error', error: errMsg });
+    }
+  } else if (msg.type === 'print-studio-apply-existing') {
+    try {
+      const res = await applyPrintSetupToSelection(msg.config || {});
+      const review = await inspectPrintSelection();
+      figma.notify(`Applied print guides to ${res.updatedCount} frame${res.updatedCount === 1 ? '' : 's'} ✨`);
+      figma.ui.postMessage({
+        type: 'print-studio-review-data',
+        review
+      });
+    } catch (e: any) {
+      const errMsg = e?.message || String(e);
+      figma.notify(`Print Studio error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({ type: 'print-studio-error', error: errMsg });
+    }
+  } else if (msg.type === 'print-studio-save-preset') {
+    try {
+      const customPresets = await savePrintCustomPreset(msg.config || {});
+      figma.notify(`Saved print preset "${msg.config?.name || 'Custom'}" ✨`);
+      figma.ui.postMessage({
+        type: 'print-studio-presets-updated',
+        customPresets
+      });
+    } catch (e: any) {
+      figma.notify(`Could not save preset: ${e?.message || String(e)}`, { error: true });
+    }
+  } else if (msg.type === 'print-studio-delete-preset') {
+    try {
+      const customPresets = await deletePrintCustomPreset(String(msg.presetId || ''));
+      figma.ui.postMessage({
+        type: 'print-studio-presets-updated',
+        customPresets
+      });
+    } catch (e: any) {
+      figma.notify(`Could not delete preset: ${e?.message || String(e)}`, { error: true });
+    }
+  } else if (msg.type === 'print-studio-review') {
+    await sendPrintStudioReviewToUI();
+  } else if (msg.type === 'print-studio-toggle-guides') {
+    try {
+      const res = togglePrintGuidesVisibility(
+        typeof msg.visible === 'boolean' ? msg.visible : undefined
+      );
+      if (res.affectedFrames > 0) {
+        figma.notify(
+          `${res.visible ? 'Shown' : 'Hidden'} print guides on ${res.affectedFrames} frame${res.affectedFrames === 1 ? '' : 's'}`
+        );
+      } else {
+        figma.notify('No Print Studio guides found on selected frames.');
+      }
+      await sendPrintStudioReviewToUI();
+    } catch (e: any) {
+      figma.notify(`Toggle guides error: ${e?.message || String(e)}`, { error: true });
+    }
+  } else if (msg.type === 'print-studio-select-node') {
+    if (msg.nodeId) {
+      const ok = await focusPrintNodeById(String(msg.nodeId));
+      if (!ok) {
+        figma.notify('Layer no longer exists on canvas.', { error: true });
+      }
+    }
+  } else if (msg.type === 'print-studio-export-prepare') {
+    try {
+      const prepared = await preparePrintExportPages({
+        targetDpi: Number(msg.targetDpi || 300),
+        includeCropMarks: Boolean(msg.includeCropMarks),
+        includeRegistration: Boolean(msg.includeRegistration),
+        includeBleed: msg.includeBleed !== false,
+        hideGuides: msg.hideGuides !== false
+      });
+      figma.ui.postMessage({
+        type: 'print-studio-export-ready',
+        pages: prepared.pages,
+        suggestedFileName: prepared.suggestedFileName,
+        exportOptions: msg.exportOptions || {},
+        previewOnly: Boolean(msg.previewOnly)
+      });
+    } catch (e: any) {
+      const errMsg = e?.message || String(e);
+      figma.notify(`Print Export error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({
+        type: 'print-studio-export-error',
+        error: errMsg
+      });
+    }
+  } else if (msg.type === 'qr-studio-init') {
+    sendQrStudioSelectionToUI();
+  } else if (msg.type === 'qr-studio-insert') {
+    try {
+      const result = insertQrSvgToCanvas({
+        svg: String(msg.svg || ''),
+        name: String(msg.name || 'QR Code'),
+        sizePx: Number(msg.sizePx || 256),
+        config: msg.config || {},
+        replaceSelected: Boolean(msg.replaceSelected),
+        embedSelectedLogo: Boolean(msg.embedSelectedLogo)
+      });
+      figma.notify(
+        result.replaced
+          ? `Updated vector QR "${result.nodeName}" (${result.sizePx}×${result.sizePx}px) ✨`
+          : `Inserted vector QR "${result.nodeName}" (${result.sizePx}×${result.sizePx}px) ✨`
+      );
+      figma.ui.postMessage({
+        type: 'qr-studio-inserted',
+        result
+      });
+      sendQrStudioSelectionToUI();
+      sendSelectionToUI();
+    } catch (e: any) {
+      const errMsg = e?.message || String(e);
+      figma.notify(`QR Studio error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({
+        type: 'qr-studio-error',
+        error: errMsg
+      });
+    }
+  } else if (msg.type === 'qr-studio-batch-insert') {
+    try {
+      const result = insertBatchQrSvgsToCanvas({
+        items: Array.isArray(msg.items) ? msg.items : [],
+        sizePx: Number(msg.sizePx || 220),
+        columns: Number(msg.columns || 4)
+      });
+      figma.notify(`Generated ${result.count} vector QR code${result.count === 1 ? '' : 's'} in a grid ✨`);
+      figma.ui.postMessage({
+        type: 'qr-studio-batch-inserted',
+        result
+      });
+      sendSelectionToUI();
+    } catch (e: any) {
+      const errMsg = e?.message || String(e);
+      figma.notify(`Batch QR error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({
+        type: 'qr-studio-error',
+        error: errMsg
+      });
     }
   }
 };
