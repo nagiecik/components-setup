@@ -29,7 +29,7 @@
   "permissions": [
     "teamlibrary"
   ],
-  "enableProposedApi": false,
+  "enableProposedApi": true,
   "editorType": [
     "figma"
   ],

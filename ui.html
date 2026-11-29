@@ -4857,6 +4857,800 @@
     .qr-studio-drawer.open {
       display: flex;
     }
+    /* =========================================================================
+       VECTORIZER STUDIO DRAWER — Pro Raster-to-Vector Cubic Bezier Engine
+       ========================================================================= */
+    .action-tile-vector {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.14), rgba(56, 189, 248, 0.10));
+      border-color: rgba(139, 92, 246, 0.28);
+    }
+    .action-tile-vector:hover {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.24), rgba(56, 189, 248, 0.18));
+      border-color: rgba(167, 139, 250, 0.55);
+    }
+    .action-tile-vector .tile-icon-box {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(56, 189, 248, 0.24));
+      color: #DDD6FE;
+    }
+    .action-tile-vector:hover .tile-icon-box {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.42), rgba(56, 189, 248, 0.36));
+      color: #FFFFFF;
+    }
+    .vectorizer-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px 16px;
+      background: #18181B;
+      color: #F4F4F5;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      box-sizing: border-box;
+      animation: slideDown 0.2s ease;
+    }
+    .vectorizer-drawer.open {
+      display: flex;
+    }
+    /* =========================================================================
+       SHADER SEEDS DRAWER — Batch Seed Randomizer & Variation Grid Explorer
+       ========================================================================= */
+    .action-tile-shader {
+      background: linear-gradient(135deg, rgba(236, 72, 153, 0.14), rgba(99, 102, 241, 0.12));
+      border-color: rgba(236, 72, 153, 0.28);
+    }
+    .action-tile-shader:hover {
+      background: linear-gradient(135deg, rgba(236, 72, 153, 0.24), rgba(99, 102, 241, 0.22));
+      border-color: rgba(244, 114, 182, 0.55);
+    }
+    .action-tile-shader .tile-icon-box {
+      background: linear-gradient(135deg, rgba(236, 72, 153, 0.28), rgba(99, 102, 241, 0.28));
+      color: #FBCFE8;
+    }
+    .action-tile-shader:hover .tile-icon-box {
+      background: linear-gradient(135deg, rgba(236, 72, 153, 0.42), rgba(99, 102, 241, 0.42));
+      color: #FFFFFF;
+    }
+    .shader-seeds-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px 16px;
+      background: #18181B;
+      color: #F4F4F5;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      box-sizing: border-box;
+      animation: slideDown 0.2s ease;
+    }
+    .shader-seeds-drawer.open {
+      display: flex;
+    }
+    .shs-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(236, 72, 153, 0.12), rgba(99, 102, 241, 0.10)), #202024;
+      border: 1px solid rgba(244, 114, 182, 0.24);
+    }
+    .shs-hero-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .shs-hero-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #FAFAFA;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .shs-hero-sub {
+      font-size: 10.5px;
+      color: #A1A1AA;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .shs-card {
+      background: #202024;
+      border: 1px solid #2E2E34;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .shs-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .shs-card-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #D4D4D8;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .shs-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+    .shs-seg-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 3px;
+      background: #141417;
+      border: 1px solid #2A2A30;
+      border-radius: 8px;
+    }
+    .shs-seg-btn {
+      height: 26px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: #A1A1AA;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .shs-seg-btn:hover {
+      color: #FAFAFA;
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .shs-seg-btn.active {
+      background: linear-gradient(135deg, rgba(236, 72, 153, 0.28), rgba(99, 102, 241, 0.30));
+      color: #FFFFFF;
+      box-shadow: inset 0 0 0 1px rgba(244, 114, 182, 0.45);
+    }
+    .shs-field-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      align-items: end;
+    }
+    .shs-field-row-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      align-items: end;
+    }
+    .shs-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .shs-field label {
+      font-size: 10px;
+      font-weight: 600;
+      color: #A1A1AA;
+    }
+    .shs-input,
+    .shs-select {
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid #32323A;
+      background: #141417;
+      color: #F4F4F5;
+      font-size: 11px;
+      padding: 0 8px;
+      outline: none;
+      box-sizing: border-box;
+      width: 100%;
+    }
+    .shs-input:focus,
+    .shs-select:focus {
+      border-color: rgba(244, 114, 182, 0.65);
+    }
+    .shs-actions-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 8px;
+    }
+    .shs-btn-primary {
+      height: 36px;
+      border: 1px solid rgba(244, 114, 182, 0.5);
+      border-radius: 8px;
+      background: linear-gradient(135deg, #EC4899, #6366F1);
+      color: #FFFFFF;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.12s ease, filter 0.14s ease, opacity 0.14s ease;
+    }
+    .shs-btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+    .shs-btn-primary:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+    .shs-btn-primary:disabled,
+    .shs-btn-secondary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .shs-btn-secondary {
+      height: 36px;
+      border: 1px solid #363640;
+      border-radius: 8px;
+      background: #27272D;
+      color: #F4F4F5;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .shs-btn-secondary:hover:not(:disabled) {
+      background: #303038;
+      border-color: #4A4A57;
+    }
+    .shs-btn-mini {
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 5px;
+      border: 1px solid #32323A;
+      background: #1A1A1E;
+      color: #D4D4D8;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .shs-btn-mini:hover {
+      background: #2A2A32;
+      color: #FFFFFF;
+    }
+    .shs-params-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      max-height: 196px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .shs-param-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: #16161A;
+      border: 1px solid #2A2A32;
+      cursor: pointer;
+      transition: border-color 0.12s ease, background 0.12s ease;
+      min-width: 0;
+    }
+    .shs-param-chip:hover {
+      border-color: #42424F;
+    }
+    .shs-param-chip.is-checked {
+      background: rgba(236, 72, 153, 0.11);
+      border-color: rgba(244, 114, 182, 0.45);
+    }
+    .shs-param-chip.is-disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+    .shs-param-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+    }
+    .shs-param-name {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #F4F4F5;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .shs-param-val {
+      font-size: 9.5px;
+      color: #A1A1AA;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .shs-role-pill {
+      font-size: 8.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 5px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .shs-role-seed { background: rgba(236, 72, 153, 0.22); color: #F9A8D4; }
+    .shs-role-angle { background: rgba(56, 189, 248, 0.20); color: #7DD3FC; }
+    .shs-role-point { background: rgba(167, 139, 250, 0.22); color: #DDD6FE; }
+    .shs-role-number { background: rgba(161, 161, 170, 0.18); color: #D4D4D8; }
+    .shs-role-color { background: rgba(251, 191, 36, 0.20); color: #FDE68A; }
+    .shs-role-boolean { background: rgba(52, 211, 153, 0.20); color: #6EE7B7; }
+    .shs-empty {
+      padding: 18px 14px;
+      border-radius: 9px;
+      border: 1px dashed #33333D;
+      background: #17171B;
+      text-align: center;
+      color: #A1A1AA;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+    .shs-check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 10.5px;
+      color: #D4D4D8;
+    }
+    .shs-check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .shs-last-seeds {
+      font-size: 10px;
+      color: #A1A1AA;
+      background: #141417;
+      border: 1px solid #26262D;
+      border-radius: 7px;
+      padding: 6px 9px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .shs-last-seeds.visible {
+      display: flex;
+    }
+    .vz-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.11), rgba(14, 165, 233, 0.08)), #202024;
+      border: 1px solid rgba(167, 139, 250, 0.22);
+    }
+    .vz-source-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+    }
+    .vz-source-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #F4F4F5;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .vz-source-sub {
+      font-size: 9.5px;
+      color: #A1A1AA;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .vz-layout-grid {
+      display: grid;
+      grid-template-columns: 282px 1fr;
+      gap: 10px;
+      align-items: start;
+    }
+    .vz-preview-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: sticky;
+      top: 0;
+    }
+    .vz-preview-card {
+      background: linear-gradient(145deg, rgba(139, 92, 246, 0.08) 0%, rgba(14, 165, 233, 0.06) 100%), #202024;
+      border: 1px solid rgba(167, 139, 250, 0.24);
+      border-radius: 10px;
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .vz-view-pills {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 3px;
+      padding: 2px;
+      border-radius: 7px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .vz-view-pill {
+      height: 22px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: #A1A1AA;
+      font-size: 9.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .vz-view-pill:hover {
+      color: #F4F4F5;
+    }
+    .vz-view-pill.active {
+      background: linear-gradient(135deg, #8B5CF6, #0EA5E9);
+      color: #FFFFFF;
+    }
+    .vz-stage {
+      position: relative;
+      width: 100%;
+      height: 256px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      cursor: grab;
+    }
+    .vz-stage.bg-checker {
+      background-color: #141417;
+      background-image:
+        linear-gradient(45deg, rgba(255, 255, 255, 0.05) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255, 255, 255, 0.05) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.05) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.05) 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+    .vz-stage.bg-dark {
+      background: #0B0B0E;
+    }
+    .vz-stage.bg-light {
+      background: #F4F4F6;
+    }
+    .vz-stage.drag-over {
+      border-color: #A78BFA;
+      box-shadow: inset 0 0 0 2px rgba(167, 139, 250, 0.55);
+    }
+    .vz-stage.panning {
+      cursor: grabbing;
+    }
+    .vz-stage-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: center center;
+      pointer-events: none;
+    }
+    .vz-layer-box {
+      position: relative;
+      max-width: calc(100% - 16px);
+      max-height: calc(100% - 16px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .vz-raster-img {
+      display: block;
+      max-width: 246px;
+      max-height: 238px;
+      width: auto;
+      height: auto;
+      image-rendering: auto;
+      pointer-events: none;
+    }
+    .vz-svg-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .vz-svg-wrap svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .vz-svg-wrap.outline-mode path {
+      fill: none !important;
+      stroke: #38BDF8 !important;
+      stroke-width: 1.15px !important;
+      vector-effect: non-scaling-stroke;
+    }
+    .vz-split-handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 24px;
+      transform: translateX(-50%);
+      cursor: ew-resize;
+      z-index: 15;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .vz-split-handle::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #A78BFA;
+      box-shadow: 0 0 8px rgba(139, 92, 246, 0.85);
+    }
+    .vz-split-knob {
+      position: relative;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: #18181B;
+      border: 2px solid #A78BFA;
+      color: #F4F4F5;
+      font-size: 9px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    }
+    .vz-split-tag {
+      position: absolute;
+      top: 6px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(15, 15, 20, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #E4E4E7;
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      pointer-events: none;
+      z-index: 12;
+      display: none;
+    }
+    .vz-empty-drop {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-align: center;
+      padding: 18px;
+      color: #A1A1AA;
+      font-size: 10.5px;
+      line-height: 1.45;
+      pointer-events: auto;
+    }
+    .vz-busy-pill {
+      position: absolute;
+      bottom: 7px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(24, 24, 27, 0.92);
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      color: #DDD6FE;
+      font-size: 9.5px;
+      font-weight: 600;
+      z-index: 20;
+      display: none;
+    }
+    .vz-stage-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .vz-mini-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 6px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .vz-mini-btn {
+      height: 20px;
+      min-width: 22px;
+      padding: 0 5px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: #A1A1AA;
+      font-size: 9.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .vz-mini-btn:hover {
+      color: #FFFFFF;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .vz-mini-btn.active {
+      background: rgba(139, 92, 246, 0.28);
+      color: #EDE9FE;
+    }
+    .vz-stats-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 9.5px;
+      color: #A1A1AA;
+    }
+    .vz-controls-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .vz-preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+    .vz-preset-btn {
+      height: 26px;
+      padding: 0 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: #16161A;
+      color: #D4D4D8;
+      font-size: 9.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: all 0.14s ease;
+    }
+    .vz-preset-btn:hover {
+      border-color: rgba(167, 139, 250, 0.45);
+      color: #FFFFFF;
+    }
+    .vz-preset-btn.active {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(14, 165, 233, 0.22));
+      border-color: rgba(167, 139, 250, 0.65);
+      color: #FFFFFF;
+    }
+    .vz-slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .vz-slider-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10px;
+      color: #D4D4D8;
+    }
+    .vz-slider-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #C4B5FD;
+    }
+    .vz-range {
+      width: 100%;
+      height: 4px;
+      accent-color: #8B5CF6;
+      cursor: pointer;
+      margin: 2px 0;
+    }
+    .vz-palette-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      max-height: 82px;
+      overflow-y: auto;
+      padding-top: 2px;
+    }
+    .vz-swatch-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 5px 2px 3px;
+      border-radius: 6px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 9px;
+      color: #E4E4E7;
+      transition: opacity 0.14s ease, border-color 0.14s ease;
+    }
+    .vz-swatch-chip.disabled {
+      opacity: 0.36;
+      text-decoration: line-through;
+    }
+    .vz-swatch-color-input {
+      width: 14px;
+      height: 14px;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      background: transparent;
+      cursor: pointer;
+    }
+    .vz-swatch-toggle {
+      border: none;
+      background: transparent;
+      color: #A1A1AA;
+      font-size: 9px;
+      cursor: pointer;
+      padding: 0 1px;
+      line-height: 1;
+    }
+    .vz-swatch-toggle:hover {
+      color: #FFFFFF;
+    }
+    .vz-btn-primary {
+      width: 100%;
+      height: 32px;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #8B5CF6 0%, #0EA5E9 100%);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 4px 14px rgba(139, 92, 246, 0.32);
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .vz-btn-primary:hover:not(:disabled) {
+      filter: brightness(1.07);
+    }
+    .vz-btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
     .qr-layout-grid {
       display: grid;
       grid-template-columns: 232px 1fr;
@@ -5645,9 +6439,9 @@
         </div>
       </div>
 
-      <!-- Section 5: 🖨️ Print & Prepress -->
+      <!-- Section 5: 🖨️ Print, Vector & Assets -->
       <div class="launcher-section" data-section="print">
-        <div class="launcher-section-header">🖨️ Print &amp; Prepress</div>
+        <div class="launcher-section-header">🖨️ Print, Vector &amp; Assets</div>
         <div class="bento-grid">
           <button id="btnPrintStudio" class="action-tile action-tile-print" onclick="openSubview('print-studio')" data-tool-name="Print Studio CMYK Bleed Crop Marks DPI PDF" data-tool-desc="CMYK PDF, bleed, crop marks, margins &amp; 300 DPI — unlimited" title="Print Studio: Create print artboards with margins, bleed &amp; crop marks, run preflight DPI checks, and export press-ready CMYK PDF">
             <div class="tile-icon-box">
@@ -5677,6 +6471,37 @@
             <div class="tile-info">
               <span class="tile-title">QR Code SVG</span>
               <span class="tile-desc">Crisp vector QR · URL, Wi-Fi, vCard</span>
+            </div>
+          </button>
+
+          <button id="btnVectorizer" class="action-tile action-tile-vector" onclick="openSubview('vectorizer')" data-tool-name="Vectorizer Image Trace SVG Bezier Logo PNG JPG" data-tool-desc="Trace PNG/JPG/Selection into crisp cubic Bezier vectors" title="Vectorizer Studio: Convert selected layers or images into clean editable cubic Bezier vectors (Color, B&amp;W, Line Art, Gap-Free Stacked)">
+            <div class="tile-icon-box">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 19l7-7 3 3-7 7-3-3z"/>
+                <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
+                <path d="M2 2l7.586 7.586"/>
+                <circle cx="11" cy="11" r="2"/>
+              </svg>
+            </div>
+            <div class="tile-info">
+              <span class="tile-title">Vectorizer Studio</span>
+              <span class="tile-desc">Image trace · Cubic Bézier &amp; Color Lab</span>
+            </div>
+          </button>
+
+          <button id="btnShaderSeeds" class="action-tile action-tile-shader" onclick="openSubview('shader-seeds')" data-tool-name="Shader Seeds Variations Randomize Fill Effect Grid KV" data-tool-desc="Batch randomize shader seeds &amp; generate KV variation grids" title="Shader Seeds: Generate variation grids and batch randomize Seeds &amp; parameters across Figma Shader fills and effects">
+            <div class="tile-icon-box">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+                <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+                <path d="M17.5 14v7"/>
+                <path d="M14 17.5h7"/>
+              </svg>
+            </div>
+            <div class="tile-info">
+              <span class="tile-title">Shader Seeds</span>
+              <span class="tile-desc">Batch seeds &amp; KV variation grid</span>
             </div>
           </button>
         </div>
@@ -7118,6 +7943,397 @@
     </div>
   </div>
 
+  <!-- Vectorizer Studio Drawer (Pro Image Tracer: Cubic Bezier + CIE Lab + Gap-Free Stacked + Centerline) -->
+  <div id="vectorizerDrawer" class="vectorizer-drawer">
+    <!-- Top Source Acquisition Bar -->
+    <div class="vz-top-bar">
+      <div class="vz-source-info">
+        <span id="vzSourceTitle" class="vz-source-title">No image loaded</span>
+        <span id="vzSourceSub" class="vz-source-sub">Select any layer in Figma or drop PNG / JPG / WebP</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
+        <button type="button" id="vzBtnLoadSelection" class="ps-btn-secondary" style="height: 26px; padding: 0 9px; font-size: 10px;" onclick="vzLoadFromFigmaSelection()" title="Trace currently selected layer in Figma">
+          Load Selection
+        </button>
+        <button type="button" class="ps-btn-secondary" style="height: 26px; padding: 0 9px; font-size: 10px;" onclick="document.getElementById('vzFileInput').click()" title="Upload PNG, JPG or WebP from disk">
+          Upload
+        </button>
+        <input id="vzFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" style="display: none;" onchange="vzHandleFileInput(event)" />
+      </div>
+    </div>
+
+    <div class="vz-layout-grid">
+      <!-- Left Sticky Interactive Preview & Export Stack -->
+      <div class="vz-preview-col">
+        <div class="vz-preview-card">
+          <div class="vz-view-pills" role="tablist" aria-label="Vectorizer preview view">
+            <button type="button" id="vzViewVector" class="vz-view-pill active" onclick="vzSetViewMode('vector')">Vector</button>
+            <button type="button" id="vzViewSplit" class="vz-view-pill" onclick="vzSetViewMode('split')">Split</button>
+            <button type="button" id="vzViewOutline" class="vz-view-pill" onclick="vzSetViewMode('outline')">Outline</button>
+            <button type="button" id="vzViewOriginal" class="vz-view-pill" onclick="vzSetViewMode('original')">Raster</button>
+          </div>
+
+          <div
+            id="vzStage"
+            class="vz-stage bg-checker"
+            ondragover="vzHandleDragOver(event)"
+            ondragleave="vzHandleDragLeave(event)"
+            ondrop="vzHandleDrop(event)"
+          >
+            <div id="vzEmptyState" class="vz-empty-drop">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#A78BFA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 19l7-7 3 3-7 7-3-3z"/>
+                <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
+                <circle cx="11" cy="11" r="2"/>
+              </svg>
+              <strong style="color: #E4E4E7; font-size: 11px;">Drop image or trace Figma layer</strong>
+              <span>Clean cubic Bézier curves, Lab color layers &amp; gap-free stacking</span>
+            </div>
+
+            <div id="vzStageInner" class="vz-stage-inner" style="display: none;">
+              <div id="vzLayerBox" class="vz-layer-box">
+                <img id="vzRasterImg" class="vz-raster-img" alt="Source raster preview" />
+                <div id="vzSvgWrap" class="vz-svg-wrap"></div>
+              </div>
+            </div>
+
+            <span id="vzSplitLeftTag" class="vz-split-tag" style="left: 7px;">Raster</span>
+            <span id="vzSplitRightTag" class="vz-split-tag" style="right: 7px;">Vector</span>
+            <div id="vzSplitHandle" class="vz-split-handle" style="left: 50%;" title="Drag to compare Raster vs Vector">
+              <div class="vz-split-knob">⇄</div>
+            </div>
+            <div id="vzBusyPill" class="vz-busy-pill">Tracing Bézier curves…</div>
+          </div>
+
+          <div class="vz-stage-toolbar">
+            <div class="vz-mini-group" aria-label="Stage backdrop">
+              <button type="button" id="vzBgChecker" class="vz-mini-btn active" onclick="vzSetBackdrop('checker')" title="Transparent checkerboard">Grid</button>
+              <button type="button" id="vzBgDark" class="vz-mini-btn" onclick="vzSetBackdrop('dark')" title="Dark backdrop">Dark</button>
+              <button type="button" id="vzBgLight" class="vz-mini-btn" onclick="vzSetBackdrop('light')" title="Light backdrop">Light</button>
+            </div>
+            <div class="vz-mini-group" aria-label="Preview zoom">
+              <button type="button" class="vz-mini-btn" onclick="vzAdjustZoom(-0.5)" title="Zoom out">−</button>
+              <button type="button" id="vzZoomLabel" class="vz-mini-btn" onclick="vzResetView()" title="Reset zoom &amp; pan">100%</button>
+              <button type="button" class="vz-mini-btn" onclick="vzAdjustZoom(0.5)" title="Zoom in">+</button>
+            </div>
+          </div>
+
+          <div class="vz-stats-bar">
+            <span id="vzStatsPaths">0 paths · 0 curves</span>
+            <span id="vzStatsMeta">Ready</span>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <button type="button" id="vzBtnInsert" class="vz-btn-primary" onclick="vzInsertToCanvas(false)" disabled>
+              <span>Insert Vector to Canvas</span>
+            </button>
+            <button type="button" id="vzBtnReplace" class="ps-btn-secondary" style="width: 100%; height: 28px;" onclick="vzInsertToCanvas(true)" disabled title="Replace the original Figma layer in-place with crisp vector">
+              <span>Replace Selected Layer</span>
+            </button>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+              <button type="button" id="vzBtnDownload" class="ps-btn-secondary" style="height: 27px;" onclick="vzDownloadSvg()" disabled>
+                Download .svg
+              </button>
+              <button type="button" id="vzBtnCopy" class="ps-btn-secondary" style="height: 27px;" onclick="vzCopySvg()" disabled>
+                Copy SVG
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Scrollable Controls -->
+      <div class="vz-controls-col">
+        <!-- Presets Card -->
+        <div class="ps-bento-card">
+          <div class="ps-section-head" style="cursor: default;">
+            <span class="ps-section-title-left"><span class="ps-accent-dot violet"></span>Presets</span>
+            <div class="ps-mode-toggle" style="width: 146px;">
+              <button type="button" id="vzModeColor" class="ps-mode-btn active" onclick="vzSetMode('color')">Color</button>
+              <button type="button" id="vzModeBw" class="ps-mode-btn" onclick="vzSetMode('bw')">B&amp;W</button>
+              <button type="button" id="vzModeLine" class="ps-mode-btn" onclick="vzSetMode('lineart')">Line</button>
+            </div>
+          </div>
+
+          <div class="vz-preset-grid">
+            <button type="button" id="vzPresetBwLogo" class="vz-preset-btn" onclick="vzApplyPreset('bw-logo')">Logo B&amp;W</button>
+            <button type="button" id="vzPresetFlatLogo" class="vz-preset-btn active" onclick="vzApplyPreset('flat-logo')">Flat Logo</button>
+            <button type="button" id="vzPresetIcon" class="vz-preset-btn" onclick="vzApplyPreset('color-icon')">Color Icon</button>
+            <button type="button" id="vzPresetIllust" class="vz-preset-btn" onclick="vzApplyPreset('illustration')">Illustration</button>
+            <button type="button" id="vzPresetSketch" class="vz-preset-btn" onclick="vzApplyPreset('sketch')">Line Art</button>
+            <button type="button" id="vzPresetPhoto" class="vz-preset-btn" onclick="vzApplyPreset('photo')">Hi-Fi Photo</button>
+          </div>
+        </div>
+
+        <!-- Mode-Specific Color / B&W / Line Controls -->
+        <div class="ps-bento-card">
+          <div class="ps-section-head" style="cursor: default;">
+            <span class="ps-section-title-left"><span class="ps-accent-dot cyan"></span><span id="vzModeSectionTitle">Color &amp; Layers</span></span>
+            <select id="vzRemoveBg" class="ps-select" style="width: 120px; height: 22px; font-size: 9.5px; padding: 0 6px;" onchange="vzScheduleTrace()" title="Automatic background removal">
+              <option value="auto" selected>Bg: Auto Edge</option>
+              <option value="white">Bg: Ignore White</option>
+              <option value="none">Bg: Keep All</option>
+            </select>
+          </div>
+
+          <!-- Color Mode Controls -->
+          <div id="vzColorControls" style="display: flex; flex-direction: column; gap: 7px;">
+            <div class="vz-slider-row">
+              <div class="vz-slider-head">
+                <span>Palette Colors (CIE Lab)</span>
+                <span id="vzValColors" class="vz-slider-val">6</span>
+              </div>
+              <input id="vzColors" type="range" min="2" max="32" step="1" value="6" class="vz-range" oninput="vzUpdateRangeLabels(); vzScheduleTrace()" />
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: #D4D4D8; cursor: pointer;" title="Layers overlap underneath finer details to eliminate hairline gaps">
+                <input type="checkbox" id="vzStacked" class="sync-checkbox" checked onchange="vzScheduleTrace()" />
+                <span>Stacked (Gap-Free)</span>
+              </label>
+              <button type="button" class="vz-mini-btn" style="border: 1px solid rgba(255,255,255,0.1); height: 20px;" onclick="vzResetPaletteOverrides()" title="Restore all extracted palette colors">
+                Reset Palette
+              </button>
+            </div>
+
+            <div id="vzPaletteWrap" class="vz-palette-grid"></div>
+          </div>
+
+          <!-- B&W Mode Controls -->
+          <div id="vzBwControls" style="display: none; flex-direction: column; gap: 7px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: #D4D4D8; cursor: pointer;">
+                <input type="checkbox" id="vzAutoThreshold" class="sync-checkbox" checked onchange="vzToggleThresholdMode(); vzScheduleTrace()" />
+                <span>Auto Threshold (Otsu)</span>
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: #D4D4D8; cursor: pointer;">
+                <input type="checkbox" id="vzInvertBw" class="sync-checkbox" onchange="vzScheduleTrace()" />
+                <span>Invert</span>
+              </label>
+            </div>
+
+            <div class="vz-slider-row">
+              <div class="vz-slider-head">
+                <span>Threshold Cutoff</span>
+                <span id="vzValThreshold" class="vz-slider-val">Auto</span>
+              </div>
+              <input id="vzThreshold" type="range" min="10" max="245" step="1" value="140" class="vz-range" oninput="vzManualThresholdInput()" />
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <span style="font-size: 10px; color: #D4D4D8;">Vector Fill Color</span>
+              <div style="display: inline-flex; align-items: center; gap: 6px;">
+                <input id="vzBwFillColor" type="color" value="#111114" class="vz-swatch-color-input" style="width: 22px; height: 20px;" oninput="vzRecolorLastSvgOnly()" />
+                <span id="vzBwFillHex" style="font-family: monospace; font-size: 10px; color: #A1A1AA;">#111114</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Line Art Mode Controls -->
+          <div id="vzLineControls" style="display: none; flex-direction: column; gap: 7px;">
+            <div class="vz-slider-row">
+              <div class="vz-slider-head">
+                <span>Stroke Weight</span>
+                <span id="vzValStrokeWidth" class="vz-slider-val">2.0 px</span>
+              </div>
+              <input id="vzStrokeWidth" type="range" min="0.5" max="10" step="0.5" value="2" class="vz-range" oninput="vzUpdateRangeLabels(); vzScheduleTrace()" />
+            </div>
+
+            <div class="vz-slider-row">
+              <div class="vz-slider-head">
+                <span>Ink Darkness Threshold</span>
+                <span id="vzValLineThreshold" class="vz-slider-val">160</span>
+              </div>
+              <input id="vzLineThreshold" type="range" min="30" max="235" step="1" value="160" class="vz-range" oninput="vzUpdateRangeLabels(); vzScheduleTrace()" />
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <span style="font-size: 10px; color: #D4D4D8;">Stroke Color</span>
+              <div style="display: inline-flex; align-items: center; gap: 6px;">
+                <input id="vzLineColor" type="color" value="#111114" class="vz-swatch-color-input" style="width: 22px; height: 20px;" oninput="vzRecolorLastSvgOnly()" />
+                <span id="vzLineHex" style="font-family: monospace; font-size: 10px; color: #A1A1AA;">#111114</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Curve Precision & Pre-Processing Card -->
+        <div class="ps-bento-card">
+          <div class="ps-section-head" style="cursor: default;">
+            <span class="ps-section-title-left"><span class="ps-accent-dot emerald"></span>Curve Precision</span>
+            <select id="vzResolution" class="ps-select" style="width: 112px; height: 22px; font-size: 9.5px; padding: 0 6px;" onchange="vzScheduleTrace()" title="Internal tracing resolution">
+              <option value="512">Fast · 512px</option>
+              <option value="800" selected>Pro · 800px</option>
+              <option value="1100">Ultra · 1100px</option>
+            </select>
+          </div>
+
+          <div class="vz-slider-row">
+            <div class="vz-slider-head">
+              <span>Curve Smoothness (Bézier Fit)</span>
+              <span id="vzValSmooth" class="vz-slider-val">1.2 px</span>
+            </div>
+            <input id="vzSmoothness" type="range" min="0.3" max="4.0" step="0.1" value="1.2" class="vz-range" oninput="vzUpdateRangeLabels(); vzScheduleTrace()" />
+          </div>
+
+          <div class="vz-slider-row">
+            <div class="vz-slider-head">
+              <span>Corner Sharpness</span>
+              <span id="vzValCorner" class="vz-slider-val">55°</span>
+            </div>
+            <input id="vzCornerAngle" type="range" min="15" max="120" step="1" value="55" class="vz-range" oninput="vzUpdateRangeLabels(); vzScheduleTrace()" />
+          </div>
+
+          <div class="vz-slider-row">
+            <div class="vz-slider-head">
+              <span>Despeckle (Min Area)</span>
+              <span id="vzValSpeckle" class="vz-slider-val">8 px²</span>
+            </div>
+            <input id="vzSpeckle" type="range" min="0" max="64" step="1" value="8" class="vz-range" oninput="vzUpdateRangeLabels(); vzScheduleTrace()" />
+          </div>
+
+          <div class="vz-slider-row">
+            <div class="vz-slider-head">
+              <span>Pre-Denoise &amp; Anti-Halo</span>
+              <span id="vzValDenoise" class="vz-slider-val">1</span>
+            </div>
+            <input id="vzDenoise" type="range" min="0" max="3" step="1" value="1" class="vz-range" oninput="vzUpdateRangeLabels(); vzScheduleTrace()" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shader Seeds Drawer (Batch Seed Randomizer & KV Variation Grid) -->
+  <div id="shaderSeedsDrawer" class="shader-seeds-drawer">
+    <div class="shs-hero">
+      <div class="shs-hero-meta">
+        <div id="shsSelectionTitle" class="shs-hero-title">No Shader Selected</div>
+        <div id="shsSelectionSub" class="shs-hero-sub">Select frames or layers with a Figma Shader fill or effect</div>
+      </div>
+      <button type="button" class="shs-btn-mini" onclick="shsRequestInspection()" title="Rescan current Figma selection">Rescan</button>
+    </div>
+
+    <!-- Primary Actions Card -->
+    <div class="shs-card">
+      <div class="shs-card-head">
+        <span class="shs-card-title">
+          <span class="shs-dot" style="background: #EC4899;"></span>
+          Variation Grid &amp; Batch Actions
+        </span>
+        <span id="shsGridHint" style="font-size: 10px; color: #A1A1AA;">Clones beside original</span>
+      </div>
+
+      <div class="shs-field-row">
+        <div class="shs-field">
+          <label for="shsGridCount">Variations</label>
+          <select id="shsGridCount" class="shs-select">
+            <option value="4">4 variants (2×2)</option>
+            <option value="6" selected>6 variants (3×2)</option>
+            <option value="9">9 variants (3×3)</option>
+            <option value="12">12 variants (4×3)</option>
+            <option value="16">16 variants (4×4)</option>
+          </select>
+        </div>
+        <div class="shs-field">
+          <label for="shsGridCols">Columns</label>
+          <select id="shsGridCols" class="shs-select">
+            <option value="">Auto</option>
+            <option value="2">2 cols</option>
+            <option value="3">3 cols</option>
+            <option value="4">4 cols</option>
+            <option value="6">6 cols</option>
+          </select>
+        </div>
+        <div class="shs-field">
+          <label for="shsGridGap">Grid Gap (px)</label>
+          <input id="shsGridGap" type="number" min="0" max="600" placeholder="Auto" class="shs-input" />
+        </div>
+      </div>
+
+      <div class="shs-actions-grid">
+        <button type="button" id="shsBtnGenerateGrid" class="shs-btn-primary" onclick="shsGenerateGrid()" disabled>
+          <span>✦ Generate Variation Grid</span>
+        </button>
+        <button type="button" id="shsBtnRandomizeInPlace" class="shs-btn-secondary" onclick="shsRandomizeInPlace()" disabled title="Assign a unique random seed to each selected layer/artboard in place">
+          <span>🎲 Randomize Selected</span>
+        </button>
+      </div>
+
+      <div class="shs-check-row">
+        <label class="shs-check-label">
+          <input type="checkbox" id="shsLabelWithSeed" checked />
+          <span>Append seed number to cloned layer names</span>
+        </label>
+        <button type="button" id="shsBtnSyncFirst" class="shs-btn-mini" onclick="shsSyncFirstToSelection()" disabled title="Copy shader parameters from the first selected layer to all other selected layers">
+          ⇄ Sync 1st to All
+        </button>
+      </div>
+    </div>
+
+    <!-- Variation Mode & Seed Range -->
+    <div class="shs-card">
+      <div class="shs-card-head">
+        <span class="shs-card-title">
+          <span class="shs-dot" style="background: #6366F1;"></span>
+          Randomization Scope
+        </span>
+        <span style="font-size: 10px; color: #A1A1AA;">Unique seed per item</span>
+      </div>
+
+      <div class="shs-seg-row" role="tablist" aria-label="Variation intensity">
+        <button type="button" class="shs-seg-btn active" data-shs-intensity="seed-only" onclick="shsSetIntensity('seed-only')">Seed Only</button>
+        <button type="button" class="shs-seg-btn" data-shs-intensity="subtle" onclick="shsSetIntensity('subtle')">Subtle</button>
+        <button type="button" class="shs-seg-btn" data-shs-intensity="medium" onclick="shsSetIntensity('medium')">Medium</button>
+        <button type="button" class="shs-seg-btn" data-shs-intensity="wild" onclick="shsSetIntensity('wild')">Wild</button>
+      </div>
+
+      <div class="shs-field-row-2">
+        <div class="shs-field">
+          <label for="shsSeedMin">Seed Min</label>
+          <input id="shsSeedMin" type="number" value="1" min="0" max="999999" class="shs-input" />
+        </div>
+        <div class="shs-field">
+          <label for="shsSeedMax">Seed Max</label>
+          <input id="shsSeedMax" type="number" value="9999" min="1" max="999999" class="shs-input" />
+        </div>
+      </div>
+
+      <div class="shs-check-row">
+        <label class="shs-check-label">
+          <input type="checkbox" id="shsPreserveVars" checked onchange="shsRenderParams()" />
+          <span>Preserve variable-bound shader parameters</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Detected Shader Parameters -->
+    <div class="shs-card">
+      <div class="shs-card-head">
+        <span class="shs-card-title">
+          <span class="shs-dot" style="background: #38BDF8;"></span>
+          Shader Parameters to Vary
+        </span>
+        <div style="display: flex; gap: 4px;">
+          <button type="button" class="shs-btn-mini" onclick="shsQuickSelectParams('seed')">Seed</button>
+          <button type="button" class="shs-btn-mini" onclick="shsQuickSelectParams('motion')">+ Angle/Pos</button>
+          <button type="button" class="shs-btn-mini" onclick="shsQuickSelectParams('all')">All Num</button>
+        </div>
+      </div>
+
+      <div id="shsParamsContainer">
+        <div class="shs-empty">
+          Select a frame or shape with a Figma <strong>Shader Fill</strong> or <strong>Shader Effect</strong> to inspect its live parameters.
+        </div>
+      </div>
+    </div>
+
+    <div id="shsLastSeedsBar" class="shs-last-seeds">
+      <span id="shsLastSeedsText"></span>
+      <span style="color: #71717A;">Ctrl+Z to undo</span>
+    </div>
+  </div>
+
   <!-- Token Audit View Container -->
   <div id="auditContainer" class="content-container audit-container" style="display: none;">
     <!-- Summary Header Box -->
@@ -8304,6 +9520,8 @@
         const isPageBgOpen = typeof pageBgDrawer !== 'undefined' && pageBgDrawer && pageBgDrawer.classList.contains('open');
         const isPrintStudioOpen = typeof printStudioDrawer !== 'undefined' && printStudioDrawer && printStudioDrawer.classList.contains('open');
         const isQrStudioOpen = typeof qrStudioDrawer !== 'undefined' && qrStudioDrawer && qrStudioDrawer.classList.contains('open');
+        const isVectorizerOpen = typeof vectorizerDrawer !== 'undefined' && vectorizerDrawer && vectorizerDrawer.classList.contains('open');
+        const isShaderSeedsOpen = typeof shaderSeedsDrawer !== 'undefined' && shaderSeedsDrawer && shaderSeedsDrawer.classList.contains('open');
         const syncModal = document.getElementById('syncComponentsModal');
         const isSyncModalOpen = syncModal && syncModal.classList.contains('active');
         const connectModalEl = document.getElementById('connectModal');
@@ -8312,7 +9530,7 @@
         const isMissingModalOpen = missingModal && missingModal.classList.contains('active');
 
         // Manage body background class to eliminate any color cutoff
-        const anyDrawerOpen = isGeneratorOpen || isAiOpen || isRetextifierOpen || isTextCaseOpen || isSmartSwapOpen || isPerspectiveMockupOpen || isFontReplacerOpen || isPageBgOpen || isPrintStudioOpen || isQrStudioOpen;
+        const anyDrawerOpen = isGeneratorOpen || isAiOpen || isRetextifierOpen || isTextCaseOpen || isSmartSwapOpen || isPerspectiveMockupOpen || isFontReplacerOpen || isPageBgOpen || isPrintStudioOpen || isQrStudioOpen || isVectorizerOpen || isShaderSeedsOpen;
         if (anyDrawerOpen) {
           document.body.classList.add('has-drawer-open');
         } else {
@@ -8364,6 +9582,12 @@
         } else if (isQrStudioOpen) {
           targetWidth = 640;
           targetHeight = 680;
+        } else if (isVectorizerOpen) {
+          targetWidth = 640;
+          targetHeight = 760;
+        } else if (isShaderSeedsOpen) {
+          targetWidth = 640;
+          targetHeight = 680;
         } else {
           // Command Launcher Dashboard
           targetWidth = 640;
@@ -8394,6 +9618,8 @@
       if (typeof pageBgDrawer !== 'undefined' && pageBgDrawer) { pageBgDrawer.classList.remove('open'); if (btnMultiPageBg) btnMultiPageBg.classList.remove('active'); }
       if (typeof printStudioDrawer !== 'undefined' && printStudioDrawer) { printStudioDrawer.classList.remove('open'); if (btnPrintStudio) btnPrintStudio.classList.remove('active'); }
       if (typeof qrStudioDrawer !== 'undefined' && qrStudioDrawer) { qrStudioDrawer.classList.remove('open'); if (btnQrStudio) btnQrStudio.classList.remove('active'); }
+      if (typeof vectorizerDrawer !== 'undefined' && vectorizerDrawer) { vectorizerDrawer.classList.remove('open'); if (btnVectorizer) btnVectorizer.classList.remove('active'); }
+      if (typeof shaderSeedsDrawer !== 'undefined' && shaderSeedsDrawer) { shaderSeedsDrawer.classList.remove('open'); if (btnShaderSeeds) btnShaderSeeds.classList.remove('active'); }
 
       if (viewName === 'variables' || viewName === 'audit') {
         if (stickyHeader) stickyHeader.style.display = 'none';
@@ -8462,6 +9688,18 @@
         if (stickyIcon) stickyIcon.textContent = '▦';
         if (stickyText) stickyText.textContent = 'QR Code SVG';
         initQrStudioView();
+      } else if (viewName === 'vectorizer') {
+        if (vectorizerDrawer) vectorizerDrawer.classList.add('open');
+        if (btnVectorizer) btnVectorizer.classList.add('active');
+        if (stickyIcon) stickyIcon.textContent = '✒️';
+        if (stickyText) stickyText.textContent = 'Vectorizer Studio';
+        initVectorizerView();
+      } else if (viewName === 'shader-seeds') {
+        if (shaderSeedsDrawer) shaderSeedsDrawer.classList.add('open');
+        if (btnShaderSeeds) btnShaderSeeds.classList.add('active');
+        if (stickyIcon) stickyIcon.textContent = '🎲';
+        if (stickyText) stickyText.textContent = 'Shader Seeds';
+        initShaderSeedsView();
       }
 
       updateWindowSize();
@@ -8472,7 +9710,9 @@
           smartSwapOpen: viewName === 'smart-swap',
           perspectiveMockupOpen: viewName === 'perspective-mockup',
           printStudioOpen: viewName === 'print-studio',
-          qrStudioOpen: viewName === 'qr-studio'
+          qrStudioOpen: viewName === 'qr-studio',
+          vectorizerOpen: viewName === 'vectorizer',
+          shaderSeedsOpen: viewName === 'shader-seeds'
         }
       }, '*');
     }
@@ -8491,6 +9731,8 @@
       if (typeof pageBgDrawer !== 'undefined' && pageBgDrawer) { pageBgDrawer.classList.remove('open'); if (btnMultiPageBg) btnMultiPageBg.classList.remove('active'); }
       if (typeof printStudioDrawer !== 'undefined' && printStudioDrawer) { printStudioDrawer.classList.remove('open'); if (btnPrintStudio) btnPrintStudio.classList.remove('active'); }
       if (typeof qrStudioDrawer !== 'undefined' && qrStudioDrawer) { qrStudioDrawer.classList.remove('open'); if (btnQrStudio) btnQrStudio.classList.remove('active'); }
+      if (typeof vectorizerDrawer !== 'undefined' && vectorizerDrawer) { vectorizerDrawer.classList.remove('open'); if (btnVectorizer) btnVectorizer.classList.remove('active'); }
+      if (typeof shaderSeedsDrawer !== 'undefined' && shaderSeedsDrawer) { shaderSeedsDrawer.classList.remove('open'); if (btnShaderSeeds) btnShaderSeeds.classList.remove('active'); }
 
       closeVariablesView();
 
@@ -8505,7 +9747,9 @@
           smartSwapOpen: false,
           perspectiveMockupOpen: false,
           printStudioOpen: false,
-          qrStudioOpen: false
+          qrStudioOpen: false,
+          vectorizerOpen: false,
+          shaderSeedsOpen: false
         }
       }, '*');
     }
@@ -8553,7 +9797,9 @@
           smartSwapOpen: false,
           perspectiveMockupOpen: false,
           printStudioOpen: false,
-          qrStudioOpen: false
+          qrStudioOpen: false,
+          vectorizerOpen: false,
+          shaderSeedsOpen: false
         }
       }, '*');
       if (typeof fontReplacerDrawer !== 'undefined' && fontReplacerDrawer && fontReplacerDrawer.classList.contains('open')) {
@@ -8571,6 +9817,14 @@
       if (typeof qrStudioDrawer !== 'undefined' && qrStudioDrawer && qrStudioDrawer.classList.contains('open')) {
         qrStudioDrawer.classList.remove('open');
         if (typeof btnQrStudio !== 'undefined' && btnQrStudio) btnQrStudio.classList.remove('active');
+      }
+      if (typeof vectorizerDrawer !== 'undefined' && vectorizerDrawer && vectorizerDrawer.classList.contains('open')) {
+        vectorizerDrawer.classList.remove('open');
+        if (typeof btnVectorizer !== 'undefined' && btnVectorizer) btnVectorizer.classList.remove('active');
+      }
+      if (typeof shaderSeedsDrawer !== 'undefined' && shaderSeedsDrawer && shaderSeedsDrawer.classList.contains('open')) {
+        shaderSeedsDrawer.classList.remove('open');
+        if (typeof btnShaderSeeds !== 'undefined' && btnShaderSeeds) btnShaderSeeds.classList.remove('active');
       }
 
       if (stickyHeader) stickyHeader.style.display = 'none';
@@ -13261,6 +14515,127 @@ Instructions:
     function handleAuditAutoFix(mode) {
       const targetIssues = getActiveFilteredAuditIssues();
       if (targetIssues.length === 0) return;
+      const nodeIds = Array.from(new Set(targetIssues.flatMap(i => (i.nodeIds && i.nodeIds.length > 0) ? i.nodeIds : [i.nodeId])));
+      if (nodeIds.length === 0) return;
+      parent.postMessage({
+        pluginMessage: {
+          type: 'audit-auto-fix',
+          mode: mode === 'exact' ? 'exact' : 'snap',
+          filter: currentAuditFilter || 'all',
+          scope: currentAuditScope,
+          nodeIds: nodeIds
+        }
+      }, '*');
+    }
+
+    function handleRestoreAllIgnored() {
+      if (!lastAuditResult || !lastAuditResult.issues) return;
+      const ignoredIssues = lastAuditResult.issues.filter(i => !!i.isIgnored);
+      const allIgnoredNodeIds = Array.from(new Set(ignoredIssues.flatMap(i => (i.nodeIds && i.nodeIds.length > 0) ? i.nodeIds : [i.nodeId])));
+      if (allIgnoredNodeIds.length === 0) return;
+      parent.postMessage({
+        pluginMessage: {
+          type: 'restore-all-audit-ignored',
+          nodeIds: allIgnoredNodeIds,
+          scope: currentAuditScope
+        }
+      }, '*');
+    }
+
+    function renderAuditResults(data) {
+      const summary = data.summary || {
+        totalIssues: 0,
+        unboundCount: 0,
+        missingCount: 0,
+        gapCount: 0,
+        paddingCount: 0,
+        radiusCount: 0,
+        colorCount: 0,
+        scannedNodesCount: 0,
+        scope: currentAuditScope,
+        activeCount: 0,
+        ignoredCount: 0,
+      };
+      const issues = data.issues || [];
+      const activeIssues = issues.filter(i => !i.isIgnored);
+      const ignoredIssues = issues.filter(i => !!i.isIgnored);
+
+      const auditList = document.getElementById('auditList');
+      const badge = document.getElementById('auditIssueBadge');
+      const statusText = document.getElementById('auditSummaryStatus');
+      const badgeUnbound = document.getElementById('auditSummaryBadgeUnbound');
+      const badgeMissing = document.getElementById('auditSummaryBadgeMissing');
+      const badgeForeign = document.getElementById('auditSummaryBadgeForeign');
+      const btnSelectAll = document.getElementById('btnSelectAllIssues');
+      const autoFixBanner = document.getElementById('auditAutoFixBanner');
+
+      renderTrustedLibrariesBar(data.trustedLibraries || []);
+
+      // Update badge on Audit tab (only active issues count)
+      if (badge) {
+        badge.textContent = `${activeIssues.length}`;
+        badge.style.display = activeIssues.length > 0 ? 'inline-block' : 'none';
+      }
+
+      // Update subtabs count
+      const subtabActiveCount = document.getElementById('auditSubtabActiveCount');
+      const subtabIgnoredCount = document.getElementById('auditSubtabIgnoredCount');
+      if (subtabActiveCount) subtabActiveCount.textContent = `${activeIssues.length}`;
+      if (subtabIgnoredCount) subtabIgnoredCount.textContent = `${ignoredIssues.length}`;
+
+      const btnRestoreAll = document.getElementById('btnRestoreAllIgnored');
+      if (btnRestoreAll) {
+        btnRestoreAll.style.display = (currentAuditSubtab === 'ignored' && ignoredIssues.length > 0) ? 'inline-flex' : 'none';
+      }
+
+      // Update Summary Header
+      if (data.emptyReason === 'no-selection') {
+        if (statusText) statusText.textContent = 'No selection on canvas';
+        if (badgeUnbound) badgeUnbound.style.display = 'none';
+        if (badgeMissing) badgeMissing.style.display = 'none';
+        if (badgeForeign) badgeForeign.style.display = 'none';
+        if (btnSelectAll) btnSelectAll.style.display = 'none';
+        if (autoFixBanner) autoFixBanner.style.display = 'none';
+        if (auditList) {
+          auditList.innerHTML = `
+            <div class="empty-state">
+              <h3>No layers selected</h3>
+              <p>Select one or more components or frames on canvas to audit, or switch to Page scope.</p>
+              <button class="mamf-btn mamf-btn-secondary" onclick="switchAuditScope('page')" style="margin-top: 10px; height: 28px; padding: 0 12px; font-size: 11px;">
+                Switch to Page Scope 📄
+              </button>
+            </div>
+          `;
+        }
+        return;
+      }
+
+      if (activeIssues.length === 0) {
+        if (statusText) {
+          if (ignoredIssues.length > 0) {
+            statusText.innerHTML = `<span style="color: var(--status-green);">✓ 100% Compliant</span> <span style="font-size: 10px; color: var(--figma-color-text-secondary);">(${ignoredIssues.length} ignored)</span>`;
+          } else {
+            statusText.innerHTML = '<span style="color: var(--status-green);">✓ 100% Token Compliant</span>';
+          }
+        }
+        if (badgeUnbound) badgeUnbound.style.display = 'none';
+        if (badgeMissing) badgeMissing.style.display = 'none';
+        if (badgeForeign) badgeForeign.style.display = 'none';
+      } else {
+        if (statusText) {
+          const totalActiveOccurrences = activeIssues.reduce((acc, cur) => acc + (cur.count || 1), 0);
+          if (totalActiveOccurrences > activeIssues.length) {
+            statusText.innerHTML = `<span style="color: var(--status-red);">${totalActiveOccurrences} Issues in ${activeIssues.length} ${activeIssues.length === 1 ? 'group' : 'groups'} (${summary.scannedNodesCount} layers)</span>`;
+          } else {
+            statusText.innerHTML = `<span style="color: var(--status-red);">${activeIssues.length} ${activeIssues.length === 1 ? 'Issue' : 'Issues'} (${summary.scannedNodesCount} layers)</span>`;
+          }
+        }
+        const activeUnbound = activeIssues.filter(i => i.issueType === 'unbound').length;
+        const activeMissing = activeIssues.filter(i => i.issueType === 'missing').length;
+        const activeForeign = activeIssues.filter(i => i.issueType === 'foreign').length;
+
+        if (badgeUnbound) {
+          badgeUnbound.textContent = `${activeUnbound} Unbound`;
           badgeUnbound.style.display = activeUnbound > 0 ? 'inline-flex' : 'none';
         }
         if (badgeMissing) {
@@ -13957,6 +15332,22 @@ Instructions:
         }
       } else if (msg.type === 'qr-studio-error') {
         showToast(`QR Studio error: ${msg.error || 'Unknown error'}`, true, 4000);
+      } else if (msg.type === 'vectorizer-selection') {
+        handleVectorizerSelection(msg.selection || null);
+      } else if (msg.type === 'vectorizer-source-loaded') {
+        handleVectorizerSourceLoaded(msg.source || null);
+      } else if (msg.type === 'vectorizer-inserted') {
+        handleVectorizerInserted(msg.result || null);
+      } else if (msg.type === 'vectorizer-error') {
+        vzSetBusy(false);
+        showToast(`Vectorizer error: ${msg.error || 'Unknown error'}`, true, 4000);
+      } else if (msg.type === 'shader-seeds-selection') {
+        handleShaderSeedsSelection(msg.inspection || null);
+      } else if (msg.type === 'shader-seeds-complete') {
+        handleShaderSeedsComplete(msg.action, msg.result || null);
+      } else if (msg.type === 'shader-seeds-error') {
+        shsSetBusy(false);
+        showToast(`Shader Seeds error: ${msg.error || 'Unknown error'}`, true, 4000);
       } else if (msg.type === 'destroyer-complete') {
         const destroyerBtn = document.getElementById('btnDestroyer');
         if (destroyerBtn) destroyerBtn.disabled = false;
@@ -17123,6 +18514,2558 @@ Instructions:
         false,
         2800
       );
+    }
+
+    // =========================================================================
+    // VECTORIZER STUDIO (Pro Cubic Bezier + CIE Lab K-Means++ + VTracer Stacked + Zhang-Suen Centerline)
+    // =========================================================================
+    const vectorizerDrawer = document.getElementById('vectorizerDrawer');
+    const btnVectorizer = document.getElementById('btnVectorizer');
+
+    const VZ_PRESETS = {
+      'bw-logo': {
+        mode: 'bw',
+        removeBg: 'auto',
+        autoThreshold: true,
+        threshold: 140,
+        invertBw: false,
+        smoothness: 0.9,
+        cornerAngle: 48,
+        speckle: 8,
+        denoise: 1,
+        resolution: 900
+      },
+      'flat-logo': {
+        mode: 'color',
+        colors: 6,
+        stacked: true,
+        removeBg: 'auto',
+        smoothness: 1.0,
+        cornerAngle: 52,
+        speckle: 8,
+        denoise: 1,
+        resolution: 800
+      },
+      'color-icon': {
+        mode: 'color',
+        colors: 8,
+        stacked: true,
+        removeBg: 'auto',
+        smoothness: 0.8,
+        cornerAngle: 46,
+        speckle: 4,
+        denoise: 1,
+        resolution: 800
+      },
+      illustration: {
+        mode: 'color',
+        colors: 16,
+        stacked: true,
+        removeBg: 'auto',
+        smoothness: 1.3,
+        cornerAngle: 62,
+        speckle: 10,
+        denoise: 1,
+        resolution: 800
+      },
+      sketch: {
+        mode: 'lineart',
+        removeBg: 'auto',
+        strokeWidth: 2.0,
+        lineThreshold: 160,
+        smoothness: 1.4,
+        cornerAngle: 60,
+        speckle: 4,
+        denoise: 1,
+        resolution: 800
+      },
+      photo: {
+        mode: 'color',
+        colors: 24,
+        stacked: true,
+        removeBg: 'none',
+        smoothness: 1.5,
+        cornerAngle: 70,
+        speckle: 14,
+        denoise: 2,
+        resolution: 800
+      }
+    };
+
+    const vzState = {
+      mode: 'color',
+      activePreset: 'flat-logo',
+      viewMode: 'vector',
+      backdrop: 'checker',
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      splitPct: 50,
+      source: null, // { img, dataUrl, name, origW, origH, nodeId, canReplace }
+      figmaSelection: null,
+      palette: [], // [{ id, hex, r, g, b, count, pct }]
+      disabledPaletteIds: {},
+      colorOverrides: {}, // { [origHex]: newHex }
+      lastSvg: '',
+      lastStats: null,
+      traceTimer: null,
+      traceRunSeq: 0,
+      stageEventsBound: false
+    };
+
+    function vzClamp(v, lo, hi) {
+      return v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    function vzRgbToHex(r, g, b) {
+      const toHex = (c) => vzClamp(Math.round(c), 0, 255).toString(16).padStart(2, '0');
+      return '#' + toHex(r) + toHex(g) + toHex(b);
+    }
+
+    function vzRgbToLab(r, g, b) {
+      let sr = r / 255;
+      let sg = g / 255;
+      let sb = b / 255;
+      sr = sr > 0.04045 ? Math.pow((sr + 0.055) / 1.055, 2.4) : sr / 12.92;
+      sg = sg > 0.04045 ? Math.pow((sg + 0.055) / 1.055, 2.4) : sg / 12.92;
+      sb = sb > 0.04045 ? Math.pow((sb + 0.055) / 1.055, 2.4) : sb / 12.92;
+
+      let x = (sr * 0.4124564 + sg * 0.3575761 + sb * 0.1804375) / 0.95047;
+      let y = (sr * 0.2126729 + sg * 0.7151522 + sb * 0.0721750) / 1.00000;
+      let z = (sr * 0.0193339 + sg * 0.1191920 + sb * 0.9503041) / 1.08883;
+
+      const f = (t) => (t > 0.008856 ? Math.cbrt(t) : (7.787 * t) + 16 / 116);
+      const fx = f(x);
+      const fy = f(y);
+      const fz = f(z);
+      return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+    }
+
+    function vzDenoiseRgba(data, w, h, strength) {
+      if (strength <= 0) return data;
+      const out = new Uint8ClampedArray(data.length);
+      const sigmaR = strength === 1 ? 26 : (strength === 2 ? 42 : 58);
+      const invTwoSigmaR2 = 1 / (2 * sigmaR * sigmaR);
+
+      for (let y = 0; y < h; y += 1) {
+        const y0 = y > 0 ? y - 1 : 0;
+        const y1 = y < h - 1 ? y + 1 : h - 1;
+        for (let x = 0; x < w; x += 1) {
+          const idx = (y * w + x) * 4;
+          const a0 = data[idx + 3];
+          if (a0 < 20) {
+            out[idx] = data[idx];
+            out[idx + 1] = data[idx + 1];
+            out[idx + 2] = data[idx + 2];
+            out[idx + 3] = a0;
+            continue;
+          }
+          const r0 = data[idx];
+          const g0 = data[idx + 1];
+          const b0 = data[idx + 2];
+          let sumR = 0, sumG = 0, sumB = 0, sumW = 0;
+          const x0 = x > 0 ? x - 1 : 0;
+          const x1 = x < w - 1 ? x + 1 : w - 1;
+
+          for (let ny = y0; ny <= y1; ny += 1) {
+            const rowOff = ny * w;
+            for (let nx = x0; nx <= x1; nx += 1) {
+              const nIdx = (rowOff + nx) * 4;
+              if (data[nIdx + 3] < 20) continue;
+              const dr = data[nIdx] - r0;
+              const dg = data[nIdx + 1] - g0;
+              const db = data[nIdx + 2] - b0;
+              const d2 = dr * dr + dg * dg + db * db;
+              const spatialW = (nx === x && ny === y) ? 2.0 : ((nx === x || ny === y) ? 1.0 : 0.65);
+              const weight = spatialW * Math.exp(-d2 * invTwoSigmaR2);
+              sumR += data[nIdx] * weight;
+              sumG += data[nIdx + 1] * weight;
+              sumB += data[nIdx + 2] * weight;
+              sumW += weight;
+            }
+          }
+          const invW = sumW > 0 ? 1 / sumW : 1;
+          out[idx] = Math.round(sumR * invW);
+          out[idx + 1] = Math.round(sumG * invW);
+          out[idx + 2] = Math.round(sumB * invW);
+          out[idx + 3] = a0;
+        }
+      }
+      return out;
+    }
+
+    function vzComputeBgMask(data, w, h, removeBgMode) {
+      const total = w * h;
+      const bg = new Uint8Array(total);
+      for (let i = 0; i < total; i += 1) {
+        if (data[i * 4 + 3] < 128) {
+          bg[i] = 1;
+        }
+      }
+      if (removeBgMode === 'none') return bg;
+
+      if (removeBgMode === 'white') {
+        for (let i = 0; i < total; i += 1) {
+          if (bg[i]) continue;
+          const off = i * 4;
+          if (data[off] >= 238 && data[off + 1] >= 238 && data[off + 2] >= 238) {
+            bg[i] = 1;
+          }
+        }
+        return bg;
+      }
+
+      // 'auto': Edge-connected dominant border flood-fill (keeps transparent PNGs untouched & preserves interior whites)
+      const borderIndices = [];
+      for (let x = 0; x < w; x += 1) {
+        borderIndices.push(x);
+        if (h > 1) borderIndices.push((h - 1) * w + x);
+      }
+      for (let y = 1; y < h - 1; y += 1) {
+        borderIndices.push(y * w);
+        if (w > 1) borderIndices.push(y * w + (w - 1));
+      }
+
+      let transparentBorder = 0;
+      const buckets = new Map();
+      for (let i = 0; i < borderIndices.length; i += 1) {
+        const p = borderIndices[i];
+        if (bg[p]) {
+          transparentBorder += 1;
+          continue;
+        }
+        const off = p * 4;
+        const qr = data[off] >> 4;
+        const qg = data[off + 1] >> 4;
+        const qb = data[off + 2] >> 4;
+        const key = (qr << 8) | (qg << 4) | qb;
+        let entry = buckets.get(key);
+        if (!entry) {
+          entry = { count: 0, r: 0, g: 0, b: 0 };
+          buckets.set(key, entry);
+        }
+        entry.count += 1;
+        entry.r += data[off];
+        entry.g += data[off + 1];
+        entry.b += data[off + 2];
+      }
+
+      // If image already has transparent perimeter, do not strip opaque foreground edges
+      if (transparentBorder > borderIndices.length * 0.5) {
+        return bg;
+      }
+
+      let bestBucket = null;
+      buckets.forEach((entry) => {
+        if (!bestBucket || entry.count > bestBucket.count) {
+          bestBucket = entry;
+        }
+      });
+      if (!bestBucket || bestBucket.count < (borderIndices.length - transparentBorder) * 0.35) {
+        return bg;
+      }
+
+      const bgR = bestBucket.r / bestBucket.count;
+      const bgG = bestBucket.g / bestBucket.count;
+      const bgB = bestBucket.b / bestBucket.count;
+      const bgLab = vzRgbToLab(bgR, bgG, bgB);
+      const tolSq = 18 * 18;
+
+      const visited = new Uint8Array(total);
+      const queue = new Int32Array(total);
+      let qHead = 0;
+      let qTail = 0;
+
+      const matchesBg = (p) => {
+        const off = p * 4;
+        const dr = data[off] - bgR;
+        const dg = data[off + 1] - bgG;
+        const db = data[off + 2] - bgB;
+        if (dr * dr + dg * dg + db * db <= 28 * 28) return true;
+        const lab = vzRgbToLab(data[off], data[off + 1], data[off + 2]);
+        const dL = lab[0] - bgLab[0];
+        const da = lab[1] - bgLab[1];
+        const db2 = lab[2] - bgLab[2];
+        return dL * dL + da * da + db2 * db2 <= tolSq;
+      };
+
+      for (let i = 0; i < borderIndices.length; i += 1) {
+        const p = borderIndices[i];
+        if (bg[p] || visited[p]) continue;
+        if (matchesBg(p)) {
+          visited[p] = 1;
+          bg[p] = 1;
+          queue[qTail++] = p;
+        }
+      }
+
+      while (qHead < qTail) {
+        const cur = queue[qHead++];
+        const cx = cur % w;
+        const cy = (cur - cx) / w;
+
+        if (cx > 0) {
+          const n = cur - 1;
+          if (!visited[n] && !bg[n] && matchesBg(n)) {
+            visited[n] = 1;
+            bg[n] = 1;
+            queue[qTail++] = n;
+          }
+        }
+        if (cx < w - 1) {
+          const n = cur + 1;
+          if (!visited[n] && !bg[n] && matchesBg(n)) {
+            visited[n] = 1;
+            bg[n] = 1;
+            queue[qTail++] = n;
+          }
+        }
+        if (cy > 0) {
+          const n = cur - w;
+          if (!visited[n] && !bg[n] && matchesBg(n)) {
+            visited[n] = 1;
+            bg[n] = 1;
+            queue[qTail++] = n;
+          }
+        }
+        if (cy < h - 1) {
+          const n = cur + w;
+          if (!visited[n] && !bg[n] && matchesBg(n)) {
+            visited[n] = 1;
+            bg[n] = 1;
+            queue[qTail++] = n;
+          }
+        }
+      }
+      return bg;
+    }
+
+    function vzComputeOtsuThreshold(data, bgMask, total) {
+      const hist = new Int32Array(256);
+      let count = 0;
+      for (let i = 0; i < total; i += 1) {
+        if (bgMask && bgMask[i]) continue;
+        const off = i * 4;
+        const lum = Math.round(0.2126 * data[off] + 0.7152 * data[off + 1] + 0.0722 * data[off + 2]);
+        hist[lum] += 1;
+        count += 1;
+      }
+      if (count === 0) return 128;
+
+      let sum = 0;
+      for (let t = 0; t < 256; t += 1) sum += t * hist[t];
+
+      let sumB = 0;
+      let wB = 0;
+      let maxVar = -1;
+      let bestThresh = 128;
+
+      for (let t = 0; t < 256; t += 1) {
+        wB += hist[t];
+        if (wB === 0) continue;
+        const wF = count - wB;
+        if (wF === 0) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB;
+        const mF = (sum - sumB) / wF;
+        const diff = mB - mF;
+        const betweenVar = wB * wF * diff * diff;
+        if (betweenVar > maxVar) {
+          maxVar = betweenVar;
+          bestThresh = t;
+        }
+      }
+      return bestThresh;
+    }
+
+    function vzQuantizeLab(data, bgMask, w, h, kTarget, antiHaloPasses) {
+      const total = w * h;
+      const fgIndices = [];
+      for (let i = 0; i < total; i += 1) {
+        if (!bgMask[i]) fgIndices.push(i);
+      }
+      if (fgIndices.length === 0) {
+        return { labels: new Int16Array(total).fill(-1), palette: [] };
+      }
+
+      // Deterministic uniform sampling up to 10,000 pixels in CIE Lab space
+      const maxSamples = 10000;
+      const stride = Math.max(1, Math.floor(fgIndices.length / maxSamples));
+      const samples = [];
+      for (let i = 0; i < fgIndices.length; i += stride) {
+        const off = fgIndices[i] * 4;
+        const r = data[off];
+        const g = data[off + 1];
+        const b = data[off + 2];
+        const lab = vzRgbToLab(r, g, b);
+        samples.push({ r, g, b, L: lab[0], a: lab[1], b2: lab[2] });
+      }
+
+      const k = Math.max(1, Math.min(kTarget, samples.length));
+      // Deterministic K-Means++ (farthest-point seeding starting from sample closest to global mean)
+      let meanL = 0, meanA = 0, meanB = 0;
+      for (let i = 0; i < samples.length; i += 1) {
+        meanL += samples[i].L;
+        meanA += samples[i].a;
+        meanB += samples[i].b2;
+      }
+      meanL /= samples.length;
+      meanA /= samples.length;
+      meanB /= samples.length;
+
+      let firstIdx = 0;
+      let bestFirstDist = Infinity;
+      for (let i = 0; i < samples.length; i += 1) {
+        const dL = samples[i].L - meanL;
+        const da = samples[i].a - meanA;
+        const db = samples[i].b2 - meanB;
+        const d = dL * dL + da * da + db * db;
+        if (d < bestFirstDist) {
+          bestFirstDist = d;
+          firstIdx = i;
+        }
+      }
+
+      const centers = [{ L: samples[firstIdx].L, a: samples[firstIdx].a, b2: samples[firstIdx].b2 }];
+      const minDists = new Float64Array(samples.length);
+      minDists.fill(Infinity);
+
+      for (let c = 1; c < k; c += 1) {
+        const prevC = centers[c - 1];
+        let farthestIdx = 0;
+        let farthestDist = -1;
+        for (let i = 0; i < samples.length; i += 1) {
+          const s = samples[i];
+          const dL = s.L - prevC.L;
+          const da = s.a - prevC.a;
+          const db = s.b2 - prevC.b2;
+          const d = dL * dL + da * da + db * db;
+          if (d < minDists[i]) minDists[i] = d;
+          if (minDists[i] > farthestDist) {
+            farthestDist = minDists[i];
+            farthestIdx = i;
+          }
+        }
+        if (farthestDist < 12) break;
+        centers.push({
+          L: samples[farthestIdx].L,
+          a: samples[farthestIdx].a,
+          b2: samples[farthestIdx].b2
+        });
+      }
+
+      const numC = centers.length;
+      const sampleAssign = new Int16Array(samples.length);
+      for (let iter = 0; iter < 12; iter += 1) {
+        const sumL = new Float64Array(numC);
+        const sumA = new Float64Array(numC);
+        const sumB = new Float64Array(numC);
+        const counts = new Int32Array(numC);
+        let changed = false;
+
+        for (let i = 0; i < samples.length; i += 1) {
+          const s = samples[i];
+          let bestC = 0;
+          let bestD = Infinity;
+          for (let c = 0; c < numC; c += 1) {
+            const ctr = centers[c];
+            const dL = s.L - ctr.L;
+            const da = s.a - ctr.a;
+            const db = s.b2 - ctr.b2;
+            const d = dL * dL + da * da + db * db;
+            if (d < bestD) {
+              bestD = d;
+              bestC = c;
+            }
+          }
+          if (sampleAssign[i] !== bestC) {
+            sampleAssign[i] = bestC;
+            changed = true;
+          }
+          sumL[bestC] += s.L;
+          sumA[bestC] += s.a;
+          sumB[bestC] += s.b2;
+          counts[bestC] += 1;
+        }
+
+        for (let c = 0; c < numC; c += 1) {
+          if (counts[c] > 0) {
+            centers[c].L = sumL[c] / counts[c];
+            centers[c].a = sumA[c] / counts[c];
+            centers[c].b2 = sumB[c] / counts[c];
+          }
+        }
+        if (!changed && iter >= 3) break;
+      }
+
+      // Compute exact RGB representative for each Lab cluster & assign all pixels
+      const labels = new Int16Array(total);
+      labels.fill(-1);
+      const sumR = new Float64Array(numC);
+      const sumG = new Float64Array(numC);
+      const sumB = new Float64Array(numC);
+      const pixelCounts = new Int32Array(numC);
+
+      // Fast quantized RGB->cluster cache (5-bit per channel = 32,768 entries) for instant full-frame classification
+      const lut = new Int16Array(32768);
+      lut.fill(-2);
+
+      for (let i = 0; i < fgIndices.length; i += 1) {
+        const p = fgIndices[i];
+        const off = p * 4;
+        const r = data[off];
+        const g = data[off + 1];
+        const b = data[off + 2];
+        const lutKey = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+        let bestC = lut[lutKey];
+        if (bestC === -2) {
+          const lab = vzRgbToLab(r, g, b);
+          bestC = 0;
+          let bestD = Infinity;
+          for (let c = 0; c < numC; c += 1) {
+            const ctr = centers[c];
+            const dL = lab[0] - ctr.L;
+            const da = lab[1] - ctr.a;
+            const db = lab[2] - ctr.b2;
+            const d = dL * dL + da * da + db * db;
+            if (d < bestD) {
+              bestD = d;
+              bestC = c;
+            }
+          }
+          lut[lutKey] = bestC;
+        }
+        labels[p] = bestC;
+        sumR[bestC] += r;
+        sumG[bestC] += g;
+        sumB[bestC] += b;
+        pixelCounts[bestC] += 1;
+      }
+
+      // Spatial 3x3 majority filter to erase 1-2px anti-aliasing color fringes between adjacent shapes
+      const passes = Math.max(0, Math.min(3, antiHaloPasses || 0));
+      let curLabels = labels;
+      if (passes > 0 && numC > 1) {
+        const hist = new Int32Array(numC);
+        for (let pass = 0; pass < passes; pass += 1) {
+          const nextLabels = new Int16Array(curLabels);
+          for (let y = 1; y < h - 1; y += 1) {
+            const row = y * w;
+            for (let x = 1; x < w - 1; x += 1) {
+              const idx = row + x;
+              const self = curLabels[idx];
+              if (self < 0) continue;
+              let selfVotes = 0;
+              let bestLbl = self;
+              let bestVotes = 0;
+              const n0 = curLabels[idx - w - 1], n1 = curLabels[idx - w], n2 = curLabels[idx - w + 1];
+              const n3 = curLabels[idx - 1], n5 = curLabels[idx + 1];
+              const n6 = curLabels[idx + w - 1], n7 = curLabels[idx + w], n8 = curLabels[idx + w + 1];
+              const nbrs = [n0, n1, n2, n3, n5, n6, n7, n8];
+              for (let k2 = 0; k2 < 8; k2 += 1) {
+                const nl = nbrs[k2];
+                if (nl < 0) continue;
+                if (nl === self) selfVotes += 1;
+                hist[nl] += 1;
+                if (hist[nl] > bestVotes) {
+                  bestVotes = hist[nl];
+                  bestLbl = nl;
+                }
+              }
+              for (let k2 = 0; k2 < 8; k2 += 1) {
+                const nl = nbrs[k2];
+                if (nl >= 0) hist[nl] = 0;
+              }
+              if (bestLbl !== self && selfVotes <= 2 && bestVotes >= 5) {
+                nextLabels[idx] = bestLbl;
+              }
+            }
+          }
+          curLabels = nextLabels;
+        }
+      }
+
+      // Recount exact pixel shares after spatial anti-halo cleanup
+      pixelCounts.fill(0);
+      sumR.fill(0);
+      sumG.fill(0);
+      sumB.fill(0);
+      let activePixels = 0;
+      for (let i = 0; i < total; i += 1) {
+        const lbl = curLabels[i];
+        if (lbl < 0) continue;
+        const off = i * 4;
+        sumR[lbl] += data[off];
+        sumG[lbl] += data[off + 1];
+        sumB[lbl] += data[off + 2];
+        pixelCounts[lbl] += 1;
+        activePixels += 1;
+      }
+
+      const palette = [];
+      for (let c = 0; c < numC; c += 1) {
+        if (pixelCounts[c] <= 0) continue;
+        const r = Math.round(sumR[c] / pixelCounts[c]);
+        const g = Math.round(sumG[c] / pixelCounts[c]);
+        const b = Math.round(sumB[c] / pixelCounts[c]);
+        const hex = vzRgbToHex(r, g, b);
+        palette.push({
+          id: c,
+          r,
+          g,
+          b,
+          hex,
+          count: pixelCounts[c],
+          pct: activePixels > 0 ? Math.round((pixelCounts[c] / activePixels) * 1000) / 10 : 0
+        });
+      }
+      // Sort descending by area so Stacked mode renders largest regions at bottom and fine details on top
+      palette.sort((a, b) => b.count - a.count);
+      return { labels: curLabels, palette };
+    }
+
+    function vzDespeckleBinaryMask(mask, w, h, minArea) {
+      if (minArea <= 1) return mask;
+      const total = w * h;
+      const visited = new Uint8Array(total);
+      const queue = new Int32Array(total);
+
+      // 1. Remove tiny isolated foreground islands
+      for (let i = 0; i < total; i += 1) {
+        if (!mask[i] || visited[i]) continue;
+        let qHead = 0;
+        let qTail = 0;
+        visited[i] = 1;
+        queue[qTail++] = i;
+        while (qHead < qTail) {
+          const cur = queue[qHead++];
+          const cx = cur % w;
+          const cy = (cur - cx) / w;
+          if (cx > 0 && mask[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[qTail++] = cur - 1; }
+          if (cx < w - 1 && mask[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[qTail++] = cur + 1; }
+          if (cy > 0 && mask[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[qTail++] = cur - w; }
+          if (cy < h - 1 && mask[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[qTail++] = cur + w; }
+        }
+        if (qTail < minArea) {
+          for (let k = 0; k < qTail; k += 1) mask[queue[k]] = 0;
+        }
+      }
+
+      // 2. Fill tiny interior background pinholes (never fill holes touching image perimeter)
+      const holeMin = Math.max(1, Math.floor(minArea * 0.6));
+      visited.fill(0);
+      for (let i = 0; i < total; i += 1) {
+        if (mask[i] || visited[i]) continue;
+        let qHead = 0;
+        let qTail = 0;
+        let touchesBorder = false;
+        visited[i] = 1;
+        queue[qTail++] = i;
+        while (qHead < qTail) {
+          const cur = queue[qHead++];
+          const cx = cur % w;
+          const cy = (cur - cx) / w;
+          if (cx === 0 || cy === 0 || cx === w - 1 || cy === h - 1) touchesBorder = true;
+          if (cx > 0 && !mask[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[qTail++] = cur - 1; }
+          if (cx < w - 1 && !mask[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[qTail++] = cur + 1; }
+          if (cy > 0 && !mask[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[qTail++] = cur - w; }
+          if (cy < h - 1 && !mask[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[qTail++] = cur + w; }
+        }
+        if (!touchesBorder && qTail < holeMin) {
+          for (let k = 0; k < qTail; k += 1) mask[queue[k]] = 1;
+        }
+      }
+      return mask;
+    }
+
+    // Exact topological crack-edge boundary extractor (foreground strictly on RIGHT of directed edges)
+    // Directions: 0 = Right (+x), 1 = Down (+y), 2 = Left (-x), 3 = Up (-y)
+    function vzTraceMaskLoops(mask, w, h) {
+      const gw = w + 1;
+      const gh = h + 1;
+      const numVerts = gw * gh;
+      const outA = new Int8Array(numVerts);
+      const outB = new Int8Array(numVerts);
+      outA.fill(-1);
+      outB.fill(-1);
+
+      const addEdge = (vx, vy, dir) => {
+        const v = vy * gw + vx;
+        if (outA[v] === -1) outA[v] = dir;
+        else outB[v] = dir;
+      };
+
+      for (let y = 0; y < h; y += 1) {
+        const row = y * w;
+        for (let x = 0; x < w; x += 1) {
+          if (!mask[row + x]) continue;
+          // Top edge: (x, y) -> (x+1, y) [dir 0] if pixel above is 0
+          if (y === 0 || !mask[row - w + x]) addEdge(x, y, 0);
+          // Right edge: (x+1, y) -> (x+1, y+1) [dir 1] if pixel right is 0
+          if (x === w - 1 || !mask[row + x + 1]) addEdge(x + 1, y, 1);
+          // Bottom edge: (x+1, y+1) -> (x, y+1) [dir 2] if pixel below is 0
+          if (y === h - 1 || !mask[row + w + x]) addEdge(x + 1, y + 1, 2);
+          // Left edge: (x, y+1) -> (x, y) [dir 3] if pixel left is 0
+          if (x === 0 || !mask[row + x - 1]) addEdge(x, y + 1, 3);
+        }
+      }
+
+      const dx = [1, 0, -1, 0];
+      const dy = [0, 1, 0, -1];
+      const loops = [];
+
+      for (let startV = 0; startV < numVerts; startV += 1) {
+        while (outA[startV] !== -1 || outB[startV] !== -1) {
+          let curV = startV;
+          let dir;
+          if (outA[curV] !== -1) {
+            dir = outA[curV];
+            outA[curV] = -1;
+          } else {
+            dir = outB[curV];
+            outB[curV] = -1;
+          }
+
+          const rawPts = [];
+          const runLens = [];
+          let curX = curV % gw;
+          let curY = (curV - curX) / gw;
+          let prevDir = dir;
+          let runLen = 0;
+          let guard = 0;
+          const maxSteps = numVerts * 2 + 16;
+
+          rawPts.push({ x: curX, y: curY });
+
+          while (guard < maxSteps) {
+            guard += 1;
+            curX += dx[dir];
+            curY += dy[dir];
+            runLen += 1;
+            curV = curY * gw + curX;
+
+            if (curV === startV && outA[curV] === -1 && outB[curV] === -1) {
+              runLens.push(runLen);
+              break;
+            }
+
+            // Pick next outgoing edge (at saddle vertices with 2 exits, prefer right-turn for simple loops)
+            let nextDir = -1;
+            const dA = outA[curV];
+            const dB = outB[curV];
+            if (dA !== -1 && dB !== -1) {
+              const rightTurn = (dir + 1) & 3;
+              if (dA === rightTurn) {
+                nextDir = dA;
+                outA[curV] = -1;
+              } else if (dB === rightTurn) {
+                nextDir = dB;
+                outB[curV] = -1;
+              } else {
+                nextDir = dA;
+                outA[curV] = -1;
+              }
+            } else if (dA !== -1) {
+              nextDir = dA;
+              outA[curV] = -1;
+            } else if (dB !== -1) {
+              nextDir = dB;
+              outB[curV] = -1;
+            }
+
+            if (nextDir === -1) {
+              runLens.push(runLen);
+              break;
+            }
+
+            if (nextDir !== prevDir) {
+              runLens.push(runLen);
+              rawPts.push({ x: curX, y: curY });
+              runLen = 0;
+              prevDir = nextDir;
+            }
+
+            dir = nextDir;
+            if (curV === startV) {
+              break;
+            }
+          }
+
+          // Merge closing collinear segment if start vertex lay in the middle of a straight run
+          if (rawPts.length >= 3) {
+            const n = rawPts.length;
+            const pLast = rawPts[n - 1];
+            const p0 = rawPts[0];
+            const p1 = rawPts[1];
+            if ((pLast.x === p0.x && p0.x === p1.x) || (pLast.y === p0.y && p0.y === p1.y)) {
+              rawPts.shift();
+              if (runLens.length === n) {
+                const merged = runLens.shift();
+                runLens[runLens.length - 1] += merged;
+              }
+            }
+          }
+
+          if (rawPts.length >= 3) {
+            // Tag genuine orthogonal corners (both incoming & outgoing straight runs >= 3px) as pinned
+            const n = rawPts.length;
+            const vertices = [];
+            for (let i = 0; i < n; i += 1) {
+              const pPrev = rawPts[(i - 1 + n) % n];
+              const pCur = rawPts[i];
+              const pNext = rawPts[(i + 1) % n];
+              const lenIn = Math.abs(pCur.x - pPrev.x) + Math.abs(pCur.y - pPrev.y);
+              const lenOut = Math.abs(pNext.x - pCur.x) + Math.abs(pNext.y - pCur.y);
+              vertices.push({
+                x: pCur.x,
+                y: pCur.y,
+                ox: pCur.x,
+                oy: pCur.y,
+                pinned: lenIn >= 3 && lenOut >= 3
+              });
+            }
+            loops.push(vertices);
+          }
+        }
+      }
+      return loops;
+    }
+
+    // Constrained +-0.5px sub-pixel staircase relaxation (preserves pinned sharp corners 100%)
+    function vzRelaxClosedLoop(verts, smoothness) {
+      const n = verts.length;
+      if (n < 4) return verts;
+
+      // Expand long straight runs minimally only at corners (already compact), keep staircase vertices dense
+      let pts = verts.map((v) => ({ x: v.x, y: v.y, ox: v.ox, oy: v.oy, pinned: v.pinned }));
+      const passes = smoothness < 0.7 ? 2 : (smoothness < 1.6 ? 4 : 6);
+      const alpha = 0.45;
+      const maxDrift = vzClamp(0.42 + smoothness * 0.08, 0.45, 0.65);
+
+      for (let pass = 0; pass < passes; pass += 1) {
+        const next = new Array(n);
+        for (let i = 0; i < n; i += 1) {
+          const cur = pts[i];
+          if (cur.pinned) {
+            next[i] = cur;
+            continue;
+          }
+          const prev = pts[(i - 1 + n) % n];
+          const nxt = pts[(i + 1) % n];
+          // Weight neighbor pull inversely by segment length so long edges don't warp staircase corners
+          const dPrev = Math.hypot(cur.x - prev.x, cur.y - prev.y) || 1;
+          const dNext = Math.hypot(nxt.x - cur.x, nxt.y - cur.y) || 1;
+          const wPrev = 1 / Math.max(1, dPrev);
+          const wNext = 1 / Math.max(1, dNext);
+          const avgX = (prev.x * wPrev + nxt.x * wNext) / (wPrev + wNext);
+          const avgY = (prev.y * wPrev + nxt.y * wNext) / (wPrev + wNext);
+
+          const nx = cur.x + (avgX - cur.x) * alpha;
+          const ny = cur.y + (avgY - cur.y) * alpha;
+
+          next[i] = {
+            x: vzClamp(nx, cur.ox - maxDrift, cur.ox + maxDrift),
+            y: vzClamp(ny, cur.oy - maxDrift, cur.oy + maxDrift),
+            ox: cur.ox,
+            oy: cur.oy,
+            pinned: false
+          };
+        }
+        pts = next;
+      }
+      return pts;
+    }
+
+    function vzPerpDistSq(p, a, b) {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq < 1e-9) {
+        const ex = p.x - a.x;
+        const ey = p.y - a.y;
+        return ex * ex + ey * ey;
+      }
+      let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+      const projX = a.x + t * dx;
+      const projY = a.y + t * dy;
+      const ex = p.x - projX;
+      const ey = p.y - projY;
+      return ex * ex + ey * ey;
+    }
+
+    function vzRdpOpen(pts, eps) {
+      if (pts.length <= 2) return pts;
+      const epsSq = eps * eps;
+      const keep = new Uint8Array(pts.length);
+      keep[0] = 1;
+      keep[pts.length - 1] = 1;
+      const stack = [[0, pts.length - 1]];
+
+      while (stack.length > 0) {
+        const pair = stack.pop();
+        const a = pair[0];
+        const b = pair[1];
+        if (b - a <= 1) continue;
+        let maxD = -1;
+        let maxIdx = -1;
+        for (let i = a + 1; i < b; i += 1) {
+          if (pts[i].pinned) {
+            maxIdx = i;
+            maxD = Infinity;
+            break;
+          }
+          const d = vzPerpDistSq(pts[i], pts[a], pts[b]);
+          if (d > maxD) {
+            maxD = d;
+            maxIdx = i;
+          }
+        }
+        if (maxIdx !== -1 && maxD > epsSq) {
+          keep[maxIdx] = 1;
+          stack.push([a, maxIdx], [maxIdx, b]);
+        }
+      }
+      const out = [];
+      for (let i = 0; i < pts.length; i += 1) {
+        if (keep[i]) out.push(pts[i]);
+      }
+      return out;
+    }
+
+    // Philip Schneider's Least-Squares Optimal Cubic Bezier Curve Fitter (Graphics Gems I)
+    function vzNormalize(x, y) {
+      const len = Math.hypot(x, y);
+      if (len < 1e-8) return { x: 0, y: 0 };
+      return { x: x / len, y: y / len };
+    }
+
+    function vzEvalCubic(bez, t) {
+      const u = 1 - t;
+      const u2 = u * u;
+      const t2 = t * t;
+      const b0 = u2 * u;
+      const b1 = 3 * u2 * t;
+      const b2 = 3 * u * t2;
+      const b3 = t2 * t;
+      return {
+        x: b0 * bez[0].x + b1 * bez[1].x + b2 * bez[2].x + b3 * bez[3].x,
+        y: b0 * bez[0].y + b1 * bez[1].y + b2 * bez[2].y + b3 * bez[3].y
+      };
+    }
+
+    function vzEvalCubicD1(bez, t) {
+      const u = 1 - t;
+      const a = 3 * u * u;
+      const b = 6 * u * t;
+      const c = 3 * t * t;
+      return {
+        x: a * (bez[1].x - bez[0].x) + b * (bez[2].x - bez[1].x) + c * (bez[3].x - bez[2].x),
+        y: a * (bez[1].y - bez[0].y) + b * (bez[2].y - bez[1].y) + c * (bez[3].y - bez[2].y)
+      };
+    }
+
+    function vzEvalCubicD2(bez, t) {
+      const u = 1 - t;
+      return {
+        x: 6 * u * (bez[2].x - 2 * bez[1].x + bez[0].x) + 6 * t * (bez[3].x - 2 * bez[2].x + bez[1].x),
+        y: 6 * u * (bez[2].y - 2 * bez[1].y + bez[0].y) + 6 * t * (bez[3].y - 2 * bez[2].y + bez[1].y)
+      };
+    }
+
+    function vzChordLengthParam(pts, first, last) {
+      const u = new Float64Array(last - first + 1);
+      u[0] = 0;
+      for (let i = first + 1; i <= last; i += 1) {
+        u[i - first] = u[i - first - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      }
+      const totalLen = u[last - first];
+      if (totalLen > 1e-8) {
+        for (let i = 1; i <= last - first; i += 1) u[i] /= totalLen;
+      }
+      return u;
+    }
+
+    function vzGenerateBezier(pts, first, last, uPrime, tHat1, tHat2) {
+      const nPts = last - first + 1;
+      const p0 = pts[first];
+      const p3 = pts[last];
+      let c00 = 0, c01 = 0, c11 = 0, x0 = 0, x1 = 0;
+
+      for (let i = 0; i < nPts; i += 1) {
+        const t = uPrime[i];
+        const omt = 1 - t;
+        const b0 = omt * omt * omt;
+        const b1 = 3 * omt * omt * t;
+        const b2 = 3 * omt * t * t;
+        const b3 = t * t * t;
+
+        const a1x = tHat1.x * b1;
+        const a1y = tHat1.y * b1;
+        const a2x = tHat2.x * b2;
+        const a2y = tHat2.y * b2;
+
+        c00 += a1x * a1x + a1y * a1y;
+        c01 += a1x * a2x + a1y * a2y;
+        c11 += a2x * a2x + a2y * a2y;
+
+        const tmpX = pts[first + i].x - (p0.x * (b0 + b1) + p3.x * (b2 + b3));
+        const tmpY = pts[first + i].y - (p0.y * (b0 + b1) + p3.y * (b2 + b3));
+
+        x0 += a1x * tmpX + a1y * tmpY;
+        x1 += a2x * tmpX + a2y * tmpY;
+      }
+
+      const detC0C1 = c00 * c11 - c01 * c01;
+      const detC0X = c00 * x1 - c01 * x0;
+      const detXC1 = x0 * c11 - x1 * c01;
+
+      const alphaL = Math.abs(detC0C1) > 1e-10 ? detXC1 / detC0C1 : 0;
+      const alphaR = Math.abs(detC0C1) > 1e-10 ? detC0X / detC0C1 : 0;
+
+      const segLen = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+      const eps = 1e-6 * segLen;
+
+      if (alphaL < eps || alphaR < eps || alphaL > segLen * 1.5 || alphaR > segLen * 1.5) {
+        const dist = segLen / 3;
+        return [
+          p0,
+          { x: p0.x + tHat1.x * dist, y: p0.y + tHat1.y * dist },
+          { x: p3.x + tHat2.x * dist, y: p3.y + tHat2.y * dist },
+          p3
+        ];
+      }
+
+      return [
+        p0,
+        { x: p0.x + tHat1.x * alphaL, y: p0.y + tHat1.y * alphaL },
+        { x: p3.x + tHat2.x * alphaR, y: p3.y + tHat2.y * alphaR },
+        p3
+      ];
+    }
+
+    function vzComputeMaxError(pts, first, last, bez, u) {
+      let maxDistSq = 0;
+      let splitPoint = Math.floor((first + last) / 2);
+      for (let i = first + 1; i < last; i += 1) {
+        const q = vzEvalCubic(bez, u[i - first]);
+        const dx = q.x - pts[i].x;
+        const dy = q.y - pts[i].y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq >= maxDistSq) {
+          maxDistSq = dSq;
+          splitPoint = i;
+        }
+      }
+      return { maxError: maxDistSq, splitPoint };
+    }
+
+    function vzReparameterize(pts, first, last, u, bez) {
+      const nextU = new Float64Array(u.length);
+      nextU[0] = 0;
+      nextU[u.length - 1] = 1;
+      for (let i = first + 1; i < last; i += 1) {
+        const t = u[i - first];
+        const q = vzEvalCubic(bez, t);
+        const q1 = vzEvalCubicD1(bez, t);
+        const q2 = vzEvalCubicD2(bez, t);
+        const dx = q.x - pts[i].x;
+        const dy = q.y - pts[i].y;
+        const num = dx * q1.x + dy * q1.y;
+        const den = q1.x * q1.x + q1.y * q1.y + dx * q2.x + dy * q2.y;
+        let nt = Math.abs(den) > 1e-10 ? t - num / den : t;
+        nextU[i - first] = vzClamp(nt, 0, 1);
+      }
+      return nextU;
+    }
+
+    function vzFitCubicSpan(pts, first, last, tHat1, tHat2, errorSq, outSegments, depth) {
+      const nPts = last - first + 1;
+      if (nPts === 2) {
+        outSegments.push({ type: 'L', p: pts[last] });
+        return;
+      }
+
+      // Check if span is effectively a straight line within tight tolerance
+      let maxLineDistSq = 0;
+      const lineTolSq = Math.min(errorSq * 0.38, 0.28);
+      for (let i = first + 1; i < last; i += 1) {
+        const dSq = vzPerpDistSq(pts[i], pts[first], pts[last]);
+        if (dSq > maxLineDistSq) maxLineDistSq = dSq;
+      }
+      if (maxLineDistSq <= lineTolSq) {
+        outSegments.push({ type: 'L', p: pts[last] });
+        return;
+      }
+
+      let u = vzChordLengthParam(pts, first, last);
+      let bez = vzGenerateBezier(pts, first, last, u, tHat1, tHat2);
+      let errInfo = vzComputeMaxError(pts, first, last, bez, u);
+
+      if (errInfo.maxError < errorSq || depth >= 11) {
+        outSegments.push({ type: 'C', c1: bez[1], c2: bez[2], p: bez[3] });
+        return;
+      }
+
+      const iterErrSq = errorSq * 4;
+      if (errInfo.maxError < iterErrSq) {
+        for (let iter = 0; iter < 4; iter += 1) {
+          const uPrime = vzReparameterize(pts, first, last, u, bez);
+          bez = vzGenerateBezier(pts, first, last, uPrime, tHat1, tHat2);
+          errInfo = vzComputeMaxError(pts, first, last, bez, uPrime);
+          if (errInfo.maxError < errorSq) {
+            outSegments.push({ type: 'C', c1: bez[1], c2: bez[2], p: bez[3] });
+            return;
+          }
+          u = uPrime;
+        }
+      }
+
+      // Split at point of max error with smooth continuous center tangent
+      const sp = errInfo.splitPoint;
+      const v1x = pts[sp - 1].x - pts[sp].x;
+      const v1y = pts[sp - 1].y - pts[sp].y;
+      const v2x = pts[sp].x - pts[sp + 1].x;
+      const v2y = pts[sp].y - pts[sp + 1].y;
+      const tCenter = vzNormalize((v1x + v2x) * 0.5, (v1y + v2y) * 0.5);
+      const tCenterNeg = { x: -tCenter.x, y: -tCenter.y };
+
+      vzFitCubicSpan(pts, first, sp, tHat1, tCenter, errorSq, outSegments, depth + 1);
+      vzFitCubicSpan(pts, sp, last, tCenterNeg, tHat2, errorSq, outSegments, depth + 1);
+    }
+
+    function vzDetectLoopCorners(pts, cornerAngleDeg) {
+      const n = pts.length;
+      const isCorner = new Uint8Array(n);
+      if (n < 3) return isCorner;
+
+      const cosThreshold = Math.cos(((180 - cornerAngleDeg) * Math.PI) / 180);
+      const lookSpan = 3.2;
+
+      for (let i = 0; i < n; i += 1) {
+        if (pts[i].pinned) {
+          isCorner[i] = 1;
+          continue;
+        }
+        // Walk backward along loop up to lookSpan px
+        let distBack = 0;
+        let bIdx = i;
+        let stepsB = 0;
+        while (distBack < lookSpan && stepsB < Math.floor(n / 2)) {
+          const prevIdx = (bIdx - 1 + n) % n;
+          distBack += Math.hypot(pts[bIdx].x - pts[prevIdx].x, pts[bIdx].y - pts[prevIdx].y);
+          bIdx = prevIdx;
+          stepsB += 1;
+          if (pts[bIdx].pinned) break;
+        }
+        // Walk forward along loop up to lookSpan px
+        let distFwd = 0;
+        let fIdx = i;
+        let stepsF = 0;
+        while (distFwd < lookSpan && stepsF < Math.floor(n / 2)) {
+          const nextIdx = (fIdx + 1) % n;
+          distFwd += Math.hypot(pts[nextIdx].x - pts[fIdx].x, pts[nextIdx].y - pts[fIdx].y);
+          fIdx = nextIdx;
+          stepsF += 1;
+          if (pts[fIdx].pinned) break;
+        }
+
+        const vIn = vzNormalize(pts[i].x - pts[bIdx].x, pts[i].y - pts[bIdx].y);
+        const vOut = vzNormalize(pts[fIdx].x - pts[i].x, pts[fIdx].y - pts[i].y);
+        const dot = vIn.x * vOut.x + vIn.y * vOut.y;
+        // Smaller dot = sharper turn; trigger when turn exceeds cornerAngleDeg
+        if (dot < -cosThreshold) {
+          isCorner[i] = 1;
+        }
+      }
+
+      // Suppress adjacent double-triggered corners (keep sharpest local extremum)
+      for (let i = 0; i < n; i += 1) {
+        if (!isCorner[i] || pts[i].pinned) continue;
+        const nextI = (i + 1) % n;
+        if (isCorner[nextI] && !pts[nextI].pinned) {
+          const d = Math.hypot(pts[nextI].x - pts[i].x, pts[nextI].y - pts[i].y);
+          if (d < 2.2) {
+            isCorner[nextI] = 0;
+          }
+        }
+      }
+      return isCorner;
+    }
+
+    function vzFmt(num) {
+      const rounded = Math.round(num * 10) / 10;
+      return rounded === 0 ? '0' : String(rounded);
+    }
+
+    function vzLoopToSvgSubpath(rawLoop, scaleX, scaleY, smoothness, cornerAngleDeg, stats) {
+      const relaxed = vzRelaxClosedLoop(rawLoop, smoothness);
+      // Very light collinear cleanup keeping pinned corners
+      const pts = [];
+      for (let i = 0; i < relaxed.length; i += 1) {
+        const cur = relaxed[i];
+        const prev = pts.length > 0 ? pts[pts.length - 1] : null;
+        if (!prev || cur.pinned || Math.hypot(cur.x - prev.x, cur.y - prev.y) > 0.35) {
+          pts.push(cur);
+        }
+      }
+      const n = pts.length;
+      if (n < 3) return '';
+
+      const cornerFlags = vzDetectLoopCorners(pts, cornerAngleDeg);
+      const corners = [];
+      for (let i = 0; i < n; i += 1) {
+        if (cornerFlags[i]) corners.push(i);
+      }
+
+      const errorTol = Math.max(0.28, smoothness * 0.92);
+      const errorSq = errorTol * errorTol;
+      const segments = [];
+      let startPt;
+
+      if (corners.length === 0) {
+        // Pure smooth closed loop (circle, oval, organic blob): fit with seamless G1 periodic seam!
+        const closed = pts.slice();
+        closed.push(pts[0]);
+        startPt = closed[0];
+        const seamTan = vzNormalize(closed[1].x - closed[n - 1].x, closed[1].y - closed[n - 1].y);
+        const seamTanNeg = { x: -seamTan.x, y: -seamTan.y };
+        vzFitCubicSpan(closed, 0, n, seamTan, seamTanNeg, errorSq, segments, 0);
+      } else {
+        startPt = pts[corners[0]];
+        for (let c = 0; c < corners.length; c += 1) {
+          const iStart = corners[c];
+          const iEnd = corners[(c + 1) % corners.length];
+          const span = [];
+          let idx = iStart;
+          while (true) {
+            span.push(pts[idx]);
+            if (idx === iEnd && span.length > 1) break;
+            idx = (idx + 1) % n;
+            if (span.length > n + 1) break;
+          }
+          if (span.length < 2) continue;
+          if (span.length === 2) {
+            segments.push({ type: 'L', p: span[1] });
+          } else {
+            const kEnd = span.length - 1;
+            const t1 = vzNormalize(span[1].x - span[0].x, span[1].y - span[0].y);
+            const t2 = vzNormalize(span[kEnd - 1].x - span[kEnd].x, span[kEnd - 1].y - span[kEnd].y);
+            vzFitCubicSpan(span, 0, kEnd, t1, t2, errorSq, segments, 0);
+          }
+        }
+      }
+
+      if (segments.length === 0) return '';
+      let d = `M${vzFmt(startPt.x * scaleX)} ${vzFmt(startPt.y * scaleY)}`;
+      for (let i = 0; i < segments.length; i += 1) {
+        const seg = segments[i];
+        if (seg.type === 'L') {
+          d += `L${vzFmt(seg.p.x * scaleX)} ${vzFmt(seg.p.y * scaleY)}`;
+          stats.lines += 1;
+        } else {
+          d += `C${vzFmt(seg.c1.x * scaleX)} ${vzFmt(seg.c1.y * scaleY)} ${vzFmt(seg.c2.x * scaleX)} ${vzFmt(seg.c2.y * scaleY)} ${vzFmt(seg.p.x * scaleX)} ${vzFmt(seg.p.y * scaleY)}`;
+          stats.curves += 1;
+        }
+      }
+      d += 'Z';
+      return d;
+    }
+
+    // Zhang-Suen Morphological Thinning + Skeleton Polyline Extraction (Line Art / Centerline Mode)
+    function vzZhangSuenThin(mask, w, h) {
+      const skel = new Uint8Array(mask);
+      const toRemove = new Uint8Array(w * h);
+
+      for (let iter = 0; iter < 36; iter += 1) {
+        let changed = false;
+        for (let step = 0; step < 2; step += 1) {
+          let remCount = 0;
+          for (let y = 1; y < h - 1; y += 1) {
+            const row = y * w;
+            for (let x = 1; x < w - 1; x += 1) {
+              const idx = row + x;
+              if (!skel[idx]) continue;
+              const p2 = skel[idx - w];
+              const p3 = skel[idx - w + 1];
+              const p4 = skel[idx + 1];
+              const p5 = skel[idx + w + 1];
+              const p6 = skel[idx + w];
+              const p7 = skel[idx + w - 1];
+              const p8 = skel[idx - 1];
+              const p9 = skel[idx - w - 1];
+
+              const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+              if (B < 2 || B > 6) continue;
+
+              const A =
+                ((!p2 && p3) ? 1 : 0) +
+                ((!p3 && p4) ? 1 : 0) +
+                ((!p4 && p5) ? 1 : 0) +
+                ((!p5 && p6) ? 1 : 0) +
+                ((!p6 && p7) ? 1 : 0) +
+                ((!p7 && p8) ? 1 : 0) +
+                ((!p8 && p9) ? 1 : 0) +
+                ((!p9 && p2) ? 1 : 0);
+              if (A !== 1) continue;
+
+              if (step === 0) {
+                if (p2 * p4 * p6 !== 0 || p4 * p6 * p8 !== 0) continue;
+              } else {
+                if (p2 * p4 * p8 !== 0 || p2 * p6 * p8 !== 0) continue;
+              }
+
+              toRemove[idx] = 1;
+              remCount += 1;
+            }
+          }
+          if (remCount > 0) {
+            changed = true;
+            for (let i = 0; i < skel.length; i += 1) {
+              if (toRemove[i]) {
+                skel[i] = 0;
+                toRemove[i] = 0;
+              }
+            }
+          }
+        }
+        if (!changed) break;
+      }
+      return skel;
+    }
+
+    function vzTraceCenterlines(mask, w, h, scaleX, scaleY, smoothness, strokeColor, strokeWidth, stats) {
+      const skel = vzZhangSuenThin(mask, w, h);
+      const total = w * h;
+      const deg = new Uint8Array(total);
+      const dx8 = [1, 1, 0, -1, -1, -1, 0, 1];
+      const dy8 = [0, 1, 1, 1, 0, -1, -1, -1];
+
+      for (let y = 1; y < h - 1; y += 1) {
+        const row = y * w;
+        for (let x = 1; x < w - 1; x += 1) {
+          const idx = row + x;
+          if (!skel[idx]) continue;
+          let d = 0;
+          for (let k = 0; k < 8; k += 1) {
+            if (skel[(y + dy8[k]) * w + (x + dx8[k])]) d += 1;
+          }
+          deg[idx] = d;
+        }
+      }
+
+      const visitedEdge = new Set();
+      const edgeKey = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+      const chains = [];
+
+      const traceFrom = (startIdx) => {
+        const sx = startIdx % w;
+        const sy = (startIdx - sx) / w;
+        for (let k = 0; k < 8; k += 1) {
+          const nx = sx + dx8[k];
+          const ny = sy + dy8[k];
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const nIdx = ny * w + nx;
+          if (!skel[nIdx]) continue;
+          const ek = edgeKey(startIdx, nIdx);
+          if (visitedEdge.has(ek)) continue;
+
+          visitedEdge.add(ek);
+          const pts = [
+            { x: sx + 0.5, y: sy + 0.5, pinned: false },
+            { x: nx + 0.5, y: ny + 0.5, pinned: false }
+          ];
+          let prev = startIdx;
+          let cur = nIdx;
+          let guard = 0;
+
+          while (guard < total) {
+            guard += 1;
+            if (deg[cur] !== 2) break;
+            const cx = cur % w;
+            const cy = (cur - cx) / w;
+            let nextFound = -1;
+            for (let m = 0; m < 8; m += 1) {
+              const tx = cx + dx8[m];
+              const ty = cy + dy8[m];
+              if (tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
+              const tIdx = ty * w + tx;
+              if (!skel[tIdx] || tIdx === prev) continue;
+              const ek2 = edgeKey(cur, tIdx);
+              if (visitedEdge.has(ek2)) continue;
+              nextFound = tIdx;
+              visitedEdge.add(ek2);
+              break;
+            }
+            if (nextFound === -1) break;
+            const fx = nextFound % w;
+            const fy = (nextFound - fx) / w;
+            pts.push({ x: fx + 0.5, y: fy + 0.5, pinned: false });
+            prev = cur;
+            cur = nextFound;
+            if (cur === startIdx) break;
+          }
+
+          if (pts.length >= 4) {
+            chains.push(pts);
+          }
+        }
+      };
+
+      // Pass 1: endpoints & junctions
+      for (let i = 0; i < total; i += 1) {
+        if (skel[i] && deg[i] !== 2 && deg[i] > 0) traceFrom(i);
+      }
+      // Pass 2: pure closed loops
+      for (let i = 0; i < total; i += 1) {
+        if (skel[i] && deg[i] === 2) traceFrom(i);
+      }
+
+      const errorTol = Math.max(0.45, smoothness * 1.15);
+      const errorSq = errorTol * errorTol;
+      const dParts = [];
+
+      for (let c = 0; c < chains.length; c += 1) {
+        const simplified = vzRdpOpen(chains[c], 0.45);
+        if (simplified.length < 2) continue;
+        const segments = [];
+        const kEnd = simplified.length - 1;
+        if (simplified.length === 2) {
+          segments.push({ type: 'L', p: simplified[1] });
+        } else {
+          const t1 = vzNormalize(simplified[1].x - simplified[0].x, simplified[1].y - simplified[0].y);
+          const t2 = vzNormalize(simplified[kEnd - 1].x - simplified[kEnd].x, simplified[kEnd - 1].y - simplified[kEnd].y);
+          vzFitCubicSpan(simplified, 0, kEnd, t1, t2, errorSq, segments, 0);
+        }
+        let d = `M${vzFmt(simplified[0].x * scaleX)} ${vzFmt(simplified[0].y * scaleY)}`;
+        for (let s = 0; s < segments.length; s += 1) {
+          const seg = segments[s];
+          if (seg.type === 'L') {
+            d += `L${vzFmt(seg.p.x * scaleX)} ${vzFmt(seg.p.y * scaleY)}`;
+            stats.lines += 1;
+          } else {
+            d += `C${vzFmt(seg.c1.x * scaleX)} ${vzFmt(seg.c1.y * scaleY)} ${vzFmt(seg.c2.x * scaleX)} ${vzFmt(seg.c2.y * scaleY)} ${vzFmt(seg.p.x * scaleX)} ${vzFmt(seg.p.y * scaleY)}`;
+            stats.curves += 1;
+          }
+        }
+        dParts.push(d);
+      }
+
+      if (dParts.length === 0) return '';
+      stats.paths += dParts.length;
+      return `<g id="LineArt_Strokes"><path d="${dParts.join(' ')}" fill="none" stroke="${strokeColor}" stroke-width="${vzFmt(strokeWidth)}" stroke-linecap="round" stroke-linejoin="round" data-vz-stroke="1" /></g>`;
+    }
+
+    function vzGetConfig() {
+      const numVal = (id, fb) => {
+        const el = document.getElementById(id);
+        return el ? (Number(el.value) || fb) : fb;
+      };
+      const chkVal = (id, fb) => {
+        const el = document.getElementById(id);
+        return el ? Boolean(el.checked) : fb;
+      };
+      const strVal = (id, fb) => {
+        const el = document.getElementById(id);
+        return el ? String(el.value || fb) : fb;
+      };
+      return {
+        mode: vzState.mode,
+        colors: Math.round(vzClamp(numVal('vzColors', 6), 2, 32)),
+        stacked: chkVal('vzStacked', true),
+        removeBg: strVal('vzRemoveBg', 'auto'),
+        autoThreshold: chkVal('vzAutoThreshold', true),
+        threshold: Math.round(vzClamp(numVal('vzThreshold', 140), 10, 245)),
+        invertBw: chkVal('vzInvertBw', false),
+        bwFillColor: strVal('vzBwFillColor', '#111114'),
+        strokeWidth: vzClamp(numVal('vzStrokeWidth', 2), 0.5, 10),
+        lineThreshold: Math.round(vzClamp(numVal('vzLineThreshold', 160), 30, 235)),
+        lineColor: strVal('vzLineColor', '#111114'),
+        smoothness: vzClamp(numVal('vzSmoothness', 1.2), 0.3, 4.0),
+        cornerAngle: Math.round(vzClamp(numVal('vzCornerAngle', 55), 15, 120)),
+        speckle: Math.round(vzClamp(numVal('vzSpeckle', 8), 0, 64)),
+        denoise: Math.round(vzClamp(numVal('vzDenoise', 1), 0, 3)),
+        resolution: Math.round(vzClamp(numVal('vzResolution', 800), 320, 1200))
+      };
+    }
+
+    function vzUpdateRangeLabels() {
+      const setTxt = (id, txt) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = txt;
+      };
+      const cfg = vzGetConfig();
+      setTxt('vzValColors', String(cfg.colors));
+      setTxt('vzValThreshold', cfg.autoThreshold ? 'Auto' : String(cfg.threshold));
+      setTxt('vzValStrokeWidth', `${cfg.strokeWidth.toFixed(1)} px`);
+      setTxt('vzValLineThreshold', String(cfg.lineThreshold));
+      setTxt('vzValSmooth', `${cfg.smoothness.toFixed(1)} px`);
+      setTxt('vzValCorner', `${cfg.cornerAngle}°`);
+      setTxt('vzValSpeckle', `${cfg.speckle} px²`);
+      setTxt('vzValDenoise', String(cfg.denoise));
+      setTxt('vzBwFillHex', cfg.bwFillColor.toUpperCase());
+      setTxt('vzLineHex', cfg.lineColor.toUpperCase());
+    }
+
+    function vzToggleThresholdMode() {
+      const autoEl = document.getElementById('vzAutoThreshold');
+      const rangeEl = document.getElementById('vzThreshold');
+      if (rangeEl && autoEl) {
+        rangeEl.style.opacity = autoEl.checked ? '0.5' : '1';
+      }
+      vzUpdateRangeLabels();
+    }
+
+    function vzManualThresholdInput() {
+      const autoEl = document.getElementById('vzAutoThreshold');
+      if (autoEl && autoEl.checked) {
+        autoEl.checked = false;
+      }
+      vzToggleThresholdMode();
+      vzScheduleTrace();
+    }
+
+    function vzSetMode(mode, skipTrace) {
+      vzState.mode = mode === 'bw' ? 'bw' : (mode === 'lineart' ? 'lineart' : 'color');
+      const setAct = (id, active) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('active', active);
+      };
+      setAct('vzModeColor', vzState.mode === 'color');
+      setAct('vzModeBw', vzState.mode === 'bw');
+      setAct('vzModeLine', vzState.mode === 'lineart');
+
+      const show = (id, vis) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = vis ? 'flex' : 'none';
+      };
+      show('vzColorControls', vzState.mode === 'color');
+      show('vzBwControls', vzState.mode === 'bw');
+      show('vzLineControls', vzState.mode === 'lineart');
+
+      const titleEl = document.getElementById('vzModeSectionTitle');
+      if (titleEl) {
+        titleEl.textContent =
+          vzState.mode === 'color'
+            ? 'Color & Layers'
+            : (vzState.mode === 'bw' ? 'B&W Threshold' : 'Line Art Centerline');
+      }
+      vzUpdateRangeLabels();
+      if (!skipTrace) vzScheduleTrace();
+    }
+
+    function vzApplyPreset(presetKey) {
+      const p = VZ_PRESETS[presetKey];
+      if (!p) return;
+      vzState.activePreset = presetKey;
+      const presetMap = {
+        'bw-logo': 'vzPresetBwLogo',
+        'flat-logo': 'vzPresetFlatLogo',
+        'color-icon': 'vzPresetIcon',
+        illustration: 'vzPresetIllust',
+        sketch: 'vzPresetSketch',
+        photo: 'vzPresetPhoto'
+      };
+      Object.keys(presetMap).forEach((k) => {
+        const el = document.getElementById(presetMap[k]);
+        if (el) el.classList.toggle('active', k === presetKey);
+      });
+
+      const setV = (id, v) => {
+        const el = document.getElementById(id);
+        if (el && v !== undefined) el.value = String(v);
+      };
+      const setC = (id, v) => {
+        const el = document.getElementById(id);
+        if (el && v !== undefined) el.checked = Boolean(v);
+      };
+
+      setV('vzRemoveBg', p.removeBg);
+      setV('vzColors', p.colors);
+      setC('vzStacked', p.stacked);
+      setC('vzAutoThreshold', p.autoThreshold);
+      setV('vzThreshold', p.threshold);
+      setC('vzInvertBw', p.invertBw);
+      setV('vzStrokeWidth', p.strokeWidth);
+      setV('vzLineThreshold', p.lineThreshold);
+      setV('vzSmoothness', p.smoothness);
+      setV('vzCornerAngle', p.cornerAngle);
+      setV('vzSpeckle', p.speckle);
+      setV('vzDenoise', p.denoise);
+      if (p.resolution) setV('vzResolution', p.resolution === 900 ? 800 : p.resolution);
+
+      vzState.disabledPaletteIds = {};
+      vzState.colorOverrides = {};
+      vzSetMode(p.mode, true);
+      vzToggleThresholdMode();
+      vzUpdateRangeLabels();
+      vzScheduleTrace(true);
+    }
+
+    function vzSetBusy(busy, label) {
+      const pill = document.getElementById('vzBusyPill');
+      if (!pill) return;
+      pill.textContent = label || 'Tracing Bézier curves…';
+      pill.style.display = busy ? 'block' : 'none';
+    }
+
+    function vzRenderPaletteChips() {
+      const wrap = document.getElementById('vzPaletteWrap');
+      if (!wrap) return;
+      if (!vzState.palette || vzState.palette.length === 0) {
+        wrap.innerHTML = '<span style="font-size: 9.5px; color: #71717A;">Extracted colors will appear here (click eye to exclude or swatch to recolor)</span>';
+        return;
+      }
+      wrap.innerHTML = vzState.palette
+        .map((sw, idx) => {
+          const disabled = Boolean(vzState.disabledPaletteIds[sw.hex]);
+          const displayHex = vzState.colorOverrides[sw.hex] || sw.hex;
+          return (
+            `<div class="vz-swatch-chip${disabled ? ' disabled' : ''}" title="${sw.hex.toUpperCase()} (${sw.pct}% of foreground)">` +
+            `<input type="color" class="vz-swatch-color-input" value="${displayHex}" onchange="vzOverrideSwatchColor('${sw.hex}', this.value)" title="Override color live" />` +
+            `<span>${displayHex.toUpperCase()}</span>` +
+            `<button type="button" class="vz-swatch-toggle" onclick="vzToggleSwatch('${sw.hex}')" title="${disabled ? 'Restore layer' : 'Exclude color layer'}">${disabled ? '+' : '×'}</button>` +
+            `</div>`
+          );
+        })
+        .join('');
+    }
+
+    function vzToggleSwatch(origHex) {
+      if (vzState.disabledPaletteIds[origHex]) {
+        delete vzState.disabledPaletteIds[origHex];
+      } else {
+        vzState.disabledPaletteIds[origHex] = true;
+      }
+      vzRenderPaletteChips();
+      vzScheduleTrace(true);
+    }
+
+    function vzOverrideSwatchColor(origHex, nextHex) {
+      vzState.colorOverrides[origHex] = nextHex;
+      vzRenderPaletteChips();
+      vzRecolorLastSvgOnly();
+    }
+
+    function vzResetPaletteOverrides() {
+      vzState.disabledPaletteIds = {};
+      vzState.colorOverrides = {};
+      vzRenderPaletteChips();
+      vzScheduleTrace(true);
+    }
+
+    function vzRecolorLastSvgOnly() {
+      vzUpdateRangeLabels();
+      if (!vzState.lastSvg) return;
+      const cfg = vzGetConfig();
+      let svg = vzState.lastSvg;
+      if (cfg.mode === 'bw') {
+        svg = svg.replace(/fill="#[0-9a-fA-F]{6}"([^>]*data-vz-bw="1")/g, `fill="${cfg.bwFillColor}"$1`);
+      } else if (cfg.mode === 'lineart') {
+        svg = svg.replace(/stroke="#[0-9a-fA-F]{6}"([^>]*data-vz-stroke="1")/g, `stroke="${cfg.lineColor}"$1`);
+      } else {
+        Object.keys(vzState.colorOverrides).forEach((origHex) => {
+          const targetHex = vzState.colorOverrides[origHex];
+          const re = new RegExp(`data-vz-orig="${origHex}" fill="#[0-9a-fA-F]{6}"`, 'g');
+          svg = svg.replace(re, `data-vz-orig="${origHex}" fill="${targetHex}"`);
+        });
+      }
+      vzState.lastSvg = svg;
+      const wrap = document.getElementById('vzSvgWrap');
+      if (wrap) wrap.innerHTML = svg;
+    }
+
+    function vzScheduleTrace(immediate) {
+      if (vzState.traceTimer) {
+        clearTimeout(vzState.traceTimer);
+        vzState.traceTimer = null;
+      }
+      if (!vzState.source) return;
+      vzSetBusy(true, 'Tracing Bézier curves…');
+      vzState.traceTimer = setTimeout(() => {
+        vzState.traceTimer = null;
+        vzRunTraceNow();
+      }, immediate ? 16 : 90);
+    }
+
+    function vzRunTraceNow() {
+      if (!vzState.source || !vzState.source.img) {
+        vzSetBusy(false);
+        return;
+      }
+      const runSeq = ++vzState.traceRunSeq;
+      const t0 = performance.now();
+      const cfg = vzGetConfig();
+      const src = vzState.source;
+
+      try {
+        const maxSide = Math.max(src.img.naturalWidth || src.origW, src.img.naturalHeight || src.origH, 1);
+        const targetMax = Math.min(cfg.resolution, Math.max(256, maxSide));
+        const ratio = Math.min(1, targetMax / maxSide);
+        const tw = Math.max(16, Math.round((src.img.naturalWidth || src.origW) * ratio));
+        const th = Math.max(16, Math.round((src.img.naturalHeight || src.origH) * ratio));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = tw;
+        canvas.height = th;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) throw new Error('Canvas 2D context unavailable.');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.clearRect(0, 0, tw, th);
+        ctx.drawImage(src.img, 0, 0, tw, th);
+
+        const rawImage = ctx.getImageData(0, 0, tw, th);
+        const denoised = cfg.denoise > 0 ? vzDenoiseRgba(rawImage.data, tw, th, cfg.denoise) : rawImage.data;
+        const bgMask = vzComputeBgMask(denoised, tw, th, cfg.removeBg);
+        const total = tw * th;
+
+        const outW = src.origW || tw;
+        const outH = src.origH || th;
+        const scaleX = outW / tw;
+        const scaleY = outH / th;
+        const stats = { paths: 0, curves: 0, lines: 0, colors: 0 };
+        const svgGroups = [];
+
+        if (cfg.mode === 'bw') {
+          const thresh = cfg.autoThreshold
+            ? vzComputeOtsuThreshold(denoised, bgMask, total)
+            : cfg.threshold;
+          if (cfg.autoThreshold) {
+            const valEl = document.getElementById('vzValThreshold');
+            if (valEl) valEl.textContent = `Auto (${thresh})`;
+          }
+          const bin = new Uint8Array(total);
+          for (let i = 0; i < total; i += 1) {
+            if (bgMask[i]) continue;
+            const off = i * 4;
+            const lum = 0.2126 * denoised[off] + 0.7152 * denoised[off + 1] + 0.0722 * denoised[off + 2];
+            const isInk = cfg.invertBw ? lum >= thresh : lum <= thresh;
+            if (isInk) bin[i] = 1;
+          }
+          vzDespeckleBinaryMask(bin, tw, th, cfg.speckle);
+          const loops = vzTraceMaskLoops(bin, tw, th);
+          const subpaths = [];
+          for (let l = 0; l < loops.length; l += 1) {
+            const sub = vzLoopToSvgSubpath(loops[l], scaleX, scaleY, cfg.smoothness, cfg.cornerAngle, stats);
+            if (sub) subpaths.push(sub);
+          }
+          if (subpaths.length > 0) {
+            stats.paths += 1;
+            stats.colors = 1;
+            svgGroups.push(
+              `<g id="Vector_Shape"><path d="${subpaths.join(' ')}" fill="${cfg.bwFillColor}" data-vz-bw="1" fill-rule="evenodd" /></g>`
+            );
+          }
+          vzState.palette = [];
+          vzRenderPaletteChips();
+        } else if (cfg.mode === 'lineart') {
+          const bin = new Uint8Array(total);
+          for (let i = 0; i < total; i += 1) {
+            if (bgMask[i]) continue;
+            const off = i * 4;
+            const lum = 0.2126 * denoised[off] + 0.7152 * denoised[off + 1] + 0.0722 * denoised[off + 2];
+            if (lum <= cfg.lineThreshold) bin[i] = 1;
+          }
+          vzDespeckleBinaryMask(bin, tw, th, Math.min(cfg.speckle, 12));
+          const groupMarkup = vzTraceCenterlines(
+            bin,
+            tw,
+            th,
+            scaleX,
+            scaleY,
+            cfg.smoothness,
+            cfg.lineColor,
+            cfg.strokeWidth,
+            stats
+          );
+          if (groupMarkup) {
+            stats.colors = 1;
+            svgGroups.push(groupMarkup);
+          }
+          vzState.palette = [];
+          vzRenderPaletteChips();
+        } else {
+          // Multi-Color CIE Lab K-Means++ + VTracer Stacked Gap-Free Layers
+          const quant = vzQuantizeLab(denoised, bgMask, tw, th, cfg.colors, cfg.denoise > 0 ? 1 : 0);
+          vzState.palette = quant.palette;
+          vzRenderPaletteChips();
+
+          const activeLayers = quant.palette.filter((sw) => !vzState.disabledPaletteIds[sw.hex]);
+          // Map cluster id -> stacking rank (0 = bottom/largest, activeLayers.length-1 = top/smallest)
+          const rankById = new Int16Array(64);
+          rankById.fill(-1);
+          for (let rIdx = 0; rIdx < activeLayers.length; rIdx += 1) {
+            rankById[activeLayers[rIdx].id] = rIdx;
+          }
+
+          for (let li = 0; li < activeLayers.length; li += 1) {
+            const layer = activeLayers[li];
+            const bin = new Uint8Array(total);
+            if (cfg.stacked) {
+              // Cumulative union with finer upper layers (keeps transparent/excluded holes crisp & eliminates inter-color seams!)
+              for (let p = 0; p < total; p += 1) {
+                const lbl = quant.labels[p];
+                if (lbl >= 0 && rankById[lbl] >= li) {
+                  bin[p] = 1;
+                }
+              }
+            } else {
+              for (let p = 0; p < total; p += 1) {
+                if (quant.labels[p] === layer.id) bin[p] = 1;
+              }
+            }
+
+            vzDespeckleBinaryMask(bin, tw, th, cfg.speckle);
+            const loops = vzTraceMaskLoops(bin, tw, th);
+            const subpaths = [];
+            for (let lp = 0; lp < loops.length; lp += 1) {
+              const sub = vzLoopToSvgSubpath(loops[lp], scaleX, scaleY, cfg.smoothness, cfg.cornerAngle, stats);
+              if (sub) subpaths.push(sub);
+            }
+            if (subpaths.length > 0) {
+              stats.paths += 1;
+              stats.colors += 1;
+              const finalHex = vzState.colorOverrides[layer.hex] || layer.hex;
+              const safeId = `Color_${String(li + 1).padStart(2, '0')}_${finalHex.replace('#', '').toUpperCase()}`;
+              svgGroups.push(
+                `<g id="${safeId}"><path d="${subpaths.join(' ')}" data-vz-orig="${layer.hex}" fill="${finalHex}" fill-rule="evenodd" /></g>`
+              );
+            }
+          }
+        }
+
+        if (runSeq !== vzState.traceRunSeq) return;
+
+        const svgMarkup =
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vzFmt(outW)} ${vzFmt(outH)}" width="${vzFmt(outW)}" height="${vzFmt(outH)}">` +
+          svgGroups.join('') +
+          `</svg>`;
+
+        const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
+        const kb = (svgMarkup.length / 1024).toFixed(1);
+
+        vzState.lastSvg = svgMarkup;
+        vzState.lastStats = { ...stats, elapsedMs, kb };
+
+        const svgWrap = document.getElementById('vzSvgWrap');
+        if (svgWrap) svgWrap.innerHTML = svgMarkup;
+
+        const statsPathsEl = document.getElementById('vzStatsPaths');
+        const statsMetaEl = document.getElementById('vzStatsMeta');
+        if (statsPathsEl) {
+          statsPathsEl.textContent = `${stats.paths} layer${stats.paths === 1 ? '' : 's'} · ${stats.curves} curves · ${stats.lines} lines`;
+        }
+        if (statsMetaEl) {
+          statsMetaEl.textContent = `${kb} KB · ${elapsedMs} ms`;
+        }
+
+        vzSyncActionButtons();
+        vzUpdatePreviewVisuals();
+      } catch (err) {
+        console.error('[Vectorizer] Trace failed:', err);
+        showToast(`Trace error: ${err && err.message ? err.message : String(err)}`, true, 3600);
+      } finally {
+        vzSetBusy(false);
+      }
+    }
+
+    function vzSyncActionButtons() {
+      const hasSvg = Boolean(vzState.lastSvg);
+      const canReplace = Boolean(hasSvg && vzState.source && vzState.source.nodeId && vzState.source.canReplace);
+      const setDis = (id, dis) => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = dis;
+      };
+      setDis('vzBtnInsert', !hasSvg);
+      setDis('vzBtnReplace', !canReplace);
+      setDis('vzBtnDownload', !hasSvg);
+      setDis('vzBtnCopy', !hasSvg);
+    }
+
+    function vzSetViewMode(mode) {
+      vzState.viewMode = mode;
+      const map = {
+        vector: 'vzViewVector',
+        split: 'vzViewSplit',
+        outline: 'vzViewOutline',
+        original: 'vzViewOriginal'
+      };
+      Object.keys(map).forEach((k) => {
+        const el = document.getElementById(map[k]);
+        if (el) el.classList.toggle('active', k === mode);
+      });
+      vzUpdatePreviewVisuals();
+    }
+
+    function vzSetBackdrop(bg) {
+      vzState.backdrop = bg;
+      const stage = document.getElementById('vzStage');
+      if (stage) {
+        stage.classList.remove('bg-checker', 'bg-dark', 'bg-light');
+        stage.classList.add(`bg-${bg}`);
+      }
+      ['checker', 'dark', 'light'].forEach((k) => {
+        const el = document.getElementById(k === 'checker' ? 'vzBgChecker' : (k === 'dark' ? 'vzBgDark' : 'vzBgLight'));
+        if (el) el.classList.toggle('active', k === bg);
+      });
+    }
+
+    function vzAdjustZoom(delta) {
+      vzState.zoom = vzClamp(Math.round((vzState.zoom + delta) * 10) / 10, 0.5, 8);
+      if (vzState.zoom <= 1) {
+        vzState.panX = 0;
+        vzState.panY = 0;
+      }
+      vzUpdatePreviewVisuals();
+    }
+
+    function vzResetView() {
+      vzState.zoom = 1;
+      vzState.panX = 0;
+      vzState.panY = 0;
+      vzState.splitPct = 50;
+      vzUpdatePreviewVisuals();
+    }
+
+    function vzUpdatePreviewVisuals() {
+      const hasSource = Boolean(vzState.source);
+      const emptyEl = document.getElementById('vzEmptyState');
+      const innerEl = document.getElementById('vzStageInner');
+      const rasterEl = document.getElementById('vzRasterImg');
+      const svgWrap = document.getElementById('vzSvgWrap');
+      const handleEl = document.getElementById('vzSplitHandle');
+      const tagL = document.getElementById('vzSplitLeftTag');
+      const tagR = document.getElementById('vzSplitRightTag');
+      const zoomLbl = document.getElementById('vzZoomLabel');
+
+      if (emptyEl) emptyEl.style.display = hasSource ? 'none' : 'flex';
+      if (innerEl) {
+        innerEl.style.display = hasSource ? 'flex' : 'none';
+        innerEl.style.transform = `translate(${vzState.panX}px, ${vzState.panY}px) scale(${vzState.zoom})`;
+      }
+      if (zoomLbl) zoomLbl.textContent = `${Math.round(vzState.zoom * 100)}%`;
+
+      const vm = vzState.viewMode;
+      const isSplit = hasSource && vm === 'split';
+      if (handleEl) {
+        handleEl.style.display = isSplit ? 'flex' : 'none';
+        handleEl.style.left = `${vzState.splitPct}%`;
+      }
+      if (tagL) tagL.style.display = isSplit ? 'block' : 'none';
+      if (tagR) tagR.style.display = isSplit ? 'block' : 'none';
+
+      if (rasterEl) {
+        rasterEl.style.opacity = (vm === 'original' || vm === 'split') ? '1' : '0';
+      }
+      if (svgWrap) {
+        svgWrap.classList.toggle('outline-mode', vm === 'outline');
+        if (vm === 'original') {
+          svgWrap.style.opacity = '0';
+          svgWrap.style.clipPath = '';
+        } else if (vm === 'split') {
+          svgWrap.style.opacity = '1';
+          svgWrap.style.clipPath = `inset(0 0 0 ${vzState.splitPct}%)`;
+        } else {
+          svgWrap.style.opacity = '1';
+          svgWrap.style.clipPath = '';
+        }
+      }
+    }
+
+    function vzBindStageInteractions() {
+      if (vzState.stageEventsBound) return;
+      const stage = document.getElementById('vzStage');
+      const handle = document.getElementById('vzSplitHandle');
+      if (!stage || !handle) return;
+      vzState.stageEventsBound = true;
+
+      let dragMode = null; // 'split' | 'pan'
+      let startX = 0, startY = 0, origPanX = 0, origPanY = 0;
+
+      const updateSplitFromClientX = (clientX) => {
+        const rect = stage.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        vzState.splitPct = vzClamp(((clientX - rect.left) / rect.width) * 100, 2, 98);
+        vzUpdatePreviewVisuals();
+      };
+
+      handle.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        dragMode = 'split';
+        handle.setPointerCapture && handle.setPointerCapture(e.pointerId);
+        updateSplitFromClientX(e.clientX);
+      });
+
+      stage.addEventListener('pointerdown', (e) => {
+        if (!vzState.source) return;
+        if (vzState.viewMode === 'split') {
+          dragMode = 'split';
+          stage.setPointerCapture && stage.setPointerCapture(e.pointerId);
+          updateSplitFromClientX(e.clientX);
+          return;
+        }
+        if (vzState.zoom <= 1) return;
+        dragMode = 'pan';
+        startX = e.clientX;
+        startY = e.clientY;
+        origPanX = vzState.panX;
+        origPanY = vzState.panY;
+        stage.classList.add('panning');
+        stage.setPointerCapture && stage.setPointerCapture(e.pointerId);
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!dragMode) return;
+        if (dragMode === 'split') {
+          updateSplitFromClientX(e.clientX);
+        } else if (dragMode === 'pan') {
+          vzState.panX = origPanX + (e.clientX - startX);
+          vzState.panY = origPanY + (e.clientY - startY);
+          vzUpdatePreviewVisuals();
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        dragMode = null;
+        stage.classList.remove('panning');
+      });
+
+      stage.addEventListener(
+        'wheel',
+        (e) => {
+          if (!vzState.source) return;
+          e.preventDefault();
+          const delta = e.deltaY < 0 ? 0.35 : -0.35;
+          vzAdjustZoom(delta);
+        },
+        { passive: false }
+      );
+    }
+
+    function vzSetLoadedImage(img, dataUrl, meta) {
+      vzState.source = {
+        img,
+        dataUrl,
+        name: meta.name || 'Artwork',
+        origW: meta.origW || img.naturalWidth || 256,
+        origH: meta.origH || img.naturalHeight || 256,
+        nodeId: meta.nodeId || null,
+        canReplace: Boolean(meta.canReplace)
+      };
+      vzState.disabledPaletteIds = {};
+      vzState.colorOverrides = {};
+      vzState.zoom = 1;
+      vzState.panX = 0;
+      vzState.panY = 0;
+
+      const rasterEl = document.getElementById('vzRasterImg');
+      if (rasterEl) rasterEl.src = dataUrl;
+
+      const titleEl = document.getElementById('vzSourceTitle');
+      const subEl = document.getElementById('vzSourceSub');
+      if (titleEl) titleEl.textContent = vzState.source.name;
+      if (subEl) {
+        subEl.textContent = `${vzState.source.origW}×${vzState.source.origH} px · ${meta.nodeId ? 'Figma Selection' : 'Uploaded File'}`;
+      }
+      vzSyncActionButtons();
+      vzUpdatePreviewVisuals();
+      vzScheduleTrace(true);
+    }
+
+    function vzLoadFromBytes(uint8Array, meta) {
+      const blob = new Blob([uint8Array], { type: 'image/png' });
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        const img = new Image();
+        img.onload = () => vzSetLoadedImage(img, dataUrl, meta);
+        img.onerror = () => {
+          vzSetBusy(false);
+          showToast('Could not decode exported PNG image.', true, 3000);
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(blob);
+    }
+
+    function vzHandleFileObject(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        const img = new Image();
+        img.onload = () => {
+          vzSetLoadedImage(img, dataUrl, {
+            name: file.name || 'Uploaded Image',
+            origW: img.naturalWidth || 512,
+            origH: img.naturalHeight || 512,
+            nodeId: null,
+            canReplace: false
+          });
+        };
+        img.onerror = () => showToast('Unsupported or corrupt image file.', true, 3000);
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function vzHandleFileInput(event) {
+      const file = event && event.target && event.target.files ? event.target.files[0] : null;
+      if (file) vzHandleFileObject(file);
+      if (event && event.target) event.target.value = '';
+    }
+
+    function vzHandleDragOver(event) {
+      event.preventDefault();
+      const stage = document.getElementById('vzStage');
+      if (stage) stage.classList.add('drag-over');
+    }
+
+    function vzHandleDragLeave() {
+      const stage = document.getElementById('vzStage');
+      if (stage) stage.classList.remove('drag-over');
+    }
+
+    function vzHandleDrop(event) {
+      event.preventDefault();
+      vzHandleDragLeave();
+      const files = event.dataTransfer && event.dataTransfer.files;
+      if (files && files.length > 0) {
+        vzHandleFileObject(files[0]);
+      }
+    }
+
+    function initVectorizerView() {
+      vzBindStageInteractions();
+      vzUpdateRangeLabels();
+      vzToggleThresholdMode();
+      parent.postMessage({ pluginMessage: { type: 'vectorizer-init' } }, '*');
+      // Auto-load current selection on open so user gets instant vector preview
+      vzLoadFromFigmaSelection(true);
+    }
+
+    function vzLoadFromFigmaSelection(silentIfEmpty) {
+      const cfg = vzGetConfig();
+      if (!silentIfEmpty) vzSetBusy(true, 'Exporting selected layer…');
+      parent.postMessage(
+        {
+          pluginMessage: {
+            type: 'vectorizer-load-selection',
+            maxDimension: Math.max(800, cfg.resolution)
+          }
+        },
+        '*'
+      );
+    }
+
+    function handleVectorizerSelection(selection) {
+      vzState.figmaSelection = selection || { hasSelection: false };
+      const btn = document.getElementById('vzBtnLoadSelection');
+      if (btn) {
+        btn.textContent = selection && selection.hasSelection ? `Trace "${String(selection.nodeName || 'Layer').slice(0, 14)}"` : 'Load Selection';
+      }
+      if (!vzState.source) {
+        const subEl = document.getElementById('vzSourceSub');
+        if (subEl) {
+          subEl.textContent =
+            selection && selection.hasSelection
+              ? `Ready: ${selection.nodeName} (${selection.width}×${selection.height} px)`
+              : 'Select any layer in Figma or drop PNG / JPG / WebP';
+        }
+      }
+    }
+
+    function handleVectorizerSourceLoaded(source) {
+      if (!source || !source.hasSelection || !source.pngBytes) {
+        vzSetBusy(false);
+        handleVectorizerSelection(source || { hasSelection: false });
+        return;
+      }
+      const bytes = source.pngBytes instanceof Uint8Array ? source.pngBytes : new Uint8Array(source.pngBytes);
+      vzLoadFromBytes(bytes, {
+        name: source.nodeName || 'Layer',
+        origW: source.width || 256,
+        origH: source.height || 256,
+        nodeId: source.nodeId || null,
+        canReplace: Boolean(source.canReplace)
+      });
+    }
+
+    function vzInsertToCanvas(replaceOriginal) {
+      if (!vzState.lastSvg || !vzState.source) return;
+      const cfg = vzGetConfig();
+      parent.postMessage(
+        {
+          pluginMessage: {
+            type: 'vectorizer-insert',
+            svg: vzState.lastSvg,
+            name: vzState.source.name,
+            targetWidth: vzState.source.origW,
+            targetHeight: vzState.source.origH,
+            sourceNodeId: vzState.source.nodeId,
+            replaceOriginal: Boolean(replaceOriginal),
+            configSummary: `${cfg.mode} · ${cfg.colors}c · smooth ${cfg.smoothness}`
+          }
+        },
+        '*'
+      );
+    }
+
+    function handleVectorizerInserted(result) {
+      if (!result) return;
+      showToast(
+        result.replaced
+          ? `Replaced with vector "${result.nodeName}" (${result.vectorCount} paths) ✨`
+          : `Inserted vector "${result.nodeName}" (${result.vectorCount} paths) ✨`,
+        false,
+        2800
+      );
+    }
+
+    function vzDownloadSvg() {
+      if (!vzState.lastSvg) return;
+      const safeName = ((vzState.source && vzState.source.name) || 'vectorized')
+        .replace(/\.(png|jpe?g|webp|gif|bmp|svg)$/i, '')
+        .replace(/[^a-z0-9-_]+/gi, '-')
+        .toLowerCase();
+      const blob = new Blob([vzState.lastSvg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeName || 'vectorized'}.svg`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Downloaded clean .svg file ✨', false, 2000);
+    }
+
+    async function vzCopySvg() {
+      if (!vzState.lastSvg) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(vzState.lastSvg);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = vzState.lastSvg;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        showToast('Copied SVG markup to clipboard 📋', false, 2000);
+      } catch (e) {
+        showToast('Could not copy SVG to clipboard', true, 2400);
+      }
+    }
+
+    // =========================================================================
+    // SHADER SEEDS STUDIO — Batch Seed Randomizer & KV Variation Grid
+    // =========================================================================
+    const shaderSeedsDrawer = document.getElementById('shaderSeedsDrawer');
+    const btnShaderSeeds = document.getElementById('btnShaderSeeds');
+
+    const shsState = {
+      inspection: null,
+      intensity: 'seed-only',
+      checkedDefIds: new Set(),
+      knownDefIds: new Set(),
+      busy: false
+    };
+
+    function shsEscapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function initShaderSeedsView() {
+      shsRequestInspection();
+    }
+
+    function shsRequestInspection() {
+      parent.postMessage({ pluginMessage: { type: 'shader-seeds-init' } }, '*');
+    }
+
+    function shsSetBusy(isBusy) {
+      shsState.busy = Boolean(isBusy);
+      shsSyncButtons();
+    }
+
+    function shsSyncButtons() {
+      const insp = shsState.inspection;
+      const hasShaders = Boolean(insp && insp.shaderInstanceCount > 0);
+      const hasCheckedParams = shsState.checkedDefIds.size > 0;
+      const canSync = Boolean(hasShaders && insp.selectedRootCount >= 2);
+
+      const btnGrid = document.getElementById('shsBtnGenerateGrid');
+      const btnRand = document.getElementById('shsBtnRandomizeInPlace');
+      const btnSync = document.getElementById('shsBtnSyncFirst');
+
+      if (btnGrid) btnGrid.disabled = !hasShaders || !hasCheckedParams || shsState.busy;
+      if (btnRand) btnRand.disabled = !hasShaders || !hasCheckedParams || shsState.busy;
+      if (btnSync) btnSync.disabled = !canSync || shsState.busy;
+    }
+
+    function shsGetAllMutableParams() {
+      const insp = shsState.inspection;
+      if (!insp || !Array.isArray(insp.shaders)) return [];
+      const seen = new Set();
+      const list = [];
+      for (let i = 0; i < insp.shaders.length; i += 1) {
+        const sh = insp.shaders[i];
+        const params = Array.isArray(sh.params) ? sh.params : [];
+        for (let p = 0; p < params.length; p += 1) {
+          const param = params[p];
+          if (!param || param.role === 'other') continue;
+          if (seen.has(param.defId)) continue;
+          seen.add(param.defId);
+          list.push(param);
+        }
+      }
+      return list;
+    }
+
+    function shsSetIntensity(intensity) {
+      shsState.intensity = intensity;
+      const btns = document.querySelectorAll('[data-shs-intensity]');
+      btns.forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-shs-intensity') === intensity);
+      });
+
+      const params = shsGetAllMutableParams();
+      if (params.length > 0) {
+        if (intensity === 'seed-only') {
+          shsQuickSelectParams('seed');
+        } else if (intensity === 'subtle' || intensity === 'medium') {
+          shsQuickSelectParams('motion');
+        } else if (intensity === 'wild') {
+          shsQuickSelectParams('all');
+        }
+      }
+    }
+
+    function shsQuickSelectParams(preset) {
+      const params = shsGetAllMutableParams();
+      const preserveVars = document.getElementById('shsPreserveVars')?.checked !== false;
+      shsState.checkedDefIds.clear();
+
+      for (let i = 0; i < params.length; i += 1) {
+        const p = params[i];
+        if (preserveVars && p.isVariableBound) continue;
+        if (preset === 'seed') {
+          if (p.role === 'seed') shsState.checkedDefIds.add(p.defId);
+        } else if (preset === 'motion') {
+          if (p.role === 'seed' || p.role === 'angle' || p.role === 'point') {
+            shsState.checkedDefIds.add(p.defId);
+          }
+        } else if (preset === 'all') {
+          if (p.role === 'seed' || p.role === 'angle' || p.role === 'point' || p.role === 'number') {
+            shsState.checkedDefIds.add(p.defId);
+          }
+        }
+      }
+
+      shsRenderParams();
+      shsSyncButtons();
+    }
+
+    function shsToggleParam(defId) {
+      if (!defId) return;
+      if (shsState.checkedDefIds.has(defId)) {
+        shsState.checkedDefIds.delete(defId);
+      } else {
+        shsState.checkedDefIds.add(defId);
+      }
+      shsRenderParams();
+      shsSyncButtons();
+    }
+
+    function shsRenderParams() {
+      const container = document.getElementById('shsParamsContainer');
+      if (!container) return;
+
+      const insp = shsState.inspection;
+      if (!insp || insp.shaderInstanceCount === 0) {
+        container.innerHTML =
+          '<div class="shs-empty">Select a frame or shape with a Figma <strong>Shader Fill</strong> or <strong>Shader Effect</strong> to inspect its live parameters.</div>';
+        return;
+      }
+
+      const params = shsGetAllMutableParams();
+      if (params.length === 0) {
+        container.innerHTML =
+          '<div class="shs-empty">This shader exposes no editable numeric/point/color parameters via the Plugin API.</div>';
+        return;
+      }
+
+      const preserveVars = document.getElementById('shsPreserveVars')?.checked !== false;
+      const roleLabelMap = {
+        seed: 'SEED',
+        angle: 'ANGLE',
+        point: 'POS',
+        number: 'NUM',
+        color: 'COLOR',
+        boolean: 'BOOL'
+      };
+
+      const hasSeedParam = params.some((p) => p.role === 'seed');
+      const diagNote = insp.catalogDiagnostic
+        ? `<div style="margin-bottom:6px; padding:6px 8px; border-radius:6px; background:rgba(56,189,248,0.10); border:1px solid rgba(56,189,248,0.28); color:#BAE6FD; font-size:10px;">${shsEscapeHtml(insp.catalogDiagnostic)}</div>`
+        : '';
+      const hintBanner =
+        shsState.intensity === 'seed-only' && !hasSeedParam && shsState.checkedDefIds.size === 0
+          ? '<div style="margin-bottom:6px; padding:6px 8px; border-radius:6px; background:rgba(251,191,36,0.12); border:1px solid rgba(251,191,36,0.32); color:#FDE68A; font-size:10px;">No parameter named <strong>Seed</strong> was auto-detected. Check the exact parameter(s) below to vary.</div>'
+          : '';
+
+      const html = params
+        .map((p) => {
+          const isChecked = shsState.checkedDefIds.has(p.defId);
+          const isLockedVar = preserveVars && p.isVariableBound;
+          const chipClass = `shs-param-chip${isChecked && !isLockedVar ? ' is-checked' : ''}${isLockedVar ? ' is-disabled' : ''}`;
+          const roleBadge = roleLabelMap[p.role] || 'PARAM';
+          return `
+            <label class="${chipClass}" title="${shsEscapeHtml(p.name)} (${shsEscapeHtml(p.displayValue)})">
+              <input type="checkbox" data-def-id="${shsEscapeHtml(p.defId)}" ${isChecked && !isLockedVar ? 'checked' : ''} ${isLockedVar ? 'disabled' : ''} onchange="shsToggleParam(this.getAttribute('data-def-id'))" style="margin:0; accent-color:#EC4899;" />
+              <div class="shs-param-text">
+                <span class="shs-param-name">${shsEscapeHtml(p.name)}</span>
+                <span class="shs-param-val">${shsEscapeHtml(p.displayValue)}</span>
+              </div>
+              <span class="shs-role-pill shs-role-${shsEscapeHtml(p.role)}">${roleBadge}</span>
+            </label>
+          `;
+        })
+        .join('');
+
+      container.innerHTML = `${diagNote}${hintBanner}<div class="shs-params-list">${html}</div>`;
+    }
+
+    function handleShaderSeedsSelection(inspection) {
+      shsState.inspection = inspection;
+      shsState.busy = false;
+
+      const titleEl = document.getElementById('shsSelectionTitle');
+      const subEl = document.getElementById('shsSelectionSub');
+
+      if (!inspection || inspection.selectedRootCount === 0) {
+        if (titleEl) titleEl.textContent = 'No Layers Selected';
+        if (subEl) subEl.textContent = 'Select frames or layers with a Figma Shader fill or effect';
+        shsState.checkedDefIds.clear();
+        shsState.knownDefIds.clear();
+        shsRenderParams();
+        shsSyncButtons();
+        return;
+      }
+
+      if (inspection.shaderInstanceCount === 0) {
+        if (titleEl) titleEl.textContent = `No Shaders in "${inspection.primaryRootName}"`;
+        if (subEl) {
+          subEl.textContent = `${inspection.selectedRootCount} selected item${inspection.selectedRootCount === 1 ? '' : 's'} · Add a Figma Shader fill or effect first`;
+        }
+        shsState.checkedDefIds.clear();
+        shsState.knownDefIds.clear();
+        shsRenderParams();
+        shsSyncButtons();
+        return;
+      }
+
+      const shaderNames = inspection.shaders.map((s) => s.shaderName).join(', ');
+      if (titleEl) titleEl.textContent = shaderNames || 'Detected Shader';
+      if (subEl) {
+        subEl.textContent = `${inspection.selectedRootCount} selected · ${inspection.shaderLayerCount} layer${inspection.shaderLayerCount === 1 ? '' : 's'} · ${inspection.shaderInstanceCount} shader${inspection.shaderInstanceCount === 1 ? '' : 's'}`;
+      }
+
+      const params = shsGetAllMutableParams();
+      const nextSignature = params.map((p) => p.defId).join('|');
+      const prevSignature = Array.from(shsState.knownDefIds).join('|');
+
+      if (nextSignature !== prevSignature) {
+        shsState.knownDefIds = new Set(params.map((p) => p.defId));
+        shsState.checkedDefIds.clear();
+        if (shsState.intensity === 'seed-only') {
+          shsQuickSelectParams('seed');
+        } else if (shsState.intensity === 'wild') {
+          shsQuickSelectParams('all');
+        } else {
+          shsQuickSelectParams('motion');
+        }
+      } else {
+        shsRenderParams();
+      }
+
+      shsSyncButtons();
+    }
+
+    function shsCollectPayload() {
+      const seedMin = Math.max(0, Number(document.getElementById('shsSeedMin')?.value || 1));
+      const seedMax = Math.max(seedMin + 1, Number(document.getElementById('shsSeedMax')?.value || 9999));
+      const preserveVariableBindings = document.getElementById('shsPreserveVars')?.checked !== false;
+      const enabledDefIds = Array.from(shsState.checkedDefIds);
+      return {
+        seedMin,
+        seedMax,
+        intensity: shsState.intensity,
+        enabledDefIds,
+        preserveVariableBindings
+      };
+    }
+
+    function shsRandomizeInPlace() {
+      if (shsState.busy) return;
+      shsSetBusy(true);
+      parent.postMessage({
+        pluginMessage: Object.assign({ type: 'shader-seeds-randomize' }, shsCollectPayload())
+      }, '*');
+    }
+
+    function shsGenerateGrid() {
+      if (shsState.busy) return;
+      shsSetBusy(true);
+      const count = Number(document.getElementById('shsGridCount')?.value || 6);
+      const colsVal = document.getElementById('shsGridCols')?.value || '';
+      const gapVal = document.getElementById('shsGridGap')?.value || '';
+      const labelWithSeed = document.getElementById('shsLabelWithSeed')?.checked !== false;
+
+      parent.postMessage({
+        pluginMessage: Object.assign(
+          {
+            type: 'shader-seeds-grid',
+            count,
+            columns: colsVal ? Number(colsVal) : undefined,
+            gapPx: gapVal !== '' ? Number(gapVal) : undefined,
+            labelWithSeed
+          },
+          shsCollectPayload()
+        )
+      }, '*');
+    }
+
+    function shsSyncFirstToSelection() {
+      if (shsState.busy) return;
+      shsSetBusy(true);
+      parent.postMessage({ pluginMessage: { type: 'shader-seeds-sync' } }, '*');
+    }
+
+    function handleShaderSeedsComplete(action, result) {
+      shsSetBusy(false);
+      const bar = document.getElementById('shsLastSeedsBar');
+      const txt = document.getElementById('shsLastSeedsText');
+      if (bar && txt && result) {
+        if (Array.isArray(result.seedsUsed) && result.seedsUsed.length > 0) {
+          const preview = result.seedsUsed.slice(0, 8).join(', ');
+          const extra = result.seedsUsed.length > 8 ? ` +${result.seedsUsed.length - 8} more` : '';
+          txt.textContent = `Seeds: ${preview}${extra}`;
+          bar.classList.add('visible');
+        } else if (action === 'sync') {
+          txt.textContent = `Synced ${result.syncedShaders || 0} shader(s) across ${result.syncedLayers || 0} layer(s)`;
+          bar.classList.add('visible');
+        }
+      }
     }
 
     // Connect to Antigravity MCP bridge

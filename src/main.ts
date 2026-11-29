@@ -101,6 +101,17 @@ import {
 } from './print/printStudio';
 import { insertBatchQrSvgsToCanvas, insertQrSvgToCanvas, readSelectedQrConfig } from './qr/qrStudio';
 import {
+  exportSelectedNodeForVectorizer,
+  insertVectorizedSvgToCanvas,
+  inspectVectorizerSelection
+} from './vectorizer/vectorizerStudio';
+import {
+  generateShaderVariationGrid,
+  inspectShaderSelection,
+  randomizeShadersInSelection,
+  syncFirstShaderToSelection
+} from './shaders/shaderSeeds';
+import {
   runAuditAutoFix,
   runSmartTokenAutoBinder,
   runSmartTokenAutoBinderSync,
@@ -125,7 +136,33 @@ let isSmartSwapDrawerOpen = false;
 let isPerspectiveMockupDrawerOpen = false;
 let isPrintStudioDrawerOpen = false;
 let isQrStudioDrawerOpen = false;
+let isVectorizerDrawerOpen = false;
+let isShaderSeedsDrawerOpen = false;
 let selectionSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function sendShaderSeedsSelectionToUI() {
+  try {
+    const inspection = await inspectShaderSelection();
+    figma.ui.postMessage({
+      type: 'shader-seeds-selection',
+      inspection
+    });
+  } catch (e) {
+    console.warn('[ShaderSeeds] Selection sync error:', e);
+  }
+}
+
+function sendVectorizerSelectionToUI() {
+  try {
+    const selection = inspectVectorizerSelection();
+    figma.ui.postMessage({
+      type: 'vectorizer-selection',
+      selection
+    });
+  } catch (e) {
+    console.warn('[Vectorizer] Selection sync error:', e);
+  }
+}
 
 function sendQrStudioSelectionToUI() {
   try {
@@ -184,6 +221,12 @@ function scheduleSelectionSync() {
     }
     if (isQrStudioDrawerOpen) {
       sendQrStudioSelectionToUI();
+    }
+    if (isVectorizerDrawerOpen) {
+      sendVectorizerSelectionToUI();
+    }
+    if (isShaderSeedsDrawerOpen) {
+      sendShaderSeedsSelectionToUI();
     }
   }, 80);
 }
@@ -1259,6 +1302,8 @@ const handleUiMessage = async (msg: any) => {
     isPerspectiveMockupDrawerOpen = !!msg.perspectiveMockupOpen;
     isPrintStudioDrawerOpen = !!msg.printStudioOpen;
     isQrStudioDrawerOpen = !!msg.qrStudioOpen;
+    isVectorizerDrawerOpen = !!msg.vectorizerOpen;
+    isShaderSeedsDrawerOpen = !!msg.shaderSeedsOpen;
     return;
   } else if (msg.type === 'switch-plugin-mode') {
     const targetMode = normalizePluginTabMode(msg.mode);
@@ -2688,7 +2733,7 @@ const handleUiMessage = async (msg: any) => {
     await sendPrintStudioReviewToUI();
   } else if (msg.type === 'print-studio-toggle-guides') {
     try {
-      const res = togglePrintGuidesVisibility(
+      const res = await togglePrintGuidesVisibility(
         typeof msg.visible === 'boolean' ? msg.visible : undefined
       );
       if (res.affectedFrames > 0) {
@@ -2782,6 +2827,133 @@ const handleUiMessage = async (msg: any) => {
       figma.notify(`Batch QR error: ${errMsg}`, { error: true });
       figma.ui.postMessage({
         type: 'qr-studio-error',
+        error: errMsg
+      });
+    }
+  } else if (msg.type === 'vectorizer-init') {
+    sendVectorizerSelectionToUI();
+  } else if (msg.type === 'vectorizer-load-selection') {
+    try {
+      const maxDim = Number(msg.maxDimension || 1024);
+      const exported = await exportSelectedNodeForVectorizer(maxDim);
+      figma.ui.postMessage({
+        type: 'vectorizer-source-loaded',
+        source: exported
+      });
+    } catch (e: any) {
+      const errMsg = e?.message || String(e);
+      figma.notify(`Vectorizer load error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({
+        type: 'vectorizer-error',
+        error: errMsg
+      });
+    }
+  } else if (msg.type === 'vectorizer-insert') {
+    try {
+      const result = insertVectorizedSvgToCanvas({
+        svg: String(msg.svg || ''),
+        name: String(msg.name || 'Vectorized Artwork'),
+        targetWidth: Number(msg.targetWidth || 256),
+        targetHeight: Number(msg.targetHeight || 256),
+        sourceNodeId: msg.sourceNodeId ? String(msg.sourceNodeId) : null,
+        replaceOriginal: Boolean(msg.replaceOriginal),
+        configSummary: msg.configSummary ? String(msg.configSummary) : ''
+      });
+      figma.notify(
+        result.replaced
+          ? `Replaced with vector "${result.nodeName}" (${result.vectorCount} paths) ✨`
+          : `Inserted vector "${result.nodeName}" (${result.vectorCount} paths) ✨`
+      );
+      figma.ui.postMessage({
+        type: 'vectorizer-inserted',
+        result
+      });
+      sendVectorizerSelectionToUI();
+      sendSelectionToUI();
+    } catch (e: any) {
+      const errMsg = e?.message || String(e);
+      figma.notify(`Vectorizer insert error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({
+        type: 'vectorizer-error',
+        error: errMsg
+      });
+    }
+  } else if (msg.type === 'shader-seeds-init') {
+    await sendShaderSeedsSelectionToUI();
+  } else if (msg.type === 'shader-seeds-randomize') {
+    try {
+      const result = await randomizeShadersInSelection({
+        seedMin: Number(msg.seedMin !== undefined ? msg.seedMin : 1),
+        seedMax: Number(msg.seedMax !== undefined ? msg.seedMax : 9999),
+        intensity: msg.intensity || 'seed-only',
+        enabledDefIds: Array.isArray(msg.enabledDefIds) ? msg.enabledDefIds : [],
+        preserveVariableBindings: msg.preserveVariableBindings !== false
+      });
+      figma.notify(
+        `Randomized ${result.updatedShaders} shader${result.updatedShaders === 1 ? '' : 's'} across ${result.updatedLayers} layer${result.updatedLayers === 1 ? '' : 's'} ✨`
+      );
+      figma.ui.postMessage({
+        type: 'shader-seeds-complete',
+        action: 'randomize',
+        result
+      });
+      await sendShaderSeedsSelectionToUI();
+    } catch (e: any) {
+      const errMsg = e?.message || String(e);
+      figma.notify(`Shader Seeds error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({
+        type: 'shader-seeds-error',
+        error: errMsg
+      });
+    }
+  } else if (msg.type === 'shader-seeds-grid') {
+    try {
+      const result = await generateShaderVariationGrid({
+        count: Number(msg.count || 6),
+        columns: msg.columns ? Number(msg.columns) : undefined,
+        seedMin: Number(msg.seedMin !== undefined ? msg.seedMin : 1),
+        seedMax: Number(msg.seedMax !== undefined ? msg.seedMax : 9999),
+        intensity: msg.intensity || 'seed-only',
+        enabledDefIds: Array.isArray(msg.enabledDefIds) ? msg.enabledDefIds : [],
+        gapPx: msg.gapPx !== undefined && msg.gapPx !== '' ? Number(msg.gapPx) : undefined,
+        labelWithSeed: msg.labelWithSeed !== false,
+        preserveVariableBindings: msg.preserveVariableBindings !== false
+      });
+      figma.notify(
+        `Generated ${result.createdCount} shader variation${result.createdCount === 1 ? '' : 's'} on canvas ✨`
+      );
+      figma.ui.postMessage({
+        type: 'shader-seeds-complete',
+        action: 'grid',
+        result
+      });
+      await sendShaderSeedsSelectionToUI();
+      sendSelectionToUI();
+    } catch (e: any) {
+      const errMsg = e?.message || String(e);
+      figma.notify(`Shader Seeds error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({
+        type: 'shader-seeds-error',
+        error: errMsg
+      });
+    }
+  } else if (msg.type === 'shader-seeds-sync') {
+    try {
+      const result = await syncFirstShaderToSelection();
+      figma.notify(
+        `Synced shader parameters to ${result.syncedLayers} layer${result.syncedLayers === 1 ? '' : 's'} ✨`
+      );
+      figma.ui.postMessage({
+        type: 'shader-seeds-complete',
+        action: 'sync',
+        result
+      });
+      await sendShaderSeedsSelectionToUI();
+    } catch (e: any) {
+      const errMsg = e?.message || String(e);
+      figma.notify(`Shader Seeds error: ${errMsg}`, { error: true });
+      figma.ui.postMessage({
+        type: 'shader-seeds-error',
         error: errMsg
       });
     }

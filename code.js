@@ -19333,11 +19333,17 @@ ${usageJsx}
   // src/print/printStudio.ts
   var PRINT_CONFIG_KEY = "print_studio_config";
   var PRINT_ROLE_KEY = "print_studio_role";
+  var PRINT_GRIDS_KEY = "print_studio_layout_grids";
+  var PRINT_GRID_STYLE_ID_KEY = "print_studio_grid_style_id";
   var CUSTOM_PRESETS_STORAGE_KEY = "print_studio_custom_presets_v1";
   var RECENT_CONFIGS_STORAGE_KEY = "print_studio_recent_configs_v1";
   var GUIDES_GROUP_NAME = "[Print Guides]";
   var MM_PER_INCH = 25.4;
   var PT_PER_INCH = 72;
+  var BLEED_GRID_COLOR = { r: 0.94, g: 0.25, b: 0.45, a: 0.22 };
+  var MARGIN_GRID_COLOR = { r: 0.02, g: 0.71, b: 0.83, a: 0.16 };
+  var FOLD_LINE_GRID_COLOR = { r: 0.96, g: 0.62, b: 0.04, a: 0.65 };
+  var SPINE_GRID_COLOR = { r: 0.96, g: 0.62, b: 0.04, a: 0.24 };
   function unitToMm(value, unit, ppi = 300) {
     const safeVal = Number.isFinite(value) ? value : 0;
     switch (unit) {
@@ -19421,19 +19427,65 @@ ${usageJsx}
     if (node.getPluginData(PRINT_ROLE_KEY) === "guide") return true;
     return node.name === GUIDES_GROUP_NAME;
   }
-  function createDashedRect(name, x, y, width, height, color, strokeWeight, dashPattern) {
-    const rect = figma.createRectangle();
-    rect.name = name;
-    rect.x = x;
-    rect.y = y;
-    rect.resize(Math.max(1, width), Math.max(1, height));
-    rect.fills = [];
-    rect.strokes = [{ type: "SOLID", color, opacity: 0.9 }];
-    rect.strokeWeight = strokeWeight;
-    rect.strokeAlign = "CENTER";
-    rect.dashPattern = dashPattern;
-    rect.setPluginData(PRINT_ROLE_KEY, "guide");
-    return rect;
+  function getLayoutGridSignature(grid) {
+    if (grid.pattern === "GRID") {
+      return `GRID|${Math.round(grid.sectionSize * 10)}`;
+    }
+    const r = grid.color ? Math.round(grid.color.r * 100) : 0;
+    const g = grid.color ? Math.round(grid.color.g * 100) : 0;
+    const b = grid.color ? Math.round(grid.color.b * 100) : 0;
+    const a = grid.color ? Math.round(grid.color.a * 100) : 0;
+    const sec = grid.sectionSize !== void 0 ? Math.round(grid.sectionSize * 10) : -1;
+    const off = grid.offset !== void 0 ? Math.round(grid.offset * 10) : -1;
+    const gut = Math.round(grid.gutterSize * 10);
+    return `${grid.pattern}|${grid.alignment}|${grid.count}|${sec}|${off}|${gut}|${r},${g},${b},${a}`;
+  }
+  function getSavedPrintGridSignatures(frame) {
+    try {
+      const raw = frame.getPluginData(PRINT_GRIDS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((s) => typeof s === "string") : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function partitionFrameLayoutGrids(frame) {
+    const savedSigs = getSavedPrintGridSignatures(frame);
+    if (savedSigs.length === 0) {
+      return { printGrids: [], userGrids: frame.layoutGrids.slice() };
+    }
+    const remaining = /* @__PURE__ */ new Map();
+    for (let i = 0; i < savedSigs.length; i += 1) {
+      remaining.set(savedSigs[i], (remaining.get(savedSigs[i]) || 0) + 1);
+    }
+    const printGrids = [];
+    const userGrids = [];
+    const existing = frame.layoutGrids;
+    for (let i = 0; i < existing.length; i += 1) {
+      const grid = existing[i];
+      const sig = getLayoutGridSignature(grid);
+      const count = remaining.get(sig) || 0;
+      if (count > 0) {
+        remaining.set(sig, count - 1);
+        printGrids.push(grid);
+      } else {
+        userGrids.push(grid);
+      }
+    }
+    return { printGrids, userGrids };
+  }
+  function createBandLayoutGrid(pattern, alignment, sectionSize, offset, color, count = 1, gutterSize = 1) {
+    return {
+      pattern,
+      alignment,
+      count,
+      sectionSize: Math.max(1, Math.round(sectionSize)),
+      offset: Math.max(0, Math.round(offset)),
+      gutterSize: Math.max(1, Math.round(gutterSize)),
+      color,
+      visible: true
+    };
   }
   function createHairline(name, x1, y1, x2, y2, weight) {
     const vec = figma.createVector();
@@ -19475,108 +19527,209 @@ ${usageJsx}
     nodes.push(createHairline(`${name} V`, cx, cy - arm, cx, cy + arm, weight));
     return nodes;
   }
-  function buildGuidesForFrame(frame, config) {
+  function resolvePrintGridStyleName(frameName) {
+    const cleaned = (frameName || "").replace(/\s*·\s*Page\s+\d+$/i, "").trim();
+    return cleaned || "Print Guide";
+  }
+  function buildPrintGridStyleDescription(config) {
+    const bleedLabel = config.bleed.top === config.bleed.bottom && config.bleed.top === config.bleed.left && config.bleed.top === config.bleed.right ? `${round2(config.bleed.top)}${config.unit}` : `${round2(config.bleed.top)}/${round2(config.bleed.right)}/${round2(config.bleed.bottom)}/${round2(config.bleed.left)}${config.unit}`;
+    const marginLabel = config.margins.top === config.margins.bottom && config.margins.top === config.margins.left && config.margins.top === config.margins.right ? `${round2(config.margins.top)}${config.unit}` : `${round2(config.margins.top)}/${round2(config.margins.right)}/${round2(config.margins.bottom)}/${round2(config.margins.left)}${config.unit}`;
+    const parts = [
+      `Print Studio \xB7 ${round2(config.width)}\xD7${round2(config.height)}${config.unit} @ ${config.ppi} PPI`,
+      `Bleed ${bleedLabel}`,
+      `Safe ${marginLabel}`
+    ];
+    if (config.foldGuides && config.foldGuides !== "none") {
+      parts.push(`Fold: ${config.foldGuides}`);
+    }
+    return parts.join(" \xB7 ");
+  }
+  async function upsertPrintGridStyle(frame, config, printGrids) {
+    const prevStyleId = frame.getPluginData(PRINT_GRID_STYLE_ID_KEY);
+    if (printGrids.length === 0) {
+      if (prevStyleId && frame.gridStyleId === prevStyleId) {
+        await frame.setGridStyleIdAsync("");
+      }
+      frame.setPluginData(PRINT_GRID_STYLE_ID_KEY, "");
+      frame.setPluginData(PRINT_GRIDS_KEY, JSON.stringify([]));
+      return null;
+    }
+    const styleName = resolvePrintGridStyleName(frame.name);
+    const localStyles = await figma.getLocalGridStylesAsync();
+    let style;
+    if (prevStyleId) {
+      style = localStyles.find((s) => s.id === prevStyleId);
+    }
+    if (!style) {
+      style = localStyles.find((s) => s.name === styleName);
+    }
+    if (!style) {
+      style = figma.createGridStyle();
+    }
+    style.name = styleName;
+    style.description = buildPrintGridStyleDescription(config);
+    style.layoutGrids = printGrids;
+    await frame.setGridStyleIdAsync(style.id);
+    frame.setPluginData(PRINT_GRID_STYLE_ID_KEY, style.id);
+    frame.setPluginData(
+      PRINT_GRIDS_KEY,
+      JSON.stringify(printGrids.map((grid) => getLayoutGridSignature(grid)))
+    );
+    return style;
+  }
+  async function buildGuidesForFrame(frame, config) {
     const existing = frame.children.filter((child) => isPrintGuideNode(child));
     for (let i = 0; i < existing.length; i += 1) {
       existing[i].remove();
     }
+    const { userGrids } = partitionFrameLayoutGrids(frame);
+    if (!frame.gridStyleId && userGrids.length !== frame.layoutGrids.length) {
+      frame.layoutGrids = userGrids;
+    }
     const ppi = config.ppi;
-    const bleedTopPx = mmToPx(unitToMm(config.bleed.top, config.unit, ppi), ppi);
-    const bleedBottomPx = mmToPx(unitToMm(config.bleed.bottom, config.unit, ppi), ppi);
-    const bleedLeftPx = mmToPx(unitToMm(config.bleed.left, config.unit, ppi), ppi);
-    const bleedRightPx = mmToPx(unitToMm(config.bleed.right, config.unit, ppi), ppi);
-    const marginTopPx = mmToPx(unitToMm(config.margins.top, config.unit, ppi), ppi);
-    const marginBottomPx = mmToPx(unitToMm(config.margins.bottom, config.unit, ppi), ppi);
-    const marginLeftPx = mmToPx(unitToMm(config.margins.left, config.unit, ppi), ppi);
-    const marginRightPx = mmToPx(unitToMm(config.margins.right, config.unit, ppi), ppi);
+    const toGuidePx = (val) => {
+      const raw = mmToPx(unitToMm(val, config.unit, ppi), ppi);
+      return raw > 0 ? Math.max(1, Math.round(raw)) : 0;
+    };
+    const bleedTopPx = toGuidePx(config.bleed.top);
+    const bleedBottomPx = toGuidePx(config.bleed.bottom);
+    const bleedLeftPx = toGuidePx(config.bleed.left);
+    const bleedRightPx = toGuidePx(config.bleed.right);
+    const marginTopPx = toGuidePx(config.margins.top);
+    const marginBottomPx = toGuidePx(config.margins.bottom);
+    const marginLeftPx = toGuidePx(config.margins.left);
+    const marginRightPx = toGuidePx(config.margins.right);
     const hasBleed = bleedTopPx > 0 || bleedBottomPx > 0 || bleedLeftPx > 0 || bleedRightPx > 0;
     const hasMargins = marginTopPx > 0 || marginBottomPx > 0 || marginLeftPx > 0 || marginRightPx > 0;
     const trimX = hasBleed ? bleedLeftPx : 0;
     const trimY = hasBleed ? bleedTopPx : 0;
     const trimW = Math.max(1, frame.width - bleedLeftPx - bleedRightPx);
     const trimH = Math.max(1, frame.height - bleedTopPx - bleedBottomPx);
-    const strokeScale = Math.max(1, Math.round(ppi / 150));
-    const dashUnit = Math.max(4, Math.round(6 * (ppi / 150)));
+    const printGrids = [];
     const guideNodes = [];
     if (hasBleed) {
-      guideNodes.push(
-        createDashedRect(
-          "Bleed Edge",
-          0,
-          0,
-          frame.width,
-          frame.height,
-          { r: 0.93, g: 0.27, b: 0.27 },
-          strokeScale,
-          [dashUnit, dashUnit]
-        )
-      );
-      guideNodes.push(
-        createDashedRect(
-          "Trim Box",
-          trimX,
-          trimY,
-          trimW,
-          trimH,
-          { r: 0.92, g: 0.28, b: 0.6 },
-          strokeScale,
-          [dashUnit, Math.round(dashUnit * 0.7)]
-        )
-      );
+      if (bleedLeftPx > 0) {
+        printGrids.push(
+          createBandLayoutGrid("COLUMNS", "MIN", bleedLeftPx, 0, BLEED_GRID_COLOR)
+        );
+      }
+      if (bleedRightPx > 0) {
+        printGrids.push(
+          createBandLayoutGrid("COLUMNS", "MAX", bleedRightPx, 0, BLEED_GRID_COLOR)
+        );
+      }
+      if (bleedTopPx > 0) {
+        printGrids.push(
+          createBandLayoutGrid("ROWS", "MIN", bleedTopPx, 0, BLEED_GRID_COLOR)
+        );
+      }
+      if (bleedBottomPx > 0) {
+        printGrids.push(
+          createBandLayoutGrid("ROWS", "MAX", bleedBottomPx, 0, BLEED_GRID_COLOR)
+        );
+      }
     }
     if (hasMargins) {
-      const safeX = trimX + marginLeftPx;
-      const safeY = trimY + marginTopPx;
       const safeW = trimW - marginLeftPx - marginRightPx;
       const safeH = trimH - marginTopPx - marginBottomPx;
       if (safeW > 4 && safeH > 4) {
-        guideNodes.push(
-          createDashedRect(
-            "Safe Margin",
-            safeX,
-            safeY,
-            safeW,
-            safeH,
-            { r: 0.02, g: 0.71, b: 0.83 },
-            strokeScale,
-            [dashUnit, dashUnit]
-          )
-        );
+        if (marginLeftPx > 0) {
+          printGrids.push(
+            createBandLayoutGrid(
+              "COLUMNS",
+              "MIN",
+              marginLeftPx,
+              bleedLeftPx,
+              MARGIN_GRID_COLOR
+            )
+          );
+        }
+        if (marginRightPx > 0) {
+          printGrids.push(
+            createBandLayoutGrid(
+              "COLUMNS",
+              "MAX",
+              marginRightPx,
+              bleedRightPx,
+              MARGIN_GRID_COLOR
+            )
+          );
+        }
+        if (marginTopPx > 0) {
+          printGrids.push(
+            createBandLayoutGrid(
+              "ROWS",
+              "MIN",
+              marginTopPx,
+              bleedTopPx,
+              MARGIN_GRID_COLOR
+            )
+          );
+        }
+        if (marginBottomPx > 0) {
+          printGrids.push(
+            createBandLayoutGrid(
+              "ROWS",
+              "MAX",
+              marginBottomPx,
+              bleedBottomPx,
+              MARGIN_GRID_COLOR
+            )
+          );
+        }
       }
     }
     const foldMode = config.foldGuides || "none";
     if (foldMode !== "none") {
-      const foldColor = { r: 0.96, g: 0.62, b: 0.04 };
-      const foldXs = [];
+      const creasePx = Math.max(1, Math.round(ppi / 150));
       if (foldMode === "bifold") {
-        foldXs.push({ label: "Fold Center", x: trimX + trimW / 2 });
+        printGrids.push(
+          createBandLayoutGrid(
+            "COLUMNS",
+            "MIN",
+            creasePx,
+            trimX + trimW / 2 - creasePx / 2,
+            FOLD_LINE_GRID_COLOR
+          )
+        );
       } else if (foldMode === "trifold") {
-        foldXs.push({ label: "Fold Panel 1/3", x: trimX + trimW / 3 });
-        foldXs.push({ label: "Fold Panel 2/3", x: trimX + trimW * 2 / 3 });
+        printGrids.push(
+          createBandLayoutGrid(
+            "COLUMNS",
+            "MIN",
+            creasePx,
+            trimX + trimW / 3 - creasePx / 2,
+            FOLD_LINE_GRID_COLOR,
+            2,
+            Math.max(0, trimW / 3 - creasePx)
+          )
+        );
       } else if (foldMode === "gatefold") {
-        foldXs.push({ label: "Gatefold Left", x: trimX + trimW * 0.25 });
-        foldXs.push({ label: "Gatefold Center", x: trimX + trimW * 0.5 });
-        foldXs.push({ label: "Gatefold Right", x: trimX + trimW * 0.75 });
+        printGrids.push(
+          createBandLayoutGrid(
+            "COLUMNS",
+            "MIN",
+            creasePx,
+            trimX + trimW * 0.25 - creasePx / 2,
+            FOLD_LINE_GRID_COLOR,
+            3,
+            Math.max(0, trimW * 0.25 - creasePx)
+          )
+        );
       } else if (foldMode === "spine") {
         const spinePx = Math.max(4, Math.min(trimW * 0.45, mmToPx(config.spineMm || 10, ppi)));
-        const midX = trimX + trimW / 2;
-        foldXs.push({ label: "Spine Left", x: midX - spinePx / 2 });
-        foldXs.push({ label: "Spine Right", x: midX + spinePx / 2 });
-      }
-      for (let f = 0; f < foldXs.length; f += 1) {
-        const line = createHairline(
-          foldXs[f].label,
-          foldXs[f].x,
-          0,
-          foldXs[f].x,
-          frame.height,
-          strokeScale
+        printGrids.push(
+          createBandLayoutGrid(
+            "COLUMNS",
+            "MIN",
+            spinePx,
+            trimX + (trimW - spinePx) / 2,
+            SPINE_GRID_COLOR
+          )
         );
-        line.strokes = [{ type: "SOLID", color: foldColor, opacity: 0.92 }];
-        line.dashPattern = [dashUnit * 2, dashUnit];
-        guideNodes.push(line);
       }
     }
+    await upsertPrintGridStyle(frame, config, printGrids);
     if (config.cropMarks !== "disabled") {
       const markLen = Math.max(12, Math.round(mmToPx(5, ppi)));
       const markOffset = Math.max(6, Math.round(mmToPx(2.5, ppi)));
@@ -19664,7 +19817,7 @@ ${usageJsx}
       frame.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
       frame.clipsContent = config.cropMarks === "disabled";
       frame.setPluginData(PRINT_CONFIG_KEY, JSON.stringify(config));
-      buildGuidesForFrame(frame, config);
+      await buildGuidesForFrame(frame, config);
       figma.currentPage.appendChild(frame);
       createdFrames.push(frame);
     }
@@ -19721,7 +19874,7 @@ ${usageJsx}
         }
       };
       frame.setPluginData(PRINT_CONFIG_KEY, JSON.stringify(frameConfig));
-      buildGuidesForFrame(frame, frameConfig);
+      await buildGuidesForFrame(frame, frameConfig);
     }
     return { updatedCount: frames.length };
   }
@@ -19751,14 +19904,23 @@ ${usageJsx}
     }
     return frames;
   }
-  function togglePrintGuidesVisibility(forceVisible) {
+  async function togglePrintGuidesVisibility(forceVisible) {
     const frames = getTargetFramesFromSelection(true);
     let targetVisible = forceVisible;
     if (targetVisible === void 0) {
       let anyVisible = false;
       for (let i = 0; i < frames.length; i += 1) {
-        const guides = frames[i].children.filter((c) => isPrintGuideNode(c));
-        if (guides.some((g) => g.visible)) {
+        const frame = frames[i];
+        const linkedStyleId = frame.getPluginData(PRINT_GRID_STYLE_ID_KEY);
+        if (linkedStyleId && frame.gridStyleId === linkedStyleId && frame.layoutGrids.length > 0) {
+          if (frame.layoutGrids.some((g) => g.visible !== false)) {
+            anyVisible = true;
+            break;
+          }
+        }
+        const { printGrids } = partitionFrameLayoutGrids(frame);
+        const guides = frame.children.filter((c) => isPrintGuideNode(c));
+        if (printGrids.some((g) => g.visible !== false) || guides.some((g) => g.visible)) {
           anyVisible = true;
           break;
         }
@@ -19766,13 +19928,59 @@ ${usageJsx}
       targetVisible = !anyVisible;
     }
     let affected = 0;
+    const updatedStyleIds = /* @__PURE__ */ new Set();
     for (let i = 0; i < frames.length; i += 1) {
-      const guides = frames[i].children.filter((c) => isPrintGuideNode(c));
+      const frame = frames[i];
+      const savedSigs = getSavedPrintGridSignatures(frame);
+      const linkedStyleId = frame.getPluginData(PRINT_GRID_STYLE_ID_KEY);
+      const guides = frame.children.filter((c) => isPrintGuideNode(c));
+      let frameAffected = false;
+      if (linkedStyleId && frame.gridStyleId === linkedStyleId) {
+        if (!updatedStyleIds.has(linkedStyleId)) {
+          try {
+            const style = await figma.getStyleByIdAsync(linkedStyleId);
+            if (style && style.type === "GRID" && style.layoutGrids.length > 0) {
+              style.layoutGrids = style.layoutGrids.map((grid) => ({
+                ...grid,
+                visible: targetVisible
+              }));
+              updatedStyleIds.add(linkedStyleId);
+              frameAffected = true;
+            }
+          } catch (e) {
+          }
+        } else {
+          frameAffected = true;
+        }
+      } else if (savedSigs.length > 0 && frame.layoutGrids.length > 0) {
+        const remaining = /* @__PURE__ */ new Map();
+        for (let s = 0; s < savedSigs.length; s += 1) {
+          remaining.set(savedSigs[s], (remaining.get(savedSigs[s]) || 0) + 1);
+        }
+        let matchedAny = false;
+        const nextGrids = frame.layoutGrids.map((grid) => {
+          const sig = getLayoutGridSignature(grid);
+          const count = remaining.get(sig) || 0;
+          if (count > 0) {
+            remaining.set(sig, count - 1);
+            matchedAny = true;
+            return { ...grid, visible: targetVisible };
+          }
+          return grid;
+        });
+        if (matchedAny) {
+          frame.layoutGrids = nextGrids;
+          frameAffected = true;
+        }
+      }
       if (guides.length > 0) {
-        affected += 1;
+        frameAffected = true;
         for (let j = 0; j < guides.length; j += 1) {
           guides[j].visible = targetVisible;
         }
+      }
+      if (frameAffected) {
+        affected += 1;
       }
     }
     return { affectedFrames: affected, visible: targetVisible };
@@ -19794,6 +20002,9 @@ ${usageJsx}
       right: round2(unitToMm(saved.margins.right, saved.unit, ppi)),
       linked: saved.margins.linked
     } : { top: 0, bottom: 0, left: 0, right: 0, linked: true };
+    const linkedStyleId = frame.getPluginData(PRINT_GRID_STYLE_ID_KEY);
+    const hasStyleGuides = Boolean(linkedStyleId && frame.gridStyleId === linkedStyleId) && frame.layoutGrids.length > 0;
+    const { printGrids } = partitionFrameLayoutGrids(frame);
     const guides = frame.children.filter((c) => isPrintGuideNode(c));
     const widthMm = saved ? round2(unitToMm(saved.width, saved.unit, ppi)) : round2(pxToMm(frame.width, ppi));
     const heightMm = saved ? round2(unitToMm(saved.height, saved.unit, ppi)) : round2(pxToMm(frame.height, ppi));
@@ -19806,8 +20017,8 @@ ${usageJsx}
       heightMm,
       ppi,
       hasPrintConfig: Boolean(saved),
-      hasGuides: guides.length > 0,
-      guidesVisible: guides.some((g) => g.visible),
+      hasGuides: hasStyleGuides || printGrids.length > 0 || guides.length > 0,
+      guidesVisible: hasStyleGuides && frame.layoutGrids.some((g) => g.visible !== false) || printGrids.some((g) => g.visible !== false) || guides.some((g) => g.visible),
       bleedMm,
       marginsMm,
       bleedMode: saved ? saved.bleedMode : "expand",
@@ -20333,6 +20544,940 @@ ${usageJsx}
       figma.viewport.scrollAndZoomIntoView(createdNodes);
     }
     return { count: createdNodes.length, sizePx: targetSize };
+  }
+
+  // src/vectorizer/vectorizerStudio.ts
+  var VECTORIZER_META_KEY = "vectorizer_studio_meta";
+  function getPrimaryVectorizableNode() {
+    const sel = figma.currentPage.selection;
+    if (!sel || sel.length === 0) return null;
+    for (let i = 0; i < sel.length; i += 1) {
+      const node = sel[i];
+      if (node && !node.removed && "exportAsync" in node && node.width > 0 && node.height > 0) {
+        return node;
+      }
+    }
+    return null;
+  }
+  function inspectVectorizerSelection() {
+    const node = getPrimaryVectorizableNode();
+    if (!node) {
+      return { hasSelection: false };
+    }
+    const canReplace = Boolean(
+      node.parent && (node.parent.type === "PAGE" || node.parent.type === "FRAME" || node.parent.type === "GROUP" || node.parent.type === "SECTION" || node.parent.type === "COMPONENT")
+    );
+    return {
+      hasSelection: true,
+      nodeId: node.id,
+      nodeName: node.name || "Layer",
+      nodeType: node.type,
+      width: Math.round(node.width),
+      height: Math.round(node.height),
+      canReplace
+    };
+  }
+  async function exportSelectedNodeForVectorizer(maxDimension = 1024) {
+    const summary = inspectVectorizerSelection();
+    const node = getPrimaryVectorizableNode();
+    if (!summary.hasSelection || !node || !("exportAsync" in node)) {
+      return { hasSelection: false };
+    }
+    const maxSide = Math.max(1, node.width, node.height);
+    const clampedTarget = Math.max(256, Math.min(1600, Math.round(maxDimension || 1024)));
+    let scale = clampedTarget / maxSide;
+    scale = Math.max(0.25, Math.min(3, scale));
+    const pngBytes = await node.exportAsync({
+      format: "PNG",
+      constraint: {
+        type: "SCALE",
+        value: scale
+      }
+    });
+    return {
+      ...summary,
+      pngBytes,
+      exportScale: scale
+    };
+  }
+  function insertVectorizedSvgToCanvas(req) {
+    const svgString = String(req.svg || "").trim();
+    if (!svgString || svgString.indexOf("<svg") === -1) {
+      throw new Error("Invalid SVG markup generated by Vectorizer.");
+    }
+    const created = figma.createNodeFromSvg(svgString);
+    const cleanBaseName = (req.name || "Vectorized Artwork").replace(/\.(png|jpe?g|webp|gif|bmp|svg)$/i, "").trim();
+    created.name = cleanBaseName ? `${cleanBaseName} (Vector)` : "Vectorized Artwork";
+    created.clipsContent = true;
+    const targetW = Math.max(8, Math.min(16e3, Number(req.targetWidth) || created.width || 256));
+    const targetH = Math.max(8, Math.min(16e3, Number(req.targetHeight) || created.height || 256));
+    if (created.width > 0 && created.height > 0) {
+      created.resize(targetW, targetH);
+    }
+    let vectorCount = 0;
+    try {
+      vectorCount = created.findAll((n) => n.type === "VECTOR" || n.type === "BOOLEAN_OPERATION").length;
+    } catch (e) {
+      vectorCount = created.children.length;
+    }
+    try {
+      created.setPluginData(
+        VECTORIZER_META_KEY,
+        JSON.stringify({
+          sourceNodeId: req.sourceNodeId || null,
+          summary: req.configSummary || "",
+          createdAt: Date.now()
+        })
+      );
+    } catch (e) {
+    }
+    let sourceNode = null;
+    if (req.sourceNodeId) {
+      try {
+        const found = figma.getNodeById(req.sourceNodeId);
+        if (found && found.type !== "DOCUMENT" && found.type !== "PAGE" && !found.removed) {
+          sourceNode = found;
+        }
+      } catch (e) {
+        sourceNode = null;
+      }
+    }
+    if (!sourceNode) {
+      sourceNode = getPrimaryVectorizableNode();
+    }
+    let replaced = false;
+    if (req.replaceOriginal && sourceNode && sourceNode.parent && "insertChild" in sourceNode.parent) {
+      const parent = sourceNode.parent;
+      if (parent.type === "PAGE" || parent.type === "FRAME" || parent.type === "GROUP" || parent.type === "SECTION" || parent.type === "COMPONENT") {
+        const idx = parent.children.indexOf(sourceNode);
+        const oldX = sourceNode.x;
+        const oldY = sourceNode.y;
+        const oldW = sourceNode.width;
+        const oldH = sourceNode.height;
+        if (idx >= 0) {
+          parent.insertChild(idx, created);
+        } else {
+          parent.appendChild(created);
+        }
+        created.x = oldX;
+        created.y = oldY;
+        if (oldW > 0 && oldH > 0) {
+          created.resize(oldW, oldH);
+        }
+        sourceNode.remove();
+        replaced = true;
+      }
+    }
+    if (!replaced) {
+      if (sourceNode && sourceNode.absoluteBoundingBox) {
+        const box = sourceNode.absoluteBoundingBox;
+        figma.currentPage.appendChild(created);
+        created.x = Math.round(box.x + box.width + 48);
+        created.y = Math.round(box.y);
+      } else {
+        figma.currentPage.appendChild(created);
+        const center = figma.viewport.center;
+        created.x = Math.round(center.x - created.width / 2);
+        created.y = Math.round(center.y - created.height / 2);
+      }
+    }
+    figma.currentPage.selection = [created];
+    figma.viewport.scrollAndZoomIntoView([created]);
+    return {
+      nodeId: created.id,
+      nodeName: created.name,
+      width: Math.round(created.width),
+      height: Math.round(created.height),
+      replaced,
+      vectorCount
+    };
+  }
+
+  // src/shaders/shaderSeeds.ts
+  var SEED_NAME_RE = /seed|random|hash/i;
+  var ANGLE_NAME_RE = /angle|rotat|deg/i;
+  function isNumericString(val) {
+    return typeof val === "string" && /^-?\d+(\.\d+)?$/.test(val.trim());
+  }
+  function isVariableAlias(val) {
+    return Boolean(
+      val && typeof val === "object" && val.type === "VARIABLE_ALIAS"
+    );
+  }
+  function isPointValue(val) {
+    if (!val || typeof val !== "object") return false;
+    const obj = val;
+    return typeof obj.x === "number" && typeof obj.y === "number" && obj.radius === void 0 && obj.x2 === void 0 && obj.color === void 0;
+  }
+  function isColorValue(val) {
+    if (!val || typeof val !== "object") return false;
+    const obj = val;
+    return typeof obj.r === "number" && typeof obj.g === "number" && typeof obj.b === "number";
+  }
+  function hasShaderApi() {
+    return typeof figma.listAvailableShaders === "function";
+  }
+  function classifyParamRole(name, declaredType, value) {
+    const upperType = (declaredType || "").toUpperCase();
+    const isNumLike = upperType === "NUMBER" || upperType === "INT" || upperType === "INTEGER" || upperType === "FLOAT" || typeof value === "number";
+    if (SEED_NAME_RE.test(name) && (isNumLike || upperType === "TEXT" || isNumericString(value))) {
+      return "seed";
+    }
+    if (isNumLike) {
+      if (ANGLE_NAME_RE.test(name)) return "angle";
+      return "number";
+    }
+    if (upperType === "POINT" || upperType === "" && isPointValue(value)) {
+      return "point";
+    }
+    if (upperType === "COLOR" || upperType === "" && isColorValue(value)) {
+      return "color";
+    }
+    if (upperType === "BOOLEAN" || upperType === "" && typeof value === "boolean") {
+      return "boolean";
+    }
+    return "other";
+  }
+  function round22(n) {
+    return Math.round(n * 100) / 100;
+  }
+  function clamp(n, min, max) {
+    return Math.max(min, Math.min(max, n));
+  }
+  function rgbToHex2(c) {
+    const toByte = (v) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, "0").toUpperCase();
+    return `#${toByte(c.r)}${toByte(c.g)}${toByte(c.b)}`;
+  }
+  function rgbToHsl(r, g, b) {
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    if (max === min) return [0, 0, l];
+    const d = max - min;
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h = 0;
+    if (max === r) {
+      h = (g - b) / d + (g < b ? 6 : 0);
+    } else if (max === g) {
+      h = (b - r) / d + 2;
+    } else {
+      h = (r - g) / d + 4;
+    }
+    return [h / 6, s, l];
+  }
+  function hslToRgb(h, s, l) {
+    const hue = (h % 1 + 1) % 1;
+    if (s === 0) return [l, l, l];
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const hue2rgb = (tVal) => {
+      let t = tVal;
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    };
+    return [hue2rgb(hue + 1 / 3), hue2rgb(hue), hue2rgb(hue - 1 / 3)];
+  }
+  function formatDisplayValue(val) {
+    if (isVariableAlias(val)) return "Bound Variable";
+    if (typeof val === "number") {
+      return Number.isInteger(val) ? String(val) : String(round22(val));
+    }
+    if (typeof val === "boolean") return val ? "On" : "Off";
+    if (typeof val === "string") return val.length > 18 ? `${val.slice(0, 17)}\u2026` : val;
+    if (isPointValue(val)) {
+      const isPercentSpace = Math.max(Math.abs(val.x), Math.abs(val.y)) > 1.5;
+      if (isPercentSpace) {
+        return `${round22(val.x)}%, ${round22(val.y)}%`;
+      }
+      return `${Math.round(val.x * 100)}%, ${Math.round(val.y * 100)}%`;
+    }
+    if (isColorValue(val)) {
+      return rgbToHex2(val);
+    }
+    return "\u2014";
+  }
+  function collectShaderSlotsInSubtree(root) {
+    const refs = [];
+    const stack = [root];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (!node) continue;
+      if ("fills" in node && Array.isArray(node.fills)) {
+        for (let i = 0; i < node.fills.length; i += 1) {
+          const paint = node.fills[i];
+          if (paint && paint.type === "SHADER") {
+            refs.push({
+              node,
+              slot: "fills",
+              index: i,
+              shaderId: paint.id,
+              shaderKind: "fill",
+              properties: paint.properties ? { ...paint.properties } : {}
+            });
+          }
+        }
+      }
+      if ("strokes" in node && Array.isArray(node.strokes)) {
+        for (let i = 0; i < node.strokes.length; i += 1) {
+          const paint = node.strokes[i];
+          if (paint && paint.type === "SHADER") {
+            refs.push({
+              node,
+              slot: "strokes",
+              index: i,
+              shaderId: paint.id,
+              shaderKind: "fill",
+              properties: paint.properties ? { ...paint.properties } : {}
+            });
+          }
+        }
+      }
+      if ("effects" in node && Array.isArray(node.effects)) {
+        for (let i = 0; i < node.effects.length; i += 1) {
+          const effect = node.effects[i];
+          if (effect && effect.type === "SHADER") {
+            refs.push({
+              node,
+              slot: "effects",
+              index: i,
+              shaderId: effect.id,
+              shaderKind: "effect",
+              properties: effect.properties ? { ...effect.properties } : {}
+            });
+          }
+        }
+      }
+      if ("children" in node && Array.isArray(node.children)) {
+        for (let c = node.children.length - 1; c >= 0; c -= 1) {
+          stack.push(node.children[c]);
+        }
+      }
+    }
+    return refs;
+  }
+  async function resolveShaderCatalogMap(refs) {
+    const map = /* @__PURE__ */ new Map();
+    const neededIds = new Set(refs.map((r) => r.shaderId));
+    if (neededIds.size === 0) return { map };
+    if (!hasShaderApi()) {
+      return {
+        map,
+        diagnostic: "figma.listAvailableShaders() is not exposed in this Figma build (reload plugin after manifest update)."
+      };
+    }
+    let available = [];
+    let listError;
+    try {
+      available = await figma.listAvailableShaders();
+    } catch (e) {
+      listError = e instanceof Error ? e.message : String(e);
+    }
+    for (let i = 0; i < available.length; i += 1) {
+      const sh = available[i];
+      if (!neededIds.has(sh.id)) continue;
+      const hasDefs = Boolean(
+        sh.propertyDefinitions && Object.keys(sh.propertyDefinitions).length > 0
+      );
+      if (!sh.imported || !hasDefs) {
+        try {
+          const imported = await figma.importShaderById(sh.id);
+          map.set(sh.id, imported);
+          if (imported.id !== sh.id) map.set(imported.id, imported);
+          continue;
+        } catch (e) {
+        }
+      }
+      map.set(sh.id, sh);
+    }
+    const missingIds = Array.from(neededIds).filter((id) => !map.has(id));
+    for (let i = 0; i < missingIds.length; i += 1) {
+      const rawId = missingIds[i];
+      try {
+        const imported = await figma.importShaderById(rawId);
+        map.set(rawId, imported);
+        if (imported.id !== rawId) map.set(imported.id, imported);
+      } catch (e) {
+      }
+    }
+    const stillMissingRefs = refs.filter((r) => !map.has(r.shaderId));
+    if (stillMissingRefs.length > 0 && available.length > 0) {
+      const hydrated = [];
+      for (let i = 0; i < available.length; i += 1) {
+        const sh = available[i];
+        const hasDefs = Boolean(
+          sh.propertyDefinitions && Object.keys(sh.propertyDefinitions).length > 0
+        );
+        if (hasDefs) {
+          hydrated.push(sh);
+        } else if (sh.imported) {
+          try {
+            hydrated.push(await figma.importShaderById(sh.id));
+          } catch (e) {
+            hydrated.push(sh);
+          }
+        }
+      }
+      for (let r = 0; r < stillMissingRefs.length; r += 1) {
+        const ref = stillMissingRefs[r];
+        if (map.has(ref.shaderId)) continue;
+        const propKeys = Object.keys(ref.properties || {});
+        if (propKeys.length === 0) continue;
+        let bestMatch = null;
+        let bestScore = 0;
+        for (let h = 0; h < hydrated.length; h += 1) {
+          const sh = hydrated[h];
+          const defs = sh.propertyDefinitions;
+          if (!defs) continue;
+          let overlap = 0;
+          for (let k = 0; k < propKeys.length; k += 1) {
+            if (Object.prototype.hasOwnProperty.call(defs, propKeys[k])) {
+              overlap += 1;
+            }
+          }
+          if (overlap > bestScore) {
+            bestScore = overlap;
+            bestMatch = sh;
+          }
+        }
+        if (bestMatch && bestScore > 0) {
+          map.set(ref.shaderId, bestMatch);
+        }
+      }
+    }
+    let diagnostic;
+    if (map.size === 0) {
+      if (listError) {
+        diagnostic = `Shader metadata unavailable (${listError})`;
+      } else if (available.length === 0) {
+        diagnostic = "Figma returned 0 shaders from listAvailableShaders() \u2014 showing raw property IDs.";
+      } else {
+        diagnostic = `Could not match shader ID against ${available.length} listed shader(s).`;
+      }
+    }
+    return { map, diagnostic };
+  }
+  function buildParamsForShader(shaderMeta, sampleProps) {
+    const defs = shaderMeta && shaderMeta.propertyDefinitions ? shaderMeta.propertyDefinitions : {};
+    const defKeys = Object.keys(defs);
+    const sampleKeys = Object.keys(sampleProps || {});
+    const allDefIds = /* @__PURE__ */ new Set([...defKeys, ...sampleKeys]);
+    const params = [];
+    allDefIds.forEach((defId) => {
+      const def = defs[defId];
+      const currentValue = sampleProps && sampleProps[defId] !== void 0 ? sampleProps[defId] : def ? def.defaultValue : void 0;
+      const rawName = def && typeof def.name === "string" && def.name.trim() ? def.name.trim() : defId;
+      const declaredType = def && def.type ? String(def.type) : "";
+      const isVar = isVariableAlias(currentValue);
+      const role = classifyParamRole(rawName, declaredType, currentValue);
+      params.push({
+        defId,
+        name: rawName,
+        type: declaredType || role.toUpperCase(),
+        role,
+        currentValue,
+        displayValue: formatDisplayValue(currentValue),
+        isVariableBound: isVar,
+        defaultChecked: role === "seed" && !isVar
+      });
+    });
+    const roleOrder = {
+      seed: 0,
+      angle: 1,
+      point: 2,
+      number: 3,
+      color: 4,
+      boolean: 5,
+      other: 6
+    };
+    params.sort((a, b) => {
+      const diff = roleOrder[a.role] - roleOrder[b.role];
+      if (diff !== 0) return diff;
+      return a.name.localeCompare(b.name);
+    });
+    return params;
+  }
+  async function inspectShaderSelection() {
+    const apiSupported = hasShaderApi();
+    const selection = figma.currentPage.selection;
+    if (selection.length === 0) {
+      return {
+        apiSupported,
+        selectedRootCount: 0,
+        shaderLayerCount: 0,
+        shaderInstanceCount: 0,
+        primaryRootName: "",
+        shaders: []
+      };
+    }
+    const allRefs = [];
+    const layerIds = /* @__PURE__ */ new Set();
+    const shaderIds = /* @__PURE__ */ new Set();
+    for (let i = 0; i < selection.length; i += 1) {
+      const refs = collectShaderSlotsInSubtree(selection[i]);
+      for (let r = 0; r < refs.length; r += 1) {
+        allRefs.push(refs[r]);
+        layerIds.add(refs[r].node.id);
+        shaderIds.add(refs[r].shaderId);
+      }
+    }
+    const { map: catalogMap, diagnostic: catalogDiagnostic } = await resolveShaderCatalogMap(allRefs);
+    const grouped = /* @__PURE__ */ new Map();
+    for (let i = 0; i < allRefs.length; i += 1) {
+      const ref = allRefs[i];
+      let entry = grouped.get(ref.shaderId);
+      if (!entry) {
+        entry = {
+          shaderId: ref.shaderId,
+          shaderKind: ref.shaderKind,
+          layerIds: /* @__PURE__ */ new Set(),
+          instanceCount: 0,
+          sampleProps: ref.properties
+        };
+        grouped.set(ref.shaderId, entry);
+      }
+      entry.layerIds.add(ref.node.id);
+      entry.instanceCount += 1;
+    }
+    const shaders = [];
+    grouped.forEach((entry) => {
+      const meta = catalogMap.get(entry.shaderId);
+      shaders.push({
+        shaderId: entry.shaderId,
+        shaderName: meta && meta.name ? meta.name : "Custom Shader",
+        shaderKind: meta ? meta.type : entry.shaderKind,
+        layerCount: entry.layerIds.size,
+        instanceCount: entry.instanceCount,
+        params: buildParamsForShader(meta, entry.sampleProps)
+      });
+    });
+    return {
+      apiSupported,
+      catalogDiagnostic,
+      selectedRootCount: selection.length,
+      shaderLayerCount: layerIds.size,
+      shaderInstanceCount: allRefs.length,
+      primaryRootName: selection[0].name,
+      shaders
+    };
+  }
+  function pickUniqueSeed(minSeed, maxSeed, used) {
+    const lo = Math.round(Math.min(minSeed, maxSeed));
+    const hi = Math.round(Math.max(minSeed, maxSeed));
+    const span = Math.max(1, hi - lo + 1);
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const candidate = lo + Math.floor(Math.random() * span);
+      if (!used.has(candidate)) {
+        used.add(candidate);
+        return candidate;
+      }
+    }
+    const fallback = lo + Math.floor(Math.random() * span);
+    used.add(fallback);
+    return fallback;
+  }
+  function jitterValueForParam(param, currentValue, intensity, chosenSeed) {
+    if (param.role === "seed") {
+      if (typeof currentValue === "string" || param.type.toUpperCase() === "TEXT") {
+        return String(chosenSeed);
+      }
+      return chosenSeed;
+    }
+    const strength = intensity === "wild" ? 1 : intensity === "medium" ? 0.55 : intensity === "subtle" ? 0.25 : 0.35;
+    if (param.role === "angle") {
+      if (typeof currentValue !== "number") return void 0;
+      if (intensity === "wild") {
+        if (currentValue >= 0 && currentValue > 90) {
+          return Math.round(Math.random() * 360);
+        }
+        return Math.round(Math.random() * 360 - 180);
+      }
+      const maxDelta = intensity === "medium" ? 60 : 20;
+      return Math.round(currentValue + (Math.random() * 2 - 1) * maxDelta);
+    }
+    if (param.role === "point") {
+      if (!isPointValue(currentValue)) return void 0;
+      const isPercentSpace = Math.max(Math.abs(currentValue.x), Math.abs(currentValue.y)) > 1.5;
+      if (isPercentSpace) {
+        if (intensity === "wild") {
+          return {
+            x: Math.round(8 + Math.random() * 84),
+            y: Math.round(8 + Math.random() * 84)
+          };
+        }
+        const delta2 = intensity === "medium" ? 24 : 10;
+        return {
+          x: Math.round(clamp(currentValue.x + (Math.random() * 2 - 1) * delta2, 5, 95)),
+          y: Math.round(clamp(currentValue.y + (Math.random() * 2 - 1) * delta2, 5, 95))
+        };
+      }
+      if (intensity === "wild") {
+        return {
+          x: round22(0.08 + Math.random() * 0.84),
+          y: round22(0.08 + Math.random() * 0.84)
+        };
+      }
+      const delta = intensity === "medium" ? 0.24 : 0.1;
+      return {
+        x: round22(clamp(currentValue.x + (Math.random() * 2 - 1) * delta, 0.05, 0.95)),
+        y: round22(clamp(currentValue.y + (Math.random() * 2 - 1) * delta, 0.05, 0.95))
+      };
+    }
+    if (param.role === "number") {
+      if (typeof currentValue !== "number") return void 0;
+      if (intensity === "seed-only") {
+        return chosenSeed;
+      }
+      const base = currentValue;
+      if (base === 0) {
+        return round22(Math.random() * 0.35 * strength);
+      }
+      if (base > 0 && base <= 1) {
+        const delta = 0.35 * strength;
+        return round22(clamp(base + (Math.random() * 2 - 1) * delta, 0.02, 1));
+      }
+      const pct = 0.45 * strength;
+      const sign = base < 0 ? -1 : 1;
+      const mag = Math.abs(base);
+      const nextMag = Math.max(0.05, mag * (1 + (Math.random() * 2 - 1) * pct));
+      const next = sign * nextMag;
+      return Number.isInteger(base) && mag >= 10 ? Math.round(next) : round22(next);
+    }
+    if (param.role === "color" && isColorValue(currentValue)) {
+      const [h, s, l] = rgbToHsl(currentValue.r, currentValue.g, currentValue.b);
+      const hueShift = intensity === "wild" ? Math.random() - 0.5 : (Math.random() * 2 - 1) * (intensity === "medium" ? 0.16 : 0.06);
+      const satShift = (Math.random() * 2 - 1) * 0.12 * strength;
+      const lightShift = (Math.random() * 2 - 1) * 0.1 * strength;
+      const [r, g, b] = hslToRgb(
+        h + hueShift,
+        clamp(s + satShift, 0.05, 1),
+        clamp(l + lightShift, 0.08, 0.92)
+      );
+      const alpha = "a" in currentValue && typeof currentValue.a === "number" ? currentValue.a : 1;
+      return { r: round22(r), g: round22(g), b: round22(b), a: alpha };
+    }
+    if (param.role === "boolean") {
+      return Math.random() > 0.5;
+    }
+    return void 0;
+  }
+  function applyMutationToSubtree(root, catalogMap, options) {
+    const refs = collectShaderSlotsInSubtree(root);
+    if (refs.length === 0) return { updatedLayers: 0, updatedShaders: 0 };
+    const byNode = /* @__PURE__ */ new Map();
+    let updatedShaders = 0;
+    for (let i = 0; i < refs.length; i += 1) {
+      const ref = refs[i];
+      const meta = catalogMap.get(ref.shaderId);
+      const params = buildParamsForShader(meta, ref.properties);
+      const nextProps = { ...ref.properties };
+      let mutatedAny = false;
+      for (let p = 0; p < params.length; p += 1) {
+        const param = params[p];
+        if (param.role === "other") continue;
+        const currentVal = ref.properties[param.defId];
+        if (options.preserveVariableBindings && isVariableAlias(currentVal)) {
+          continue;
+        }
+        let shouldMutate = false;
+        if (options.enabledSet && options.enabledSet.size > 0) {
+          shouldMutate = options.enabledSet.has(param.defId);
+        } else if (options.intensity === "seed-only") {
+          shouldMutate = param.role === "seed";
+        } else {
+          shouldMutate = param.role === "seed" || param.role === "angle" || param.role === "point" || options.intensity === "wild" && param.role === "number";
+        }
+        if (!shouldMutate) continue;
+        const nextVal = jitterValueForParam(
+          param,
+          currentVal !== void 0 ? currentVal : param.currentValue,
+          options.intensity,
+          options.chosenSeed
+        );
+        if (nextVal !== void 0) {
+          nextProps[param.defId] = nextVal;
+          mutatedAny = true;
+        }
+      }
+      if (!mutatedAny) continue;
+      updatedShaders += 1;
+      let bucket = byNode.get(ref.node);
+      if (!bucket) {
+        bucket = {
+          fills: /* @__PURE__ */ new Map(),
+          strokes: /* @__PURE__ */ new Map(),
+          effects: /* @__PURE__ */ new Map()
+        };
+        byNode.set(ref.node, bucket);
+      }
+      bucket[ref.slot].set(ref.index, nextProps);
+    }
+    let updatedLayers = 0;
+    byNode.forEach((bucket, node) => {
+      let touchedNode = false;
+      if (bucket.fills.size > 0 && "fills" in node && Array.isArray(node.fills)) {
+        const cloned = node.fills.map((paint, idx) => {
+          const nextProps = bucket.fills.get(idx);
+          if (nextProps && paint.type === "SHADER") {
+            return { ...paint, properties: nextProps };
+          }
+          return paint;
+        });
+        node.fills = cloned;
+        touchedNode = true;
+      }
+      if (bucket.strokes.size > 0 && "strokes" in node && Array.isArray(node.strokes)) {
+        const cloned = node.strokes.map((paint, idx) => {
+          const nextProps = bucket.strokes.get(idx);
+          if (nextProps && paint.type === "SHADER") {
+            return { ...paint, properties: nextProps };
+          }
+          return paint;
+        });
+        node.strokes = cloned;
+        touchedNode = true;
+      }
+      if (bucket.effects.size > 0 && "effects" in node && Array.isArray(node.effects)) {
+        const cloned = node.effects.map((effect, idx) => {
+          const nextProps = bucket.effects.get(idx);
+          if (nextProps && effect.type === "SHADER") {
+            return { ...effect, properties: nextProps };
+          }
+          return effect;
+        });
+        node.effects = cloned;
+        touchedNode = true;
+      }
+      if (touchedNode) updatedLayers += 1;
+    });
+    return { updatedLayers, updatedShaders };
+  }
+  async function randomizeShadersInSelection(rawOptions = {}) {
+    const selection = figma.currentPage.selection;
+    if (selection.length === 0) {
+      throw new Error("Select at least one layer or frame containing a Shader fill or effect.");
+    }
+    const seedMin = Number.isFinite(rawOptions.seedMin) ? Number(rawOptions.seedMin) : 1;
+    const seedMax = Number.isFinite(rawOptions.seedMax) ? Number(rawOptions.seedMax) : 9999;
+    const intensity = rawOptions.intensity || "seed-only";
+    const enabledSet = Array.isArray(rawOptions.enabledDefIds) && rawOptions.enabledDefIds.length > 0 ? new Set(rawOptions.enabledDefIds) : null;
+    const preserveVariableBindings = rawOptions.preserveVariableBindings !== false;
+    const allRefs = [];
+    for (let i = 0; i < selection.length; i += 1) {
+      const refs = collectShaderSlotsInSubtree(selection[i]);
+      for (let r = 0; r < refs.length; r += 1) {
+        allRefs.push(refs[r]);
+      }
+    }
+    if (allRefs.length === 0) {
+      throw new Error("No Shader fills or effects found in the current selection.");
+    }
+    const { map: catalogMap } = await resolveShaderCatalogMap(allRefs);
+    const usedSeeds = /* @__PURE__ */ new Set();
+    const seedsUsed = [];
+    let totalLayers = 0;
+    let totalShaders = 0;
+    for (let i = 0; i < selection.length; i += 1) {
+      const seed = pickUniqueSeed(seedMin, seedMax, usedSeeds);
+      const res = applyMutationToSubtree(selection[i], catalogMap, {
+        chosenSeed: seed,
+        intensity,
+        enabledSet,
+        preserveVariableBindings
+      });
+      if (res.updatedShaders > 0) {
+        totalLayers += res.updatedLayers;
+        totalShaders += res.updatedShaders;
+        seedsUsed.push(seed);
+      }
+    }
+    if (totalShaders === 0) {
+      throw new Error("No mutable shader parameters were selected to randomize.");
+    }
+    return {
+      updatedLayers: totalLayers,
+      updatedShaders: totalShaders,
+      seedsUsed
+    };
+  }
+  async function generateShaderVariationGrid(rawOptions = {}) {
+    const selection = figma.currentPage.selection;
+    if (selection.length === 0) {
+      throw new Error("Select a frame or layer with a Shader fill/effect to generate variations.");
+    }
+    let sourceRoot = null;
+    let sourceRefs = [];
+    for (let i = 0; i < selection.length; i += 1) {
+      const refs = collectShaderSlotsInSubtree(selection[i]);
+      if (refs.length > 0) {
+        sourceRoot = selection[i];
+        sourceRefs = refs;
+        break;
+      }
+    }
+    if (!sourceRoot || sourceRefs.length === 0) {
+      throw new Error("No Shader fills or effects found in the current selection.");
+    }
+    const count = clamp(Math.round(Number(rawOptions.count || 6)), 1, 24);
+    const defaultCols = count <= 4 ? 2 : count <= 9 ? 3 : 4;
+    const columns = clamp(Math.round(Number(rawOptions.columns || defaultCols)), 1, 6);
+    const seedMin = Number.isFinite(rawOptions.seedMin) ? Number(rawOptions.seedMin) : 1;
+    const seedMax = Number.isFinite(rawOptions.seedMax) ? Number(rawOptions.seedMax) : 9999;
+    const intensity = rawOptions.intensity || "seed-only";
+    const enabledSet = Array.isArray(rawOptions.enabledDefIds) && rawOptions.enabledDefIds.length > 0 ? new Set(rawOptions.enabledDefIds) : null;
+    const preserveVariableBindings = rawOptions.preserveVariableBindings !== false;
+    const labelWithSeed = rawOptions.labelWithSeed !== false;
+    const { map: catalogMap } = await resolveShaderCatalogMap(sourceRefs);
+    const usedSeeds = /* @__PURE__ */ new Set();
+    let hasMutableTarget = false;
+    for (let i = 0; i < sourceRefs.length; i += 1) {
+      const ref = sourceRefs[i];
+      const meta = catalogMap.get(ref.shaderId);
+      const params = buildParamsForShader(meta, ref.properties);
+      for (let p = 0; p < params.length; p += 1) {
+        const param = params[p];
+        if (param.role === "other") continue;
+        const val = ref.properties[param.defId];
+        if (preserveVariableBindings && isVariableAlias(val)) continue;
+        if (param.role === "seed") {
+          if (typeof val === "number" && Number.isFinite(val)) {
+            usedSeeds.add(Math.round(val));
+          } else if (isNumericString(val)) {
+            usedSeeds.add(Math.round(Number(val)));
+          }
+        }
+        if (enabledSet && enabledSet.size > 0) {
+          if (enabledSet.has(param.defId)) hasMutableTarget = true;
+        } else if (intensity === "seed-only") {
+          if (param.role === "seed") hasMutableTarget = true;
+        } else if (param.role === "seed" || param.role === "angle" || param.role === "point" || intensity === "wild" && param.role === "number") {
+          hasMutableTarget = true;
+        }
+      }
+    }
+    if (!hasMutableTarget) {
+      throw new Error("No shader parameters selected to vary. Check at least one parameter (e.g. Seed) below.");
+    }
+    const parent = sourceRoot.parent;
+    const isFreeContainer = parent && (parent.type === "PAGE" || parent.type === "SECTION" || parent.type === "FRAME" && parent.layoutMode === "NONE");
+    const targetParent = isFreeContainer ? parent : figma.currentPage;
+    const itemW = Math.max(1, sourceRoot.width);
+    const itemH = Math.max(1, sourceRoot.height);
+    const gap = Number.isFinite(rawOptions.gapPx) && Number(rawOptions.gapPx) >= 0 ? Math.round(Number(rawOptions.gapPx)) : Math.max(32, Math.round(Math.min(itemW, itemH) * 0.08));
+    let startX = sourceRoot.x + itemW + Math.round(gap * 1.5);
+    let startY = sourceRoot.y;
+    if (!isFreeContainer && sourceRoot.absoluteBoundingBox) {
+      startX = Math.round(
+        sourceRoot.absoluteBoundingBox.x + sourceRoot.absoluteBoundingBox.width + gap * 1.5
+      );
+      startY = Math.round(sourceRoot.absoluteBoundingBox.y);
+    }
+    const baseName = sourceRoot.name.replace(/\s*·\s*Seed\s+\d+$/i, "").trim() || "Variation";
+    const createdNodes = [];
+    const seedsUsed = [];
+    for (let idx = 0; idx < count; idx += 1) {
+      const clone = sourceRoot.clone();
+      const col = idx % columns;
+      const row = Math.floor(idx / columns);
+      if (targetParent !== clone.parent) {
+        targetParent.appendChild(clone);
+      }
+      clone.x = Math.round(startX + col * (itemW + gap));
+      clone.y = Math.round(startY + row * (itemH + gap));
+      const seed = pickUniqueSeed(seedMin, seedMax, usedSeeds);
+      applyMutationToSubtree(clone, catalogMap, {
+        chosenSeed: seed,
+        intensity,
+        enabledSet,
+        preserveVariableBindings
+      });
+      clone.name = labelWithSeed ? `${baseName} \xB7 Seed ${seed}` : `${baseName} ${String(idx + 1).padStart(2, "0")}`;
+      createdNodes.push(clone);
+      seedsUsed.push(seed);
+    }
+    figma.currentPage.selection = createdNodes;
+    figma.viewport.scrollAndZoomIntoView([sourceRoot, ...createdNodes]);
+    return {
+      createdCount: createdNodes.length,
+      seedsUsed,
+      createdIds: createdNodes.map((n) => n.id)
+    };
+  }
+  async function syncFirstShaderToSelection() {
+    const selection = figma.currentPage.selection;
+    if (selection.length < 2) {
+      throw new Error("Select at least 2 layers or frames to sync shader settings from the first.");
+    }
+    const firstRefs = collectShaderSlotsInSubtree(selection[0]);
+    if (firstRefs.length === 0) {
+      throw new Error("The first selected item does not contain any Shader fill or effect.");
+    }
+    const sourcePropsByShaderId = /* @__PURE__ */ new Map();
+    for (let i = 0; i < firstRefs.length; i += 1) {
+      if (!sourcePropsByShaderId.has(firstRefs[i].shaderId)) {
+        sourcePropsByShaderId.set(firstRefs[i].shaderId, { ...firstRefs[i].properties });
+      }
+    }
+    let syncedLayers = 0;
+    let syncedShaders = 0;
+    for (let i = 1; i < selection.length; i += 1) {
+      const refs = collectShaderSlotsInSubtree(selection[i]);
+      const touchedNodes = /* @__PURE__ */ new Set();
+      const byNode = /* @__PURE__ */ new Map();
+      for (let r = 0; r < refs.length; r += 1) {
+        const ref = refs[r];
+        if (!sourcePropsByShaderId.has(ref.shaderId)) continue;
+        let list = byNode.get(ref.node);
+        if (!list) {
+          list = [];
+          byNode.set(ref.node, list);
+        }
+        list.push(ref);
+      }
+      byNode.forEach((nodeRefs, node) => {
+        const fillMap = /* @__PURE__ */ new Map();
+        const strokeMap = /* @__PURE__ */ new Map();
+        const effectMap = /* @__PURE__ */ new Map();
+        for (let k = 0; k < nodeRefs.length; k += 1) {
+          const ref = nodeRefs[k];
+          const src = sourcePropsByShaderId.get(ref.shaderId);
+          if (!src) continue;
+          syncedShaders += 1;
+          if (ref.slot === "fills") fillMap.set(ref.index, { ...src });
+          else if (ref.slot === "strokes") strokeMap.set(ref.index, { ...src });
+          else effectMap.set(ref.index, { ...src });
+        }
+        if (fillMap.size > 0 && "fills" in node && Array.isArray(node.fills)) {
+          node.fills = node.fills.map((p, idx) => {
+            const next = fillMap.get(idx);
+            return next && p.type === "SHADER" ? { ...p, properties: next } : p;
+          });
+          touchedNodes.add(node.id);
+        }
+        if (strokeMap.size > 0 && "strokes" in node && Array.isArray(node.strokes)) {
+          node.strokes = node.strokes.map((p, idx) => {
+            const next = strokeMap.get(idx);
+            return next && p.type === "SHADER" ? { ...p, properties: next } : p;
+          });
+          touchedNodes.add(node.id);
+        }
+        if (effectMap.size > 0 && "effects" in node && Array.isArray(node.effects)) {
+          node.effects = node.effects.map((e, idx) => {
+            const next = effectMap.get(idx);
+            return next && e.type === "SHADER" ? { ...e, properties: next } : e;
+          });
+          touchedNodes.add(node.id);
+        }
+      });
+      syncedLayers += touchedNodes.size;
+    }
+    if (syncedShaders === 0) {
+      throw new Error("No matching shaders found on the remaining selected layers.");
+    }
+    return { syncedLayers, syncedShaders };
   }
 
   // src/ds-generator/utils/equality.ts
@@ -21051,7 +22196,7 @@ ${usageJsx}
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
     return result ? { r: parseInt(result[1], 16) / 255, g: parseInt(result[2], 16) / 255, b: parseInt(result[3], 16) / 255 } : { r: 0, g: 0, b: 0 };
   }
-  function rgbToHex2(r, g, b) {
+  function rgbToHex3(r, g, b) {
     const toHex = (v) => {
       const hex = Math.round(v * 255).toString(16);
       return hex.length === 1 ? "0" + hex : hex;
@@ -21249,7 +22394,7 @@ ${usageJsx}
     if (seedHex) {
       const baseRgb = hexToRgb(seedHex);
       const finalColor = calculateTone(baseRgb, tone);
-      return rgbToHex2(finalColor.r, finalColor.g, finalColor.b);
+      return rgbToHex3(finalColor.r, finalColor.g, finalColor.b);
     }
     return "";
   }
@@ -21265,7 +22410,7 @@ ${usageJsx}
       return resolveVarToHex(nextVar, allLocalVars, collections);
     }
     if (typeof value === "object" && "r" in value && "g" in value && "b" in value) {
-      return rgbToHex2(value.r, value.g, value.b);
+      return rgbToHex3(value.r, value.g, value.b);
     }
     return null;
   }
@@ -21611,7 +22756,7 @@ ${usageJsx}
               if (paletteCol && paletteCol.modes.length > 0) {
                 const resolvedColor = aliasedVar.valuesByMode[paletteCol.modes[0].modeId];
                 if (resolvedColor && typeof resolvedColor === "object" && "r" in resolvedColor) {
-                  hexColor = rgbToHex2(resolvedColor.r, resolvedColor.g, resolvedColor.b);
+                  hexColor = rgbToHex3(resolvedColor.r, resolvedColor.g, resolvedColor.b);
                 }
               }
               if (!hexColor) {
@@ -21619,7 +22764,7 @@ ${usageJsx}
               }
             }
           } else if (typeof colorValue === "object" && "r" in colorValue) {
-            hexColor = rgbToHex2(colorValue.r, colorValue.g, colorValue.b);
+            hexColor = rgbToHex3(colorValue.r, colorValue.g, colorValue.b);
           }
         }
         entries.push({
@@ -21729,7 +22874,7 @@ ${usageJsx}
         if (!normName || lowerName.startsWith("shades")) continue;
         const colorValue = v.valuesByMode[defaultModeId];
         if (!colorValue || typeof colorValue !== "object" || !("r" in colorValue)) continue;
-        const hexColor = rgbToHex2(colorValue.r, colorValue.g, colorValue.b);
+        const hexColor = rgbToHex3(colorValue.r, colorValue.g, colorValue.b);
         if (standardPaletteNorms.has(normName)) {
           const canonicalRole = CANONICAL_ROLE_BY_NORM[normName];
           if (canonicalRole && !detected[canonicalRole]) {
@@ -21764,7 +22909,7 @@ ${usageJsx}
                   hexColor = await resolveVarToHex(aliasedVar, allLocalVars, collections);
                 }
               } else if (typeof colorValue === "object" && "r" in colorValue) {
-                hexColor = rgbToHex2(colorValue.r, colorValue.g, colorValue.b);
+                hexColor = rgbToHex3(colorValue.r, colorValue.g, colorValue.b);
               }
             }
             if (hexColor) {
@@ -22003,7 +23148,7 @@ ${usageJsx}
                 if (alpha < 0.999) {
                   finalVal = rgbaToHex(rawVal.r, rawVal.g, rawVal.b, alpha);
                 } else {
-                  finalVal = rgbToHex2(rawVal.r, rawVal.g, rawVal.b);
+                  finalVal = rgbToHex3(rawVal.r, rawVal.g, rawVal.b);
                 }
               } else {
                 finalVal = "#000000";
@@ -22660,7 +23805,7 @@ ${usageJsx}
                   const hex = seeds[role] && seeds[role].color ? seeds[role].color : "#256DE5";
                   const baseRgb = hexToRgb(hex);
                   const finalColor = calculateTone(baseRgb, tone);
-                  smartSetValueForMode(hexVar, modeId, rgbToHex2(finalColor.r, finalColor.g, finalColor.b));
+                  smartSetValueForMode(hexVar, modeId, rgbToHex3(finalColor.r, finalColor.g, finalColor.b));
                 }
                 trackVariable(controlsCollection.id, hexVarName);
                 smartSetValueForMode(labelVar, modeId, tone.toString());
@@ -25623,7 +26768,31 @@ ${usageJsx}
   var isPerspectiveMockupDrawerOpen = false;
   var isPrintStudioDrawerOpen = false;
   var isQrStudioDrawerOpen = false;
+  var isVectorizerDrawerOpen = false;
+  var isShaderSeedsDrawerOpen = false;
   var selectionSyncTimer = null;
+  async function sendShaderSeedsSelectionToUI() {
+    try {
+      const inspection = await inspectShaderSelection();
+      figma.ui.postMessage({
+        type: "shader-seeds-selection",
+        inspection
+      });
+    } catch (e) {
+      console.warn("[ShaderSeeds] Selection sync error:", e);
+    }
+  }
+  function sendVectorizerSelectionToUI() {
+    try {
+      const selection = inspectVectorizerSelection();
+      figma.ui.postMessage({
+        type: "vectorizer-selection",
+        selection
+      });
+    } catch (e) {
+      console.warn("[Vectorizer] Selection sync error:", e);
+    }
+  }
   function sendQrStudioSelectionToUI() {
     try {
       const selectedQr = readSelectedQrConfig();
@@ -25678,6 +26847,12 @@ ${usageJsx}
       }
       if (isQrStudioDrawerOpen) {
         sendQrStudioSelectionToUI();
+      }
+      if (isVectorizerDrawerOpen) {
+        sendVectorizerSelectionToUI();
+      }
+      if (isShaderSeedsDrawerOpen) {
+        sendShaderSeedsSelectionToUI();
       }
     }, 80);
   }
@@ -26584,6 +27759,8 @@ ${usageJsx}
       isPerspectiveMockupDrawerOpen = !!msg.perspectiveMockupOpen;
       isPrintStudioDrawerOpen = !!msg.printStudioOpen;
       isQrStudioDrawerOpen = !!msg.qrStudioOpen;
+      isVectorizerDrawerOpen = !!msg.vectorizerOpen;
+      isShaderSeedsDrawerOpen = !!msg.shaderSeedsOpen;
       return;
     } else if (msg.type === "switch-plugin-mode") {
       const targetMode = normalizePluginTabMode(msg.mode);
@@ -27939,7 +29116,7 @@ ${usageJsx}
       await sendPrintStudioReviewToUI();
     } else if (msg.type === "print-studio-toggle-guides") {
       try {
-        const res = togglePrintGuidesVisibility(
+        const res = await togglePrintGuidesVisibility(
           typeof msg.visible === "boolean" ? msg.visible : void 0
         );
         if (res.affectedFrames > 0) {
@@ -28031,6 +29208,131 @@ ${usageJsx}
         figma.notify(`Batch QR error: ${errMsg}`, { error: true });
         figma.ui.postMessage({
           type: "qr-studio-error",
+          error: errMsg
+        });
+      }
+    } else if (msg.type === "vectorizer-init") {
+      sendVectorizerSelectionToUI();
+    } else if (msg.type === "vectorizer-load-selection") {
+      try {
+        const maxDim = Number(msg.maxDimension || 1024);
+        const exported = await exportSelectedNodeForVectorizer(maxDim);
+        figma.ui.postMessage({
+          type: "vectorizer-source-loaded",
+          source: exported
+        });
+      } catch (e) {
+        const errMsg = (e == null ? void 0 : e.message) || String(e);
+        figma.notify(`Vectorizer load error: ${errMsg}`, { error: true });
+        figma.ui.postMessage({
+          type: "vectorizer-error",
+          error: errMsg
+        });
+      }
+    } else if (msg.type === "vectorizer-insert") {
+      try {
+        const result = insertVectorizedSvgToCanvas({
+          svg: String(msg.svg || ""),
+          name: String(msg.name || "Vectorized Artwork"),
+          targetWidth: Number(msg.targetWidth || 256),
+          targetHeight: Number(msg.targetHeight || 256),
+          sourceNodeId: msg.sourceNodeId ? String(msg.sourceNodeId) : null,
+          replaceOriginal: Boolean(msg.replaceOriginal),
+          configSummary: msg.configSummary ? String(msg.configSummary) : ""
+        });
+        figma.notify(
+          result.replaced ? `Replaced with vector "${result.nodeName}" (${result.vectorCount} paths) \u2728` : `Inserted vector "${result.nodeName}" (${result.vectorCount} paths) \u2728`
+        );
+        figma.ui.postMessage({
+          type: "vectorizer-inserted",
+          result
+        });
+        sendVectorizerSelectionToUI();
+        sendSelectionToUI();
+      } catch (e) {
+        const errMsg = (e == null ? void 0 : e.message) || String(e);
+        figma.notify(`Vectorizer insert error: ${errMsg}`, { error: true });
+        figma.ui.postMessage({
+          type: "vectorizer-error",
+          error: errMsg
+        });
+      }
+    } else if (msg.type === "shader-seeds-init") {
+      await sendShaderSeedsSelectionToUI();
+    } else if (msg.type === "shader-seeds-randomize") {
+      try {
+        const result = await randomizeShadersInSelection({
+          seedMin: Number(msg.seedMin !== void 0 ? msg.seedMin : 1),
+          seedMax: Number(msg.seedMax !== void 0 ? msg.seedMax : 9999),
+          intensity: msg.intensity || "seed-only",
+          enabledDefIds: Array.isArray(msg.enabledDefIds) ? msg.enabledDefIds : [],
+          preserveVariableBindings: msg.preserveVariableBindings !== false
+        });
+        figma.notify(
+          `Randomized ${result.updatedShaders} shader${result.updatedShaders === 1 ? "" : "s"} across ${result.updatedLayers} layer${result.updatedLayers === 1 ? "" : "s"} \u2728`
+        );
+        figma.ui.postMessage({
+          type: "shader-seeds-complete",
+          action: "randomize",
+          result
+        });
+        await sendShaderSeedsSelectionToUI();
+      } catch (e) {
+        const errMsg = (e == null ? void 0 : e.message) || String(e);
+        figma.notify(`Shader Seeds error: ${errMsg}`, { error: true });
+        figma.ui.postMessage({
+          type: "shader-seeds-error",
+          error: errMsg
+        });
+      }
+    } else if (msg.type === "shader-seeds-grid") {
+      try {
+        const result = await generateShaderVariationGrid({
+          count: Number(msg.count || 6),
+          columns: msg.columns ? Number(msg.columns) : void 0,
+          seedMin: Number(msg.seedMin !== void 0 ? msg.seedMin : 1),
+          seedMax: Number(msg.seedMax !== void 0 ? msg.seedMax : 9999),
+          intensity: msg.intensity || "seed-only",
+          enabledDefIds: Array.isArray(msg.enabledDefIds) ? msg.enabledDefIds : [],
+          gapPx: msg.gapPx !== void 0 && msg.gapPx !== "" ? Number(msg.gapPx) : void 0,
+          labelWithSeed: msg.labelWithSeed !== false,
+          preserveVariableBindings: msg.preserveVariableBindings !== false
+        });
+        figma.notify(
+          `Generated ${result.createdCount} shader variation${result.createdCount === 1 ? "" : "s"} on canvas \u2728`
+        );
+        figma.ui.postMessage({
+          type: "shader-seeds-complete",
+          action: "grid",
+          result
+        });
+        await sendShaderSeedsSelectionToUI();
+        sendSelectionToUI();
+      } catch (e) {
+        const errMsg = (e == null ? void 0 : e.message) || String(e);
+        figma.notify(`Shader Seeds error: ${errMsg}`, { error: true });
+        figma.ui.postMessage({
+          type: "shader-seeds-error",
+          error: errMsg
+        });
+      }
+    } else if (msg.type === "shader-seeds-sync") {
+      try {
+        const result = await syncFirstShaderToSelection();
+        figma.notify(
+          `Synced shader parameters to ${result.syncedLayers} layer${result.syncedLayers === 1 ? "" : "s"} \u2728`
+        );
+        figma.ui.postMessage({
+          type: "shader-seeds-complete",
+          action: "sync",
+          result
+        });
+        await sendShaderSeedsSelectionToUI();
+      } catch (e) {
+        const errMsg = (e == null ? void 0 : e.message) || String(e);
+        figma.notify(`Shader Seeds error: ${errMsg}`, { error: true });
+        figma.ui.postMessage({
+          type: "shader-seeds-error",
           error: errMsg
         });
       }

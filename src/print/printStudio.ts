@@ -89,11 +89,18 @@ export interface PrintExportPagePayload {
 
 const PRINT_CONFIG_KEY = 'print_studio_config';
 const PRINT_ROLE_KEY = 'print_studio_role';
+const PRINT_GRIDS_KEY = 'print_studio_layout_grids';
+const PRINT_GRID_STYLE_ID_KEY = 'print_studio_grid_style_id';
 const CUSTOM_PRESETS_STORAGE_KEY = 'print_studio_custom_presets_v1';
 const RECENT_CONFIGS_STORAGE_KEY = 'print_studio_recent_configs_v1';
 const GUIDES_GROUP_NAME = '[Print Guides]';
 const MM_PER_INCH = 25.4;
 const PT_PER_INCH = 72;
+
+const BLEED_GRID_COLOR: RGBA = { r: 0.94, g: 0.25, b: 0.45, a: 0.22 };
+const MARGIN_GRID_COLOR: RGBA = { r: 0.02, g: 0.71, b: 0.83, a: 0.16 };
+const FOLD_LINE_GRID_COLOR: RGBA = { r: 0.96, g: 0.62, b: 0.04, a: 0.65 };
+const SPINE_GRID_COLOR: RGBA = { r: 0.96, g: 0.62, b: 0.04, a: 0.24 };
 
 export function unitToMm(value: number, unit: PrintUnit, ppi = 300): number {
   const safeVal = Number.isFinite(value) ? value : 0;
@@ -202,28 +209,84 @@ function isPrintGuideNode(node: SceneNode): boolean {
   return node.name === GUIDES_GROUP_NAME;
 }
 
-function createDashedRect(
-  name: string,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  color: RGB,
-  strokeWeight: number,
-  dashPattern: number[]
-): RectangleNode {
-  const rect = figma.createRectangle();
-  rect.name = name;
-  rect.x = x;
-  rect.y = y;
-  rect.resize(Math.max(1, width), Math.max(1, height));
-  rect.fills = [];
-  rect.strokes = [{ type: 'SOLID', color, opacity: 0.9 }];
-  rect.strokeWeight = strokeWeight;
-  rect.strokeAlign = 'CENTER';
-  rect.dashPattern = dashPattern;
-  rect.setPluginData(PRINT_ROLE_KEY, 'guide');
-  return rect;
+function getLayoutGridSignature(grid: LayoutGrid): string {
+  if (grid.pattern === 'GRID') {
+    return `GRID|${Math.round(grid.sectionSize * 10)}`;
+  }
+  const r = grid.color ? Math.round(grid.color.r * 100) : 0;
+  const g = grid.color ? Math.round(grid.color.g * 100) : 0;
+  const b = grid.color ? Math.round(grid.color.b * 100) : 0;
+  const a = grid.color ? Math.round(grid.color.a * 100) : 0;
+  const sec = grid.sectionSize !== undefined ? Math.round(grid.sectionSize * 10) : -1;
+  const off = grid.offset !== undefined ? Math.round(grid.offset * 10) : -1;
+  const gut = Math.round(grid.gutterSize * 10);
+  return `${grid.pattern}|${grid.alignment}|${grid.count}|${sec}|${off}|${gut}|${r},${g},${b},${a}`;
+}
+
+function getSavedPrintGridSignatures(frame: FrameNode): string[] {
+  try {
+    const raw = frame.getPluginData(PRINT_GRIDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function partitionFrameLayoutGrids(frame: FrameNode): {
+  printGrids: LayoutGrid[];
+  userGrids: LayoutGrid[];
+} {
+  const savedSigs = getSavedPrintGridSignatures(frame);
+  if (savedSigs.length === 0) {
+    return { printGrids: [], userGrids: frame.layoutGrids.slice() };
+  }
+
+  const remaining = new Map<string, number>();
+  for (let i = 0; i < savedSigs.length; i += 1) {
+    remaining.set(savedSigs[i], (remaining.get(savedSigs[i]) || 0) + 1);
+  }
+
+  const printGrids: LayoutGrid[] = [];
+  const userGrids: LayoutGrid[] = [];
+  const existing = frame.layoutGrids;
+  for (let i = 0; i < existing.length; i += 1) {
+    const grid = existing[i];
+    const sig = getLayoutGridSignature(grid);
+    const count = remaining.get(sig) || 0;
+    if (count > 0) {
+      remaining.set(sig, count - 1);
+      printGrids.push(grid);
+    } else {
+      userGrids.push(grid);
+    }
+  }
+
+  return { printGrids, userGrids };
+}
+
+function createBandLayoutGrid(
+  pattern: 'COLUMNS' | 'ROWS',
+  alignment: 'MIN' | 'MAX',
+  sectionSize: number,
+  offset: number,
+  color: RGBA,
+  count = 1,
+  gutterSize = 1
+): RowsColsLayoutGrid {
+  // Figma switches COLUMNS/ROWS layout grids to outline-only lines when gutterSize === 0.
+  // Rounding to integer pixels avoids float32 drift and subpixel gaps between adjacent bands.
+  return {
+    pattern,
+    alignment,
+    count,
+    sectionSize: Math.max(1, Math.round(sectionSize)),
+    offset: Math.max(0, Math.round(offset)),
+    gutterSize: Math.max(1, Math.round(gutterSize)),
+    color,
+    visible: true,
+  };
 }
 
 function createHairline(
@@ -282,23 +345,108 @@ function createRegistrationTarget(
   return nodes;
 }
 
-function buildGuidesForFrame(frame: FrameNode, config: PrintDocumentConfig): void {
-  // Remove any previously created Print Guides group on this frame
+function resolvePrintGridStyleName(frameName: string): string {
+  const cleaned = (frameName || '').replace(/\s*·\s*Page\s+\d+$/i, '').trim();
+  return cleaned || 'Print Guide';
+}
+
+function buildPrintGridStyleDescription(config: PrintDocumentConfig): string {
+  const bleedLabel =
+    config.bleed.top === config.bleed.bottom &&
+    config.bleed.top === config.bleed.left &&
+    config.bleed.top === config.bleed.right
+      ? `${round2(config.bleed.top)}${config.unit}`
+      : `${round2(config.bleed.top)}/${round2(config.bleed.right)}/${round2(config.bleed.bottom)}/${round2(config.bleed.left)}${config.unit}`;
+  const marginLabel =
+    config.margins.top === config.margins.bottom &&
+    config.margins.top === config.margins.left &&
+    config.margins.top === config.margins.right
+      ? `${round2(config.margins.top)}${config.unit}`
+      : `${round2(config.margins.top)}/${round2(config.margins.right)}/${round2(config.margins.bottom)}/${round2(config.margins.left)}${config.unit}`;
+  const parts = [
+    `Print Studio · ${round2(config.width)}×${round2(config.height)}${config.unit} @ ${config.ppi} PPI`,
+    `Bleed ${bleedLabel}`,
+    `Safe ${marginLabel}`,
+  ];
+  if (config.foldGuides && config.foldGuides !== 'none') {
+    parts.push(`Fold: ${config.foldGuides}`);
+  }
+  return parts.join(' · ');
+}
+
+async function upsertPrintGridStyle(
+  frame: FrameNode,
+  config: PrintDocumentConfig,
+  printGrids: LayoutGrid[]
+): Promise<GridStyle | null> {
+  const prevStyleId = frame.getPluginData(PRINT_GRID_STYLE_ID_KEY);
+
+  if (printGrids.length === 0) {
+    if (prevStyleId && frame.gridStyleId === prevStyleId) {
+      await frame.setGridStyleIdAsync('');
+    }
+    frame.setPluginData(PRINT_GRID_STYLE_ID_KEY, '');
+    frame.setPluginData(PRINT_GRIDS_KEY, JSON.stringify([]));
+    return null;
+  }
+
+  const styleName = resolvePrintGridStyleName(frame.name);
+  const localStyles = await figma.getLocalGridStylesAsync();
+
+  let style: GridStyle | undefined;
+  if (prevStyleId) {
+    style = localStyles.find((s) => s.id === prevStyleId);
+  }
+  if (!style) {
+    style = localStyles.find((s) => s.name === styleName);
+  }
+  if (!style) {
+    style = figma.createGridStyle();
+  }
+
+  style.name = styleName;
+  style.description = buildPrintGridStyleDescription(config);
+  style.layoutGrids = printGrids;
+
+  await frame.setGridStyleIdAsync(style.id);
+  frame.setPluginData(PRINT_GRID_STYLE_ID_KEY, style.id);
+  frame.setPluginData(
+    PRINT_GRIDS_KEY,
+    JSON.stringify(printGrids.map((grid) => getLayoutGridSignature(grid)))
+  );
+  return style;
+}
+
+async function buildGuidesForFrame(
+  frame: FrameNode,
+  config: PrintDocumentConfig
+): Promise<void> {
+  // Remove any previously created Print Guides group / legacy dashed overlays on this frame
   const existing = frame.children.filter((child) => isPrintGuideNode(child));
   for (let i = 0; i < existing.length; i += 1) {
     existing[i].remove();
   }
 
-  const ppi = config.ppi;
-  const bleedTopPx = mmToPx(unitToMm(config.bleed.top, config.unit, ppi), ppi);
-  const bleedBottomPx = mmToPx(unitToMm(config.bleed.bottom, config.unit, ppi), ppi);
-  const bleedLeftPx = mmToPx(unitToMm(config.bleed.left, config.unit, ppi), ppi);
-  const bleedRightPx = mmToPx(unitToMm(config.bleed.right, config.unit, ppi), ppi);
+  // If frame currently has raw unstyled Print Studio grids, clear them cleanly before applying style
+  const { userGrids } = partitionFrameLayoutGrids(frame);
+  if (!frame.gridStyleId && userGrids.length !== frame.layoutGrids.length) {
+    frame.layoutGrids = userGrids;
+  }
 
-  const marginTopPx = mmToPx(unitToMm(config.margins.top, config.unit, ppi), ppi);
-  const marginBottomPx = mmToPx(unitToMm(config.margins.bottom, config.unit, ppi), ppi);
-  const marginLeftPx = mmToPx(unitToMm(config.margins.left, config.unit, ppi), ppi);
-  const marginRightPx = mmToPx(unitToMm(config.margins.right, config.unit, ppi), ppi);
+  const ppi = config.ppi;
+  const toGuidePx = (val: number): number => {
+    const raw = mmToPx(unitToMm(val, config.unit, ppi), ppi);
+    return raw > 0 ? Math.max(1, Math.round(raw)) : 0;
+  };
+  const bleedTopPx = toGuidePx(config.bleed.top);
+  const bleedBottomPx = toGuidePx(config.bleed.bottom);
+  const bleedLeftPx = toGuidePx(config.bleed.left);
+  const bleedRightPx = toGuidePx(config.bleed.right);
+
+  const marginTopPx = toGuidePx(config.margins.top);
+  const marginBottomPx = toGuidePx(config.margins.bottom);
+  const marginLeftPx = toGuidePx(config.margins.left);
+  const marginRightPx = toGuidePx(config.margins.right);
 
   const hasBleed =
     bleedTopPx > 0 || bleedBottomPx > 0 || bleedLeftPx > 0 || bleedRightPx > 0;
@@ -310,95 +458,138 @@ function buildGuidesForFrame(frame: FrameNode, config: PrintDocumentConfig): voi
   const trimW = Math.max(1, frame.width - bleedLeftPx - bleedRightPx);
   const trimH = Math.max(1, frame.height - bleedTopPx - bleedBottomPx);
 
-  const strokeScale = Math.max(1, Math.round(ppi / 150));
-  const dashUnit = Math.max(4, Math.round(6 * (ppi / 150)));
+  const printGrids: LayoutGrid[] = [];
   const guideNodes: SceneNode[] = [];
 
+  // Native Figma Layout Grids for Bleed zone (outer edge -> trim boundary)
   if (hasBleed) {
-    // Outer Bleed Box (Red)
-    guideNodes.push(
-      createDashedRect(
-        'Bleed Edge',
-        0,
-        0,
-        frame.width,
-        frame.height,
-        { r: 0.93, g: 0.27, b: 0.27 },
-        strokeScale,
-        [dashUnit, dashUnit]
-      )
-    );
-    // Trim Box (Magenta)
-    guideNodes.push(
-      createDashedRect(
-        'Trim Box',
-        trimX,
-        trimY,
-        trimW,
-        trimH,
-        { r: 0.92, g: 0.28, b: 0.6 },
-        strokeScale,
-        [dashUnit, Math.round(dashUnit * 0.7)]
-      )
-    );
+    if (bleedLeftPx > 0) {
+      printGrids.push(
+        createBandLayoutGrid('COLUMNS', 'MIN', bleedLeftPx, 0, BLEED_GRID_COLOR)
+      );
+    }
+    if (bleedRightPx > 0) {
+      printGrids.push(
+        createBandLayoutGrid('COLUMNS', 'MAX', bleedRightPx, 0, BLEED_GRID_COLOR)
+      );
+    }
+    if (bleedTopPx > 0) {
+      printGrids.push(
+        createBandLayoutGrid('ROWS', 'MIN', bleedTopPx, 0, BLEED_GRID_COLOR)
+      );
+    }
+    if (bleedBottomPx > 0) {
+      printGrids.push(
+        createBandLayoutGrid('ROWS', 'MAX', bleedBottomPx, 0, BLEED_GRID_COLOR)
+      );
+    }
   }
 
+  // Native Figma Layout Grids for Safe Margins (trim boundary -> inner safe area)
   if (hasMargins) {
-    const safeX = trimX + marginLeftPx;
-    const safeY = trimY + marginTopPx;
     const safeW = trimW - marginLeftPx - marginRightPx;
     const safeH = trimH - marginTopPx - marginBottomPx;
     if (safeW > 4 && safeH > 4) {
-      guideNodes.push(
-        createDashedRect(
-          'Safe Margin',
-          safeX,
-          safeY,
-          safeW,
-          safeH,
-          { r: 0.02, g: 0.71, b: 0.83 },
-          strokeScale,
-          [dashUnit, dashUnit]
+      if (marginLeftPx > 0) {
+        printGrids.push(
+          createBandLayoutGrid(
+            'COLUMNS',
+            'MIN',
+            marginLeftPx,
+            bleedLeftPx,
+            MARGIN_GRID_COLOR
+          )
+        );
+      }
+      if (marginRightPx > 0) {
+        printGrids.push(
+          createBandLayoutGrid(
+            'COLUMNS',
+            'MAX',
+            marginRightPx,
+            bleedRightPx,
+            MARGIN_GRID_COLOR
+          )
+        );
+      }
+      if (marginTopPx > 0) {
+        printGrids.push(
+          createBandLayoutGrid(
+            'ROWS',
+            'MIN',
+            marginTopPx,
+            bleedTopPx,
+            MARGIN_GRID_COLOR
+          )
+        );
+      }
+      if (marginBottomPx > 0) {
+        printGrids.push(
+          createBandLayoutGrid(
+            'ROWS',
+            'MAX',
+            marginBottomPx,
+            bleedBottomPx,
+            MARGIN_GRID_COLOR
+          )
+        );
+      }
+    }
+  }
+
+  // Native Figma Layout Grids for Fold / Crease / Spine guides
+  const foldMode = config.foldGuides || 'none';
+  if (foldMode !== 'none') {
+    const creasePx = Math.max(1, Math.round(ppi / 150));
+    if (foldMode === 'bifold') {
+      printGrids.push(
+        createBandLayoutGrid(
+          'COLUMNS',
+          'MIN',
+          creasePx,
+          trimX + trimW / 2 - creasePx / 2,
+          FOLD_LINE_GRID_COLOR
+        )
+      );
+    } else if (foldMode === 'trifold') {
+      printGrids.push(
+        createBandLayoutGrid(
+          'COLUMNS',
+          'MIN',
+          creasePx,
+          trimX + trimW / 3 - creasePx / 2,
+          FOLD_LINE_GRID_COLOR,
+          2,
+          Math.max(0, trimW / 3 - creasePx)
+        )
+      );
+    } else if (foldMode === 'gatefold') {
+      printGrids.push(
+        createBandLayoutGrid(
+          'COLUMNS',
+          'MIN',
+          creasePx,
+          trimX + trimW * 0.25 - creasePx / 2,
+          FOLD_LINE_GRID_COLOR,
+          3,
+          Math.max(0, trimW * 0.25 - creasePx)
+        )
+      );
+    } else if (foldMode === 'spine') {
+      const spinePx = Math.max(4, Math.min(trimW * 0.45, mmToPx(config.spineMm || 10, ppi)));
+      printGrids.push(
+        createBandLayoutGrid(
+          'COLUMNS',
+          'MIN',
+          spinePx,
+          trimX + (trimW - spinePx) / 2,
+          SPINE_GRID_COLOR
         )
       );
     }
   }
 
-  // Optional Fold & Spine Crease Guides (Amber dashed vertical lines)
-  const foldMode = config.foldGuides || 'none';
-  if (foldMode !== 'none') {
-    const foldColor: RGB = { r: 0.96, g: 0.62, b: 0.04 };
-    const foldXs: { label: string; x: number }[] = [];
-    if (foldMode === 'bifold') {
-      foldXs.push({ label: 'Fold Center', x: trimX + trimW / 2 });
-    } else if (foldMode === 'trifold') {
-      foldXs.push({ label: 'Fold Panel 1/3', x: trimX + trimW / 3 });
-      foldXs.push({ label: 'Fold Panel 2/3', x: trimX + (trimW * 2) / 3 });
-    } else if (foldMode === 'gatefold') {
-      foldXs.push({ label: 'Gatefold Left', x: trimX + trimW * 0.25 });
-      foldXs.push({ label: 'Gatefold Center', x: trimX + trimW * 0.5 });
-      foldXs.push({ label: 'Gatefold Right', x: trimX + trimW * 0.75 });
-    } else if (foldMode === 'spine') {
-      const spinePx = Math.max(4, Math.min(trimW * 0.45, mmToPx(config.spineMm || 10, ppi)));
-      const midX = trimX + trimW / 2;
-      foldXs.push({ label: 'Spine Left', x: midX - spinePx / 2 });
-      foldXs.push({ label: 'Spine Right', x: midX + spinePx / 2 });
-    }
-
-    for (let f = 0; f < foldXs.length; f += 1) {
-      const line = createHairline(
-        foldXs[f].label,
-        foldXs[f].x,
-        0,
-        foldXs[f].x,
-        frame.height,
-        strokeScale
-      );
-      line.strokes = [{ type: 'SOLID', color: foldColor, opacity: 0.92 }];
-      line.dashPattern = [dashUnit * 2, dashUnit];
-      guideNodes.push(line);
-    }
-  }
+  await upsertPrintGridStyle(frame, config, printGrids);
 
   // Optional visual Crop Marks & Registration marks drawn outside the bleed edge
   if (config.cropMarks !== 'disabled') {
@@ -510,7 +701,7 @@ export async function createPrintArtboards(
     frame.clipsContent = config.cropMarks === 'disabled';
     frame.setPluginData(PRINT_CONFIG_KEY, JSON.stringify(config));
 
-    buildGuidesForFrame(frame, config);
+    await buildGuidesForFrame(frame, config);
     figma.currentPage.appendChild(frame);
     createdFrames.push(frame);
   }
@@ -583,7 +774,7 @@ export async function applyPrintSetupToSelection(
       },
     };
     frame.setPluginData(PRINT_CONFIG_KEY, JSON.stringify(frameConfig));
-    buildGuidesForFrame(frame, frameConfig);
+    await buildGuidesForFrame(frame, frameConfig);
   }
   return { updatedCount: frames.length };
 }
@@ -618,17 +809,26 @@ function getTargetFramesFromSelection(fallbackToPagePrintFrames = false): FrameN
   return frames;
 }
 
-export function togglePrintGuidesVisibility(forceVisible?: boolean): {
+export async function togglePrintGuidesVisibility(forceVisible?: boolean): Promise<{
   affectedFrames: number;
   visible: boolean;
-} {
+}> {
   const frames = getTargetFramesFromSelection(true);
   let targetVisible = forceVisible;
   if (targetVisible === undefined) {
     let anyVisible = false;
     for (let i = 0; i < frames.length; i += 1) {
-      const guides = frames[i].children.filter((c) => isPrintGuideNode(c));
-      if (guides.some((g) => g.visible)) {
+      const frame = frames[i];
+      const linkedStyleId = frame.getPluginData(PRINT_GRID_STYLE_ID_KEY);
+      if (linkedStyleId && frame.gridStyleId === linkedStyleId && frame.layoutGrids.length > 0) {
+        if (frame.layoutGrids.some((g) => g.visible !== false)) {
+          anyVisible = true;
+          break;
+        }
+      }
+      const { printGrids } = partitionFrameLayoutGrids(frame);
+      const guides = frame.children.filter((c) => isPrintGuideNode(c));
+      if (printGrids.some((g) => g.visible !== false) || guides.some((g) => g.visible)) {
         anyVisible = true;
         break;
       }
@@ -637,13 +837,66 @@ export function togglePrintGuidesVisibility(forceVisible?: boolean): {
   }
 
   let affected = 0;
+  const updatedStyleIds = new Set<string>();
+
   for (let i = 0; i < frames.length; i += 1) {
-    const guides = frames[i].children.filter((c) => isPrintGuideNode(c));
+    const frame = frames[i];
+    const savedSigs = getSavedPrintGridSignatures(frame);
+    const linkedStyleId = frame.getPluginData(PRINT_GRID_STYLE_ID_KEY);
+    const guides = frame.children.filter((c) => isPrintGuideNode(c));
+    let frameAffected = false;
+
+    if (linkedStyleId && frame.gridStyleId === linkedStyleId) {
+      if (!updatedStyleIds.has(linkedStyleId)) {
+        try {
+          const style = await figma.getStyleByIdAsync(linkedStyleId);
+          if (style && style.type === 'GRID' && style.layoutGrids.length > 0) {
+            style.layoutGrids = style.layoutGrids.map((grid) => ({
+              ...grid,
+              visible: targetVisible,
+            }));
+            updatedStyleIds.add(linkedStyleId);
+            frameAffected = true;
+          }
+        } catch {
+          // Ignore missing style
+        }
+      } else {
+        frameAffected = true;
+      }
+    } else if (savedSigs.length > 0 && frame.layoutGrids.length > 0) {
+      const remaining = new Map<string, number>();
+      for (let s = 0; s < savedSigs.length; s += 1) {
+        remaining.set(savedSigs[s], (remaining.get(savedSigs[s]) || 0) + 1);
+      }
+
+      let matchedAny = false;
+      const nextGrids = frame.layoutGrids.map((grid) => {
+        const sig = getLayoutGridSignature(grid);
+        const count = remaining.get(sig) || 0;
+        if (count > 0) {
+          remaining.set(sig, count - 1);
+          matchedAny = true;
+          return { ...grid, visible: targetVisible };
+        }
+        return grid;
+      });
+
+      if (matchedAny) {
+        frame.layoutGrids = nextGrids;
+        frameAffected = true;
+      }
+    }
+
     if (guides.length > 0) {
-      affected += 1;
+      frameAffected = true;
       for (let j = 0; j < guides.length; j += 1) {
         guides[j].visible = targetVisible;
       }
+    }
+
+    if (frameAffected) {
+      affected += 1;
     }
   }
   return { affectedFrames: affected, visible: targetVisible };
@@ -671,6 +924,11 @@ function summarizeFrame(frame: FrameNode): PrintFrameSummary {
       }
     : { top: 0, bottom: 0, left: 0, right: 0, linked: true };
 
+  const linkedStyleId = frame.getPluginData(PRINT_GRID_STYLE_ID_KEY);
+  const hasStyleGuides =
+    Boolean(linkedStyleId && frame.gridStyleId === linkedStyleId) &&
+    frame.layoutGrids.length > 0;
+  const { printGrids } = partitionFrameLayoutGrids(frame);
   const guides = frame.children.filter((c) => isPrintGuideNode(c));
   const widthMm = saved
     ? round2(unitToMm(saved.width, saved.unit, ppi))
@@ -688,8 +946,11 @@ function summarizeFrame(frame: FrameNode): PrintFrameSummary {
     heightMm,
     ppi,
     hasPrintConfig: Boolean(saved),
-    hasGuides: guides.length > 0,
-    guidesVisible: guides.some((g) => g.visible),
+    hasGuides: hasStyleGuides || printGrids.length > 0 || guides.length > 0,
+    guidesVisible:
+      (hasStyleGuides && frame.layoutGrids.some((g) => g.visible !== false)) ||
+      printGrids.some((g) => g.visible !== false) ||
+      guides.some((g) => g.visible),
     bleedMm,
     marginsMm,
     bleedMode: saved ? saved.bleedMode : 'expand',
