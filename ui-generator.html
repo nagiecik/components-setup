@@ -1632,6 +1632,32 @@
       <div class="ds-section-header ds-section-blue">
         <span>📐</span> TYPOGRAPHY &amp; SPACING SCALE
       </div>
+      <!-- Row 0: Project Type Bento Card -->
+      <div style="margin-bottom: 10px;">
+        <div class="ds-param-bento">
+          <div class="ds-param-header" style="justify-content: space-between; align-items: center;">
+            <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+              <div class="ds-param-icon-box">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="4" width="13" height="10" rx="2"/>
+                  <rect x="16" y="7" width="6" height="13" rx="1.5"/>
+                  <path d="M6 18h6"/>
+                </svg>
+              </div>
+              <div class="ds-param-meta">
+                <span class="ds-param-title">Project Type</span>
+                <span class="ds-param-desc" id="project-type-desc">Layout modes: SM, MD, LG, XL, 2XL • Platform (Mobile, Tablet, Desktop)</span>
+              </div>
+            </div>
+            <div class="segmented-control" id="project-type-segmented" style="width: 140px; flex-shrink: 0;">
+              <button type="button" class="segmented-btn active" data-value="web">Web</button>
+              <button type="button" class="segmented-btn" data-value="app">App</button>
+            </div>
+            <input type="hidden" id="project-type" value="web" />
+          </div>
+        </div>
+      </div>
+
       <!-- Row 1: 3 Presets Bento Cards -->
       <div class="ds-scale-grid">
         <div class="ds-param-bento">
@@ -1706,8 +1732,8 @@
               </svg>
             </div>
             <div class="ds-param-meta">
-              <span class="ds-param-title">Layout SM (Mobile Phone)</span>
-              <span class="ds-param-desc">Base dimensions for SM mode in Layout collection</span>
+              <span class="ds-param-title" id="sm-phone-model-title">Layout SM (Mobile Phone)</span>
+              <span class="ds-param-desc" id="sm-phone-model-desc">Base dimensions for SM mode in Layout collection</span>
             </div>
           </div>
           <select id="sm-phone-model" class="bento-select">
@@ -2209,26 +2235,26 @@
         </div>
       </div>
 
-      <div class="row">
+      <div class="row" id="layout-margins-row">
         <div class="row-label">Layout Margins</div>
-        <div class="row-content">
+        <div class="row-content" id="layout-margins-inputs-wrap">
           <div class="triple-inputs">
             <div class="field-stack">
-              <span class="field-sublabel">LG (1366)</span>
+              <span class="field-sublabel" id="layout-margin-lg-label">LG (1366)</span>
               <div class="input-with-unit">
                 <input type="number" id="layout-margin-lg" min="0" placeholder="Auto" />
                 <span class="unit-tag">px</span>
               </div>
             </div>
             <div class="field-stack">
-              <span class="field-sublabel">XL (1536)</span>
+              <span class="field-sublabel" id="layout-margin-xl-label">XL (1536)</span>
               <div class="input-with-unit">
                 <input type="number" id="layout-margin-xl" min="0" value="72" />
                 <span class="unit-tag">px</span>
               </div>
             </div>
             <div class="field-stack">
-              <span class="field-sublabel">2XL (1920)</span>
+              <span class="field-sublabel" id="layout-margin-2xl-label">2XL (1920)</span>
               <div class="input-with-unit">
                 <input type="number" id="layout-margin-2xl" min="0" placeholder="Auto" />
                 <span class="unit-tag">px</span>
@@ -2236,7 +2262,7 @@
             </div>
           </div>
         </div>
-        <div style="font-size: 10px; color: #777; margin-top: 4px; line-height: 1.4;">
+        <div id="layout-margins-hint" style="font-size: 10px; color: #777; margin-top: 4px; line-height: 1.4;">
           Breakpoint margins: enter custom values for LG and 2XL or leave empty to compute proportionally from XL.
         </div>
       </div>
@@ -2913,13 +2939,22 @@
       const grid = document.createElement('div');
       grid.className = 'layout-size-modes-grid';
 
-      const modes = [
-        { key: 'sm', label: 'SM' },
-        { key: 'md', label: 'MD' },
-        { key: 'lg', label: 'LG' },
-        { key: 'xl', label: 'XL' },
-        { key: 'xxl', label: '2XL' }
-      ];
+      const isAppProject = (document.getElementById('project-type')?.value || 'web') === 'app';
+      const modes = isAppProject
+        ? [
+            { key: 'sm', label: 'Default' },
+            { key: 'md', label: 'Outer P.' },
+            { key: 'lg', label: 'Outer L.' },
+            { key: 'xl', label: 'Inner P.' },
+            { key: 'xxl', label: 'Inner L.' }
+          ]
+        : [
+            { key: 'sm', label: 'SM' },
+            { key: 'md', label: 'MD' },
+            { key: 'lg', label: 'LG' },
+            { key: 'xl', label: 'XL' },
+            { key: 'xxl', label: '2XL' }
+          ];
 
       modes.forEach(({ key, label }) => {
         const stack = document.createElement('div');
@@ -3572,7 +3607,7 @@
       });
     }
 
-    function initSegmentedControl(containerId, hiddenInputId) {
+    function initSegmentedControl(containerId, hiddenInputId, onChange) {
       const container = document.getElementById(containerId);
       const hiddenInput = document.getElementById(hiddenInputId);
       if (!container || !hiddenInput) return;
@@ -3582,10 +3617,42 @@
           btns.forEach(b => b.classList.remove("active"));
           btn.classList.add("active");
           hiddenInput.value = btn.dataset.value;
+          if (typeof onChange === "function") onChange(btn.dataset.value);
         });
       });
     }
 
+    function updateProjectTypeUI(isUserToggle) {
+      const val = document.getElementById("project-type")?.value === "app" ? "app" : "web";
+      const isApp = val === "app";
+      const descEl = document.getElementById("project-type-desc");
+      if (descEl) {
+        descEl.textContent = isApp
+          ? "Modes: Default, Duo Outer/Inner • Display, DeviceType, Orientation"
+          : "Layout modes: SM, MD, LG, XL, 2XL • Platform (Mobile, Tablet, Desktop)";
+      }
+      const phoneTitle = document.getElementById("sm-phone-model-title");
+      const phoneDesc = document.getElementById("sm-phone-model-desc");
+      if (phoneTitle) phoneTitle.textContent = isApp ? "Layout Default (Mobile Phone)" : "Layout SM (Mobile Phone)";
+      if (phoneDesc) {
+        phoneDesc.textContent = isApp
+          ? "Base dimensions for Default mode in Layout collection"
+          : "Base dimensions for SM mode in Layout collection";
+      }
+      const marginsInputsWrap = document.getElementById("layout-margins-inputs-wrap");
+      const marginsHint = document.getElementById("layout-margins-hint");
+      if (marginsInputsWrap) marginsInputsWrap.style.display = isApp ? "none" : "";
+      if (marginsHint) {
+        marginsHint.textContent = isApp
+          ? "App mode uses a fixed 16px margin across all layout modes."
+          : "Breakpoint margins: enter custom values for LG and 2XL or leave empty to compute proportionally from XL.";
+      }
+      if (typeof renderAllCustomLayoutSizes === "function") {
+        renderAllCustomLayoutSizes();
+      }
+    }
+
+    initSegmentedControl("project-type-segmented", "project-type", () => updateProjectTypeUI(true));
     initSegmentedControl("material-icons-family-segmented", "material-icons-family");
     initSegmentedControl("material-icons-fill-segmented", "material-icons-fill");
 
@@ -3691,6 +3758,7 @@
       const materialIconsFill = document.getElementById("material-icons-fill") ? (parseInt(document.getElementById("material-icons-fill").value, 10) || 0) : 0;
       const materialIconsWeight = document.getElementById("material-icons-weight") ? (parseInt(document.getElementById("material-icons-weight").value, 10) || 400) : 400;
       const smPhoneModel = document.getElementById("sm-phone-model") ? document.getElementById("sm-phone-model").value : "393x852";
+      const projectType = document.getElementById("project-type")?.value === "app" ? "app" : "web";
 
       const includeSecondaryFont = document.getElementById("include-secondary-font")
         ? document.getElementById("include-secondary-font").checked
@@ -3737,6 +3805,7 @@
             layoutMarginLg,
             layoutMargin2xl,
             smPhoneModel,
+            projectType,
             customLayoutSizes: customLayoutSizesPayload,
             customColors: customColorsPayload,
             customGradients: customGradientsPayload,
@@ -4162,6 +4231,10 @@
         if (msg.smPhoneModel && document.getElementById("sm-phone-model")) {
           document.getElementById("sm-phone-model").value = msg.smPhoneModel;
         }
+
+        const loadedProjectType = msg.projectType === "app" ? "app" : "web";
+        setSegmentedValue("project-type-segmented", "project-type", loadedProjectType);
+        updateProjectTypeUI();
 
         if (msg.customLayoutSizes && Array.isArray(msg.customLayoutSizes)) {
           customLayoutSizesList = msg.customLayoutSizes;

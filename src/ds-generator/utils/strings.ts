@@ -49,6 +49,13 @@ export function toPascalCase(str) {
 }
 
 
+const PRESERVED_MODE_NAMES: Record<string, string> = {
+  duoouterportrait: 'Duo Outer Portrait',
+  duoouterlandscape: 'Duo Outer Landscape',
+  duoinnerportrait: 'Duo Inner Portrait',
+  duoinnerlandscape: 'Duo Inner Landscape'
+};
+
 export function formatModeName(modeName) {
   if (!modeName && modeName !== 0) return '';
   const trimmed = modeName.toString().trim();
@@ -56,6 +63,10 @@ export function formatModeName(modeName) {
   // Abbreviations check (case-insensitive): sm, md, lg, xl, 2xl, 3xl, 4xl, 5xl, xs, 2xs, 3xs, etc.
   if (/^(\d+)?(xs|sm|md|lg|xl|xxl)$/i.test(trimmed)) {
     return trimmed.toUpperCase();
+  }
+  const normalizedKey = trimmed.toLowerCase().replace(/[\s\-_–—.]+/g, '');
+  if (PRESERVED_MODE_NAMES[normalizedKey]) {
+    return PRESERVED_MODE_NAMES[normalizedKey];
   }
   return toPascalCase(trimmed);
 }

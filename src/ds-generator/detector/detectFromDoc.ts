@@ -217,20 +217,39 @@ export async function detectTypographyFromDocument(): Promise<Record<string, any
       }
     }
 
-    // 3. Detect layout margin for lg, xl, 2xl from "Layout" or "layout"
+    // 3. Detect layout project type, margins, phone model, and custom sizes from "Layout" or "layout"
     const layoutCol = collections.find(c => c.name === "Layout" || c.name === "layout" || c.name === "_layout" || c.name === "_Layout");
     if (layoutCol) {
+      const appModeNorms = new Set([
+        'default',
+        'duoouterportrait',
+        'duoouterlandscape',
+        'duoinnerportrait',
+        'duoinnerlandscape'
+      ]);
+      const hasAppMode = layoutCol.modes.some(m => appModeNorms.has(normalizePathForMatch(m.name)));
+      const hasAppVar = allLocalVars.some(
+        v =>
+          v.variableCollectionId === layoutCol.id &&
+          !(v as any).removed &&
+          ['devicetype', 'display', 'orientation'].includes(normalizePathForMatch(v.name))
+      );
+      detected.projectType = (hasAppMode || hasAppVar) ? 'app' : 'web';
+
+      const findModeByNorms = (norms: string[]) =>
+        layoutCol.modes.find(m => norms.includes(normalizePathForMatch(m.name)));
+
       const marginVar = findLocalVarByNormName(allLocalVars, layoutCol.id, "margin");
-      if (marginVar) {
-        const xlMode = layoutCol.modes.find(m => m.name === 'XL' || m.name === 'xl');
+      if (marginVar && detected.projectType !== 'app') {
+        const xlMode = findModeByNorms(['xl']);
         if (xlMode && typeof marginVar.valuesByMode[xlMode.modeId] === 'number') {
           detected.layoutMarginXl = marginVar.valuesByMode[xlMode.modeId];
         }
-        const lgMode = layoutCol.modes.find(m => m.name === 'LG' || m.name === 'lg');
+        const lgMode = findModeByNorms(['lg']);
         if (lgMode && typeof marginVar.valuesByMode[lgMode.modeId] === 'number') {
           detected.layoutMarginLg = marginVar.valuesByMode[lgMode.modeId];
         }
-        const m2xlMode = layoutCol.modes.find(m => m.name === '2XL' || m.name === '2xl');
+        const m2xlMode = findModeByNorms(['2xl', 'xxl']);
         if (m2xlMode && typeof marginVar.valuesByMode[m2xlMode.modeId] === 'number') {
           detected.layoutMargin2xl = marginVar.valuesByMode[m2xlMode.modeId];
         }
@@ -238,7 +257,7 @@ export async function detectTypographyFromDocument(): Promise<Record<string, any
 
       const maxWidthVar = findLocalVarByNormName(allLocalVars, layoutCol.id, "maxwidth/screen");
       const maxHeightVar = findLocalVarByNormName(allLocalVars, layoutCol.id, "maxheight/screen");
-      const smMode = layoutCol.modes.find(m => m.name === 'SM' || m.name === 'sm');
+      const smMode = findModeByNorms(['sm', 'default']);
       if (smMode && maxWidthVar && maxHeightVar) {
         const w = maxWidthVar.valuesByMode[smMode.modeId];
         const h = maxHeightVar.valuesByMode[smMode.modeId];
@@ -251,19 +270,31 @@ export async function detectTypographyFromDocument(): Promise<Record<string, any
       const builtinLayoutSizeNorms = new Set([
         'maxwidth/screen',
         'maxheight/screen',
+        'maxwidth/system',
         'maxwidth/content',
         'minwidth/element',
-        'maxwidth/element'
+        'maxwidth/element',
+        'padding/top/from/statusbar',
+        'padding/top/from/appbar',
+        'padding/top/in/appbar',
+        'padding/bottom/in/appbar',
+        'padding/bottom/in/tabbar',
+        'padding/right/from/verticalbar',
+        'padding/right/verticalbar',
+        'padding/right/in/tabbar',
+        'minheight/screen/appbar',
+        'minheight/screen/screen/appbar',
+        'maxheight/element/overlay'
       ]);
-      const modeIdFor = (modeNames: string[]): string | null => {
-        const found = layoutCol.modes.find(m => modeNames.includes(m.name.toLowerCase()));
+      const modeIdFor = (modeNorms: string[]): string | null => {
+        const found = findModeByNorms(modeNorms);
         return found ? found.modeId : null;
       };
-      const smId = modeIdFor(['sm']);
-      const mdId = modeIdFor(['md']);
-      const lgId = modeIdFor(['lg']);
-      const xlId = modeIdFor(['xl']);
-      const xxlId = modeIdFor(['2xl', 'xxl']);
+      const smId = modeIdFor(['sm', 'default']);
+      const mdId = modeIdFor(['md', 'duoouterportrait']);
+      const lgId = modeIdFor(['lg', 'duoouterlandscape']);
+      const xlId = modeIdFor(['xl', 'duoinnerportrait']);
+      const xxlId = modeIdFor(['2xl', 'xxl', 'duoinnerlandscape']);
       const resolveNumVal = (v: Variable, mId: string | null): number | null => {
         if (!mId) return null;
         const raw: any = v.valuesByMode[mId];

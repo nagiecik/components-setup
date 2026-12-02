@@ -69,6 +69,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       layoutMarginLg,
       layoutMargin2xl,
       smPhoneModel,
+      projectType: msgProjectType,
       customLayoutSizes,
       customGradients,
       customColors,
@@ -78,6 +79,8 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       materialIconsWeight: msgMaterialIconsWeight
     } = msg;
     const includeMaterialIcons = msgIncludeMaterialIcons !== undefined ? !!msgIncludeMaterialIcons : true;
+    const projectType: 'web' | 'app' = msgProjectType === 'app' ? 'app' : 'web';
+    const isAppProject = projectType === 'app';
     const materialIconsFamily = msgMaterialIconsFamily || "Material Symbols Rounded";
     const materialIconsFill = msgMaterialIconsFill !== undefined ? (parseInt(msgMaterialIconsFill, 10) || 0) : 0;
     const materialIconsWeight = msgMaterialIconsWeight !== undefined ? (parseInt(msgMaterialIconsWeight, 10) || 400) : 400;
@@ -197,6 +200,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       await figma.clientStorage.setAsync('pluginLayoutMarginLg', layoutMarginLg);
       await figma.clientStorage.setAsync('pluginLayoutMargin2xl', layoutMargin2xl);
       await figma.clientStorage.setAsync('pluginSmPhoneModel', smPhoneModel || '393x852');
+      await figma.clientStorage.setAsync('pluginProjectType', projectType);
       // Do not persist custom layout sizes globally across files; remove any legacy entry.
       try {
         await figma.clientStorage.deleteAsync('pluginCustomLayoutSizes');
@@ -3479,7 +3483,25 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         layoutCollection = figma.variables.createVariableCollection(layoutColName);
       }
 
-      const layoutModesMap = ensureCollectionModes(layoutCollection, ['SM', 'MD', 'LG', 'XL', '2XL']);
+      const targetLayoutModeNames = isAppProject
+        ? ['Default', 'Duo Outer Portrait', 'Duo Outer Landscape', 'Duo Inner Portrait', 'Duo Inner Landscape']
+        : ['SM', 'MD', 'LG', 'XL', '2XL'];
+      const layoutModeAliases: Record<string, string[]> = isAppProject
+        ? {
+            Default: ['SM'],
+            'Duo Outer Portrait': ['MD'],
+            'Duo Outer Landscape': ['LG'],
+            'Duo Inner Portrait': ['XL'],
+            'Duo Inner Landscape': ['2XL', 'XXL']
+          }
+        : {
+            SM: ['Default'],
+            MD: ['Duo Outer Portrait'],
+            LG: ['Duo Outer Landscape'],
+            XL: ['Duo Inner Portrait'],
+            '2XL': ['Duo Inner Landscape']
+          };
+      const layoutModesMap = ensureCollectionModes(layoutCollection, targetLayoutModeNames, layoutModeAliases);
       const parsedXl = parseInt(layoutMarginXl, 10);
       const m_xl = !isNaN(parsedXl) ? Math.max(0, parsedXl) : 72;
       const m_lg = (layoutMarginLg !== null && layoutMarginLg !== undefined)
@@ -3500,14 +3522,24 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       }
       const smMargin = 16;
       const smContentWidth = smWidth - 2 * smMargin;
+      const smOrientation = smWidth > smHeight ? 'Landscape' : 'Portrait';
 
-      const layoutConfigs = [
-        { name: '2XL', oldName: '2xl', key: 'xxl' as const, platform: 'Desktop', range: '>= 1920', count: 16, margin: m_2xl, gutter: 16, maxWidth: 1920, maxHeight: 1080, maxElementWidth: 640 },
-        { name: 'XL', oldName: 'xl', key: 'xl' as const, platform: 'Desktop', range: '1536 - 1919', count: 16, margin: m_xl, gutter: 16, maxWidth: 1536, maxHeight: 960, maxElementWidth: 640 },
-        { name: 'LG', oldName: 'lg', key: 'lg' as const, platform: 'Desktop', range: '801 - 1535', count: 12, margin: m_lg, gutter: 16, maxWidth: 1366, maxHeight: 768, maxElementWidth: 560 },
-        { name: 'MD', oldName: 'md', key: 'md' as const, platform: 'Tablet', range: `${smWidth + 1} - 800`, count: 8, margin: 32, gutter: 16, maxWidth: 800, maxHeight: 1280, maxElementWidth: 480 },
-        { name: 'SM', oldName: 'sm', key: 'sm' as const, platform: 'Mobile', range: `<= ${smWidth}`, count: 4, margin: smMargin, gutter: 16, maxWidth: smWidth, maxHeight: smHeight, maxElementWidth: smContentWidth }
-      ];
+      const appMargin = 16;
+      const layoutConfigs = isAppProject
+        ? [
+            { canonicalName: '2XL' as const, name: 'Duo Inner Landscape', oldName: '2xl', key: 'xxl' as const, platform: 'Desktop', display: 'Inner', deviceType: 'Duo', orientation: 'Landscape', range: '951 x 669', count: 12, margin: appMargin, gutter: 16, maxWidth: 951, maxHeight: 669, systemWidth: 867, contentWidth: 867, maxElementWidth: 560, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
+            { canonicalName: 'XL' as const, name: 'Duo Inner Portrait', oldName: 'xl', key: 'xl' as const, platform: 'Desktop', display: 'Inner', deviceType: 'Duo', orientation: 'Portrait', range: '669 x 951', count: 8, margin: appMargin, gutter: 16, maxWidth: 669, maxHeight: 951, systemWidth: 541, contentWidth: 585, maxElementWidth: 480, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
+            { canonicalName: 'LG' as const, name: 'Duo Outer Landscape', oldName: 'lg', key: 'lg' as const, platform: 'Desktop', display: 'Outer', deviceType: 'Duo', orientation: 'Landscape', range: '678 x 466', count: 8, margin: appMargin, gutter: 16, maxWidth: 678, maxHeight: 466, systemWidth: 550, contentWidth: 594, maxElementWidth: 480, screenRadius: { topLeft: 0, topRight: 0, bottomRight: 32, bottomLeft: 32 } },
+            { canonicalName: 'MD' as const, name: 'Duo Outer Portrait', oldName: 'md', key: 'md' as const, platform: 'Tablet', display: 'Outer', deviceType: 'Duo', orientation: 'Portrait', range: '466 x 678', count: 4, margin: appMargin, gutter: 16, maxWidth: 466, maxHeight: 678, systemWidth: 382, contentWidth: 382, maxElementWidth: 466 - 2 * appMargin, screenRadius: { topLeft: 0, topRight: 32, bottomRight: 32, bottomLeft: 0 } },
+            { canonicalName: 'SM' as const, name: 'Default', oldName: 'sm', key: 'sm' as const, platform: 'Mobile', display: 'Default', deviceType: 'Default', orientation: 'Default', range: `${smWidth} x ${smHeight}`, count: 4, margin: appMargin, gutter: 16, maxWidth: smWidth, maxHeight: smHeight, systemWidth: smWidth, contentWidth: smWidth, maxElementWidth: smContentWidth, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } }
+          ]
+        : [
+            { canonicalName: '2XL' as const, name: '2XL', oldName: '2xl', key: 'xxl' as const, platform: 'Desktop', display: '2XL', deviceType: 'Duo', orientation: 'Landscape', range: '>= 1920', count: 16, margin: m_2xl, gutter: 16, maxWidth: 1920, maxHeight: 1080, maxElementWidth: 640 },
+            { canonicalName: 'XL' as const, name: 'XL', oldName: 'xl', key: 'xl' as const, platform: 'Desktop', display: 'XL', deviceType: 'Duo', orientation: 'Landscape', range: '1536 - 1919', count: 16, margin: m_xl, gutter: 16, maxWidth: 1536, maxHeight: 960, maxElementWidth: 640 },
+            { canonicalName: 'LG' as const, name: 'LG', oldName: 'lg', key: 'lg' as const, platform: 'Desktop', display: 'LG', deviceType: 'Duo', orientation: 'Landscape', range: '801 - 1535', count: 12, margin: m_lg, gutter: 16, maxWidth: 1366, maxHeight: 768, maxElementWidth: 560 },
+            { canonicalName: 'MD' as const, name: 'MD', oldName: 'md', key: 'md' as const, platform: 'Tablet', display: 'MD', deviceType: 'Duo', orientation: 'Portrait', range: `${smWidth + 1} - 800`, count: 8, margin: 32, gutter: 16, maxWidth: 800, maxHeight: 1280, maxElementWidth: 480 },
+            { canonicalName: 'SM' as const, name: 'SM', oldName: 'sm', key: 'sm' as const, platform: 'Mobile', display: 'SM', deviceType: 'Default', orientation: smOrientation, range: `<= ${smWidth}`, count: 4, margin: smMargin, gutter: 16, maxWidth: smWidth, maxHeight: smHeight, maxElementWidth: smContentWidth }
+          ];
 
       // Parse user-defined custom MaxWidth / MinWidth / MaxHeight / MinHeight rules from Advanced Options
       type CustomSizeModeKey = 'sm' | 'md' | 'lg' | 'xl' | 'xxl';
@@ -3638,29 +3670,65 @@ export async function handleCreatePalette(msg: any): Promise<void> {
 
       // Create/Update layout variables with specific scopes and visibility
       const layoutVarsMap = {};
+      const layoutTypeAndVisibilitySpecs = isAppProject
+        ? [
+            { name: 'Display', type: 'STRING', oldName: ['display', 'Display', 'layout', 'Layout'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout display type (Default, Outer, Inner).' },
+            { name: 'DeviceType', type: 'STRING', oldName: ['deviceType', 'DeviceType', 'platform', 'Platform', 'platfform', 'Platfform'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout device type category (Default, Duo).' },
+            { name: 'Orientation', type: 'STRING', oldName: ['orientation', 'Orientation'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout screen orientation (Portrait, Landscape).' },
+            { name: 'Visibility/Default', type: 'BOOLEAN', oldName: ['visibility/default', 'Visibility/Default', 'isDefault', 'IsDefault'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Default device layout.' },
+            { name: 'Visibility/Duo', type: 'BOOLEAN', oldName: ['visibility/duo', 'Visibility/Duo', 'isDuo', 'IsDuo'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo device layouts.' },
+            { name: 'Visibility/Duo Outer Portrait', type: 'BOOLEAN', oldName: ['visibility/duoOuterPortrait', 'Visibility/DuoOuterPortrait', 'visibility/duo outer portrait', 'Visibility/Duo Outer Portrait'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Outer Portrait layout.' },
+            { name: 'Visibility/Duo Outer Landscape', type: 'BOOLEAN', oldName: ['visibility/duoOuterLandscape', 'Visibility/DuoOuterLandscape', 'visibility/duo outer landscape', 'Visibility/Duo Outer Landscape'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Outer Landscape layout.' },
+            { name: 'Visibility/Duo Inner Portrait', type: 'BOOLEAN', oldName: ['visibility/duoInnerPortrait', 'Visibility/DuoInnerPortrait', 'visibility/duo inner portrait', 'Visibility/Duo Inner Portrait'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Inner Portrait layout.' },
+            { name: 'Visibility/Duo Inner Landscape', type: 'BOOLEAN', oldName: ['visibility/duoInnerLandscape', 'Visibility/DuoInnerLandscape', 'visibility/duo inner landscape', 'Visibility/Duo Inner Landscape'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Inner Landscape layout.' }
+          ]
+        : [
+            { name: 'Layout', type: 'STRING', oldName: ['layout', 'Layout', 'display', 'Display'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout mode name identifier.' },
+            { name: 'Platform', type: 'STRING', oldName: ['platform', 'Platform', 'platfform', 'Platfform', 'deviceType', 'DeviceType'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout platform category (Mobile, Tablet, Desktop).' },
+            { name: 'Visibility/Mobile', type: 'BOOLEAN', oldName: ['visibility/mobile', 'Visibility/Mobile', 'isMobile', 'IsMobile', 'mobile', 'Mobile', 'Visible/Mobile', 'visible/mobile'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Mobile layout.' },
+            { name: 'Visibility/Tablet', type: 'BOOLEAN', oldName: ['visibility/tablet', 'Visibility/Tablet', 'isTablet', 'IsTablet', 'tablet', 'Tablet', 'Visible/Tablet', 'visible/tablet'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Tablet layout.' },
+            { name: 'Visibility/Desktop', type: 'BOOLEAN', oldName: ['visibility/desktop', 'Visibility/Desktop', 'isDesktop', 'IsDesktop', 'desktop', 'Desktop', 'Visible/Desktop', 'visible/desktop'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Desktop layout.' }
+          ];
       const varSpecs = [
-        { name: 'Layout', type: 'STRING', oldName: ['layout', 'Layout'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout mode name identifier.' },
-        { name: 'Platform', type: 'STRING', oldName: ['platform', 'Platform', 'platfform', 'Platfform'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout platform category (Mobile, Tablet, Desktop).' },
-        { name: 'Visibility/Mobile', type: 'BOOLEAN', oldName: ['visibility/mobile', 'Visibility/Mobile', 'isMobile', 'IsMobile', 'mobile', 'Mobile', 'Visible/Mobile', 'visible/mobile'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Mobile layout.' },
-        { name: 'Visibility/Tablet', type: 'BOOLEAN', oldName: ['visibility/tablet', 'Visibility/Tablet', 'isTablet', 'IsTablet', 'tablet', 'Tablet', 'Visible/Tablet', 'visible/tablet'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Tablet layout.' },
-        { name: 'Visibility/Desktop', type: 'BOOLEAN', oldName: ['visibility/desktop', 'Visibility/Desktop', 'isDesktop', 'IsDesktop', 'desktop', 'Desktop', 'Visible/Desktop', 'visible/desktop'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Desktop layout.' },
+        ...layoutTypeAndVisibilitySpecs,
         { name: 'Columns', type: 'FLOAT', oldName: ['columns', 'Columns'], hidden: true, scopes: [] },
         { name: 'Gutter', oldName: ['gutter', 'Gutter'], hidden: true, scopes: [] },
         { name: 'Margin', oldName: ['margin', 'Margin'], hidden: false, scopes: ['GAP'] },
         { name: 'MaxWidth/Screen', oldName: ['maxWidth/screen', 'MaxWidth/Screen'], hidden: false, scopes: ['WIDTH_HEIGHT']},
         { name: 'MaxHeight/Screen', oldName: ['maxHeight/screen', 'MaxHeight/Screen'], hidden: false, scopes: ['WIDTH_HEIGHT']},
+        ...(isAppProject ? [{ name: 'MaxWidth/System', oldName: ['maxWidth/system', 'MaxWidth/System'], hidden: false, scopes: ['WIDTH_HEIGHT'] }] : []),
         { name: 'MaxWidth/Content', oldName: ['maxWidth/content', 'MaxWidth/Content'], hidden: false, scopes: ['WIDTH_HEIGHT']},
         { name: 'MinWidth/Element', oldName: ['minWidth/element', 'MinWidth/Element'], hidden: false, scopes: ['WIDTH_HEIGHT']},
-        { name: 'MaxWidth/Element', oldName: ['maxWidth/element', 'MaxWidth/Element'], hidden: false, scopes: ['WIDTH_HEIGHT']},
+        ...(!isAppProject ? [{ name: 'MaxWidth/Element', oldName: ['maxWidth/element', 'MaxWidth/Element'], hidden: false, scopes: ['WIDTH_HEIGHT'] }] : []),
         ...customLayoutSizeSpecs,
-        ...responsiveGapDefs.map(def => ({
-          name: def.name,
-          type: 'FLOAT',
-          oldName: def.oldName,
-          hidden: false,
-          scopes: ['GAP'] as VariableScope[],
-          description: def.description
-        })),
+        ...(isAppProject
+          ? [
+              { name: 'Radius/Screen/TopLeft', type: 'FLOAT', oldName: ['radius/screen/topLeft', 'Radius/Screen/TopLeft'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Top-left corner radius of the screen frame.' },
+              { name: 'Radius/Screen/TopRight', type: 'FLOAT', oldName: ['radius/screen/topRight', 'Radius/Screen/TopRight'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Top-right corner radius of the screen frame.' },
+              { name: 'Radius/Screen/BottomRight', type: 'FLOAT', oldName: ['radius/screen/bottomRight', 'Radius/Screen/BottomRight'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Bottom-right corner radius of the screen frame.' },
+              { name: 'Radius/Screen/BottomLeft', type: 'FLOAT', oldName: ['radius/screen/bottomLeft', 'Radius/Screen/BottomLeft'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Bottom-left corner radius of the screen frame.' },
+              { name: 'Radius/Content/TopLeft', type: 'FLOAT', oldName: ['radius/content/topLeft', 'Radius/Content/TopLeft'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Top-left corner radius of the content frame.' },
+              { name: 'Radius/Content/TopRight', type: 'FLOAT', oldName: ['radius/content/topRight', 'Radius/Content/TopRight'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Top-right corner radius of the content frame.' },
+              { name: 'Radius/Content/BottomRight', type: 'FLOAT', oldName: ['radius/content/bottomRight', 'Radius/Content/BottomRight'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Bottom-right corner radius of the content frame.' },
+              { name: 'Radius/Content/BottomLeft', type: 'FLOAT', oldName: ['radius/content/bottomLeft', 'Radius/Content/BottomLeft'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Bottom-left corner radius of the content frame.' },
+              { name: 'Padding/Top/From/StatusBar', type: 'FLOAT', oldName: ['padding/top/from/statusBar', 'Padding/Top/From/StatusBar', 'padding/top/statusBar', 'Padding/Top/StatusBar', 'padding/screen/statusBar', 'Padding/Screen/StatusBar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Top padding offset from the status bar.' },
+              { name: 'Padding/Top/From/Appbar', type: 'FLOAT', oldName: ['padding/top/from/appbar', 'Padding/Top/From/Appbar', 'padding/top/from/appBar', 'Padding/Top/From/AppBar', 'padding/top/appbar', 'Padding/Top/Appbar', 'padding/top/appBar', 'Padding/Top/AppBar', 'padding/screen/appbar', 'Padding/Screen/Appbar', 'padding/screen/appBar', 'Padding/Screen/AppBar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Top padding offset from the app bar.' },
+              { name: 'Padding/Top/In/AppBar', type: 'FLOAT', oldName: ['padding/top/in/appBar', 'Padding/Top/In/AppBar', 'padding/top/in/appbar', 'Padding/Top/In/Appbar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Top padding inside the app bar.' },
+              { name: 'Padding/Bottom/In/AppBar', type: 'FLOAT', oldName: ['padding/bottom/in/appBar', 'Padding/Bottom/In/AppBar', 'padding/bottom/in/appbar', 'Padding/Bottom/In/Appbar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Bottom padding inside the app bar.' },
+              { name: 'Padding/Bottom/In/TabBar', type: 'FLOAT', oldName: ['padding/bottom/in/tabBar', 'Padding/Bottom/In/TabBar', 'padding/bottom/in/tabbar', 'Padding/Bottom/In/Tabbar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Bottom padding inside the tab bar.' },
+              { name: 'Padding/Right/From/VerticalBar', type: 'FLOAT', oldName: ['padding/right/from/verticalBar', 'Padding/Right/From/VerticalBar', 'padding/right/verticalBar', 'Padding/Right/VerticalBar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Right screen padding offset from the vertical bar.' },
+              { name: 'Padding/Right/In/TabBar', type: 'FLOAT', oldName: ['padding/right/in/tabBar', 'Padding/Right/In/TabBar', 'padding/right/in/tabbar', 'Padding/Right/In/Tabbar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Right padding inside the tab bar.' },
+              { name: 'MinHeight/Screen/AppBar', type: 'FLOAT', oldName: ['minHeight/screen/appBar', 'MinHeight/Screen/AppBar', 'minHeight/screen/screen/appBar', 'MinHeight/Screen/Screen/AppBar'], hidden: false, scopes: ['WIDTH_HEIGHT'] as VariableScope[], description: 'Minimum height for the screen app bar.' },
+              { name: 'MaxHeight/Element/Overlay', type: 'FLOAT', oldName: ['maxHeight/element/overlay', 'MaxHeight/Element/Overlay'], hidden: false, scopes: ['WIDTH_HEIGHT'] as VariableScope[], description: 'Maximum height for the element overlay.' }
+            ]
+          : responsiveGapDefs.map(def => ({
+              name: def.name,
+              type: 'FLOAT',
+              oldName: def.oldName,
+              hidden: false,
+              scopes: ['GAP'] as VariableScope[],
+              description: def.description
+            }))),
         { name: 'MinMax/ExtraSmall', oldName: ['min-max/extraSmall', 'MinMax/ExtraSmall', 'minMax/extraSmall'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
         { name: 'MinMax/Small', oldName: ['min-max/small', 'MinMax/Small', 'minMax/small'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
         { name: 'MinMax/Base', oldName: ['min-max/base', 'min-max/regular', 'MinMax/Base', 'minMax/base'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
@@ -3724,24 +3792,62 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         const modeId = layoutModesMap[conf.name] || layoutModesMap[conf.oldName];
         if (!modeId) continue;
 
-        if (layoutVarsMap['Layout']) {
-          smartSetValueForMode(layoutVarsMap['Layout'], modeId, conf.name);
-        }
+        if (isAppProject) {
+          if (layoutVarsMap['Display']) {
+            smartSetValueForMode(layoutVarsMap['Display'], modeId, conf.display);
+          }
 
-        if (layoutVarsMap['Platform']) {
-          smartSetValueForMode(layoutVarsMap['Platform'], modeId, conf.platform);
-        }
+          if (layoutVarsMap['DeviceType']) {
+            smartSetValueForMode(layoutVarsMap['DeviceType'], modeId, conf.deviceType);
+          }
 
-        if (layoutVarsMap['Visibility/Mobile']) {
-          smartSetValueForMode(layoutVarsMap['Visibility/Mobile'], modeId, conf.platform === 'Mobile');
-        }
+          if (layoutVarsMap['Orientation']) {
+            smartSetValueForMode(layoutVarsMap['Orientation'], modeId, conf.orientation);
+          }
 
-        if (layoutVarsMap['Visibility/Tablet']) {
-          smartSetValueForMode(layoutVarsMap['Visibility/Tablet'], modeId, conf.platform === 'Tablet');
-        }
+          if (layoutVarsMap['Visibility/Default']) {
+            smartSetValueForMode(layoutVarsMap['Visibility/Default'], modeId, conf.deviceType === 'Default');
+          }
 
-        if (layoutVarsMap['Visibility/Desktop']) {
-          smartSetValueForMode(layoutVarsMap['Visibility/Desktop'], modeId, conf.platform === 'Desktop');
+          if (layoutVarsMap['Visibility/Duo']) {
+            smartSetValueForMode(layoutVarsMap['Visibility/Duo'], modeId, conf.deviceType === 'Duo');
+          }
+
+          if (layoutVarsMap['Visibility/Duo Outer Portrait']) {
+            smartSetValueForMode(layoutVarsMap['Visibility/Duo Outer Portrait'], modeId, conf.name === 'Duo Outer Portrait');
+          }
+
+          if (layoutVarsMap['Visibility/Duo Outer Landscape']) {
+            smartSetValueForMode(layoutVarsMap['Visibility/Duo Outer Landscape'], modeId, conf.name === 'Duo Outer Landscape');
+          }
+
+          if (layoutVarsMap['Visibility/Duo Inner Portrait']) {
+            smartSetValueForMode(layoutVarsMap['Visibility/Duo Inner Portrait'], modeId, conf.name === 'Duo Inner Portrait');
+          }
+
+          if (layoutVarsMap['Visibility/Duo Inner Landscape']) {
+            smartSetValueForMode(layoutVarsMap['Visibility/Duo Inner Landscape'], modeId, conf.name === 'Duo Inner Landscape');
+          }
+        } else {
+          if (layoutVarsMap['Layout']) {
+            smartSetValueForMode(layoutVarsMap['Layout'], modeId, conf.name);
+          }
+
+          if (layoutVarsMap['Platform']) {
+            smartSetValueForMode(layoutVarsMap['Platform'], modeId, conf.platform);
+          }
+
+          if (layoutVarsMap['Visibility/Mobile']) {
+            smartSetValueForMode(layoutVarsMap['Visibility/Mobile'], modeId, conf.platform === 'Mobile');
+          }
+
+          if (layoutVarsMap['Visibility/Tablet']) {
+            smartSetValueForMode(layoutVarsMap['Visibility/Tablet'], modeId, conf.platform === 'Tablet');
+          }
+
+          if (layoutVarsMap['Visibility/Desktop']) {
+            smartSetValueForMode(layoutVarsMap['Visibility/Desktop'], modeId, conf.platform === 'Desktop');
+          }
         }
 
         smartSetValueForMode(layoutVarsMap['Columns'], modeId, conf.count);
@@ -3756,15 +3862,23 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         };
 
         const effectiveMaxWidth = getOverriddenSize('MaxWidth/Screen', conf.key, conf.maxWidth);
-        const maxWidthAlias = await resolveMetric(effectiveMaxWidth, null, null);
-        smartSetValueForMode(layoutVarsMap['MaxWidth/Screen'], modeId, maxWidthAlias ? { type: 'VARIABLE_ALIAS', id: maxWidthAlias } : effectiveMaxWidth);
+        smartSetValueForMode(layoutVarsMap['MaxWidth/Screen'], modeId, effectiveMaxWidth);
 
         const effectiveMaxHeight = getOverriddenSize('MaxHeight/Screen', conf.key, conf.maxHeight);
-        const maxHeightAlias = await resolveMetric(effectiveMaxHeight, null, null);
-        smartSetValueForMode(layoutVarsMap['MaxHeight/Screen'], modeId, maxHeightAlias ? { type: 'VARIABLE_ALIAS', id: maxHeightAlias } : effectiveMaxHeight);
+        smartSetValueForMode(layoutVarsMap['MaxHeight/Screen'], modeId, effectiveMaxHeight);
 
-        // MaxWidth/Content = screenmaxwidth - 2 * margin (unless explicitly overridden)
-        const defaultContentWidth = effectiveMaxWidth - 2 * conf.margin;
+        if (isAppProject && layoutVarsMap['MaxWidth/System']) {
+          const defaultSystemWidth = (conf as any).systemWidth !== undefined
+            ? (conf as any).systemWidth
+            : effectiveMaxWidth;
+          const effectiveSystemWidth = getOverriddenSize('MaxWidth/System', conf.key, defaultSystemWidth);
+          smartSetValueForMode(layoutVarsMap['MaxWidth/System'], modeId, effectiveSystemWidth);
+        }
+
+        // MaxWidth/Content = screenmaxwidth - 2 * margin (or explicit App contentWidth, unless overridden)
+        const defaultContentWidth = (isAppProject && (conf as any).contentWidth !== undefined)
+          ? (conf as any).contentWidth
+          : (effectiveMaxWidth - 2 * conf.margin);
         const effectiveContentWidth = getOverriddenSize('MaxWidth/Content', conf.key, defaultContentWidth);
         smartSetValueForMode(layoutVarsMap['MaxWidth/Content'], modeId, effectiveContentWidth);
 
@@ -3772,9 +3886,11 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         const effectiveMinElementWidth = getOverriddenSize('MinWidth/Element', conf.key, 328);
         smartSetValueForMode(layoutVarsMap['MinWidth/Element'], modeId, effectiveMinElementWidth);
 
-        // MaxWidth/Element scaling from sm to 2xl (unless overridden)
-        const effectiveMaxElementWidth = getOverriddenSize('MaxWidth/Element', conf.key, conf.maxElementWidth);
-        smartSetValueForMode(layoutVarsMap['MaxWidth/Element'], modeId, effectiveMaxElementWidth);
+        // MaxWidth/Element scaling from sm to 2xl (Web only, unless overridden)
+        if (!isAppProject && layoutVarsMap['MaxWidth/Element']) {
+          const effectiveMaxElementWidth = getOverriddenSize('MaxWidth/Element', conf.key, conf.maxElementWidth);
+          smartSetValueForMode(layoutVarsMap['MaxWidth/Element'], modeId, effectiveMaxElementWidth);
+        }
 
         // Populate custom MaxWidth/*, MinWidth/*, MaxHeight/*, MinHeight/* variables
         const orderedModeKeys: CustomSizeModeKey[] = ['sm', 'md', 'lg', 'xl', 'xxl'];
@@ -3805,8 +3921,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
             const finalVal = (resolved.isAuto && isWidthGroup)
               ? Math.min(resolved.value, effectiveContentWidth)
               : resolved.value;
-            const metricAlias = await resolveMetric(finalVal, null, null);
-            smartSetValueForMode(targetVar, modeId, metricAlias ? { type: 'VARIABLE_ALIAS', id: metricAlias } : finalVal);
+            smartSetValueForMode(targetVar, modeId, finalVal);
           }
         }
 
@@ -3830,19 +3945,46 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         smartSetValueForMode(layoutVarsMap['MinMax/Astronomical'], modeId, 120);
         smartSetValueForMode(layoutVarsMap['MinMax/Cosmic'], modeId, 128);
 
-        // Responsive Gap group aliased to Metrics -> Layout/*
-        const modeKey = conf.name as LayoutModeKey;
-        for (const def of responsiveGapDefs) {
-          const targetVar = layoutVarsMap[def.name];
-          const mapping = def.metricsByMode[modeKey];
-          if (!targetVar || !mapping) continue;
-          const metricVar = metricsVarsByName.get(mapping.metricName);
-          if (metricVar) {
-            smartSetValueForMode(targetVar, modeId, { type: 'VARIABLE_ALIAS', id: metricVar.id });
-          } else {
-            const presetCfg = (presetConfigs as Record<string, any>)[mapping.presetKey];
-            const fallbackVal = (presetCfg && (presetCfg[gapPreset]?.default ?? presetCfg.default?.default)) ?? 16;
-            smartSetValueForMode(targetVar, modeId, fallbackVal);
+        if (isAppProject) {
+          const sr = (conf as any).screenRadius;
+          if (sr) {
+            smartSetValueForMode(layoutVarsMap['Radius/Screen/TopLeft'], modeId, sr.topLeft);
+            smartSetValueForMode(layoutVarsMap['Radius/Screen/TopRight'], modeId, sr.topRight);
+            smartSetValueForMode(layoutVarsMap['Radius/Screen/BottomRight'], modeId, sr.bottomRight);
+            smartSetValueForMode(layoutVarsMap['Radius/Screen/BottomLeft'], modeId, sr.bottomLeft);
+
+            const isOuterLandscape = conf.canonicalName === 'LG';
+            const isInnerPortrait = conf.canonicalName === 'XL';
+            smartSetValueForMode(layoutVarsMap['Radius/Content/TopLeft'], modeId, isOuterLandscape ? 0 : sr.topLeft);
+            smartSetValueForMode(layoutVarsMap['Radius/Content/TopRight'], modeId, isOuterLandscape ? 0 : sr.topRight);
+            smartSetValueForMode(layoutVarsMap['Radius/Content/BottomRight'], modeId, (isOuterLandscape || isInnerPortrait) ? 0 : sr.bottomRight);
+            smartSetValueForMode(layoutVarsMap['Radius/Content/BottomLeft'], modeId, isOuterLandscape ? 32 : sr.bottomLeft);
+          }
+          const isDefaultMode = conf.canonicalName === 'SM';
+          smartSetValueForMode(layoutVarsMap['Padding/Top/From/StatusBar'], modeId, isDefaultMode ? 62 : 0);
+          smartSetValueForMode(layoutVarsMap['Padding/Top/From/Appbar'], modeId, isDefaultMode ? 126 : 84);
+          smartSetValueForMode(layoutVarsMap['Padding/Top/In/AppBar'], modeId, isDefaultMode ? 16 : 24);
+          smartSetValueForMode(layoutVarsMap['Padding/Bottom/In/AppBar'], modeId, isDefaultMode ? 16 : 12);
+          smartSetValueForMode(layoutVarsMap['Padding/Bottom/In/TabBar'], modeId, conf.canonicalName === 'LG' ? 80 : 32);
+          smartSetValueForMode(layoutVarsMap['Padding/Right/From/VerticalBar'], modeId, isDefaultMode ? 16 : 0);
+          smartSetValueForMode(layoutVarsMap['Padding/Right/In/TabBar'], modeId, isDefaultMode ? 0 : 10);
+          smartSetValueForMode(layoutVarsMap['MinHeight/Screen/AppBar'], modeId, isDefaultMode ? 56 : 84);
+          smartSetValueForMode(layoutVarsMap['MaxHeight/Element/Overlay'], modeId, isDefaultMode ? 126 : 84);
+        } else {
+          // Responsive Gap group aliased to Metrics -> Layout/*
+          const modeKey = conf.canonicalName as LayoutModeKey;
+          for (const def of responsiveGapDefs) {
+            const targetVar = layoutVarsMap[def.name];
+            const mapping = def.metricsByMode[modeKey];
+            if (!targetVar || !mapping) continue;
+            const metricVar = metricsVarsByName.get(mapping.metricName);
+            if (metricVar) {
+              smartSetValueForMode(targetVar, modeId, { type: 'VARIABLE_ALIAS', id: metricVar.id });
+            } else {
+              const presetCfg = (presetConfigs as Record<string, any>)[mapping.presetKey];
+              const fallbackVal = (presetCfg && (presetCfg[gapPreset]?.default ?? presetCfg.default?.default)) ?? 16;
+              smartSetValueForMode(targetVar, modeId, fallbackVal);
+            }
           }
         }
       }
@@ -3857,9 +3999,11 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         mainGridStyle = figma.createGridStyle();
         mainGridStyle.name = mainStyleName;
       }
-      mainGridStyle.description = "Main layout style. Responsive to Frame's layout mode (sm/md/lg/xl/2xl).";
+      mainGridStyle.description = isAppProject
+        ? "Main layout style. Responsive to Frame's layout mode (Default / Duo Outer Portrait / Duo Outer Landscape / Duo Inner Portrait / Duo Inner Landscape)."
+        : "Main layout style. Responsive to Frame's layout mode (sm/md/lg/xl/2xl).";
 
-      const xlConf = layoutConfigs.find(c => c.name === 'XL' || c.name === 'xl') || layoutConfigs[0];
+      const xlConf = layoutConfigs.find(c => c.key === 'xl') || layoutConfigs[0];
       let layoutGrid: any = {
         pattern: 'COLUMNS',
         alignment: 'STRETCH',

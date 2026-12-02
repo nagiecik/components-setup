@@ -72,85 +72,220 @@ export function ensureLayoutStringVariable(collections, allLocalVars) {
   if (!layoutCol) return;
 
   const vars = allLocalVars || [];
-  let layoutVar = vars.find(v => v.variableCollectionId === layoutCol.id && (v.name === 'Layout' || v.name === 'layout'));
-  if (!layoutVar) {
-    try {
-      layoutVar = figma.variables.createVariable('Layout', layoutCol, 'STRING');
-    } catch (e) {
-      return;
-    }
-  }
-  if (layoutVar) {
-    smartSetVariableMeta(layoutVar, {
-      description: "Layout mode name identifier.",
-      hiddenFromPublishing: false,
-      scopes: ['ALL_SCOPES']
-    });
-    for (const mode of layoutCol.modes) {
-      const modeName = formatModeName(mode.name);
-      smartSetValueForMode(layoutVar, mode.modeId, modeName);
-    }
-  }
+  const appModeNorms = new Set([
+    'default',
+    'duoouterportrait',
+    'duoouterlandscape',
+    'duoinnerportrait',
+    'duoinnerlandscape'
+  ]);
+  const isAppLayout =
+    layoutCol.modes.some(m => appModeNorms.has(normalizePathForMatch(m.name))) ||
+    vars.some(
+      v =>
+        v.variableCollectionId === layoutCol.id &&
+        !(v as any).removed &&
+        ['devicetype', 'display', 'orientation'].includes(normalizePathForMatch(v.name))
+    );
 
-  let platformVar = vars.find(v => v.variableCollectionId === layoutCol.id && (v.name === 'Platform' || v.name === 'platform' || v.name === 'Platfform' || v.name === 'platfform'));
-  if (!platformVar) {
-    try {
-      platformVar = figma.variables.createVariable('Platform', layoutCol, 'STRING');
-    } catch (e) {}
-  }
-  if (platformVar) {
-    if (platformVar.name !== 'Platform') platformVar.name = 'Platform';
-    smartSetVariableMeta(platformVar, {
-      description: "Layout platform category (Mobile, Tablet, Desktop).",
-      hiddenFromPublishing: false,
-      scopes: ['ALL_SCOPES']
-    });
-    const platformByMode = {
-      SM: 'Mobile',
-      MD: 'Tablet',
-      LG: 'Desktop',
-      XL: 'Desktop',
-      '2XL': 'Desktop'
-    };
-    for (const mode of layoutCol.modes) {
-      const modeKey = formatModeName(mode.name);
-      const platVal = platformByMode[modeKey] || 'Desktop';
-      smartSetValueForMode(platformVar, mode.modeId, platVal);
+  if (isAppLayout) {
+    let displayVar = vars.find(
+      v => v.variableCollectionId === layoutCol.id && (v.name === 'Display' || v.name === 'display')
+    );
+    if (!displayVar) {
+      const legacyLayoutVar = vars.find(
+        v => v.variableCollectionId === layoutCol.id && (v.name === 'Layout' || v.name === 'layout')
+      );
+      if (legacyLayoutVar) {
+        try {
+          legacyLayoutVar.name = 'Display';
+          displayVar = legacyLayoutVar;
+        } catch (e) {}
+      }
     }
-  }
-
-  // 3 booleans to control element visibility on mobile, tablet, and desktop
-  const visibilityDefinitions = [
-    {
-      name: 'Visibility/Mobile',
-      aliases: ['Visibility/Mobile', 'visibility/mobile', 'IsMobile', 'isMobile', 'Mobile', 'mobile', 'Visible/Mobile', 'visible/mobile'],
-      description: 'Element visibility on Mobile layout.',
-      check: (plat, mode) => plat === 'Mobile' || mode === 'SM'
-    },
-    {
-      name: 'Visibility/Tablet',
-      aliases: ['Visibility/Tablet', 'visibility/tablet', 'IsTablet', 'isTablet', 'Tablet', 'tablet', 'Visible/Tablet', 'visible/tablet'],
-      description: 'Element visibility on Tablet layout.',
-      check: (plat, mode) => plat === 'Tablet' || mode === 'MD'
-    },
-    {
-      name: 'Visibility/Desktop',
-      aliases: ['Visibility/Desktop', 'visibility/desktop', 'IsDesktop', 'isDesktop', 'Desktop', 'desktop', 'Visible/Desktop', 'visible/desktop'],
-      description: 'Element visibility on Desktop layout.',
-      check: (plat, mode) => plat === 'Desktop' || mode === 'LG' || mode === 'XL' || mode === '2XL'
-    }
-  ];
-
-  for (const def of visibilityDefinitions) {
-    let visVar = vars.find(v => v.variableCollectionId === layoutCol.id && def.aliases.includes(v.name));
-    if (!visVar) {
+    if (!displayVar) {
       try {
-        visVar = figma.variables.createVariable(def.name, layoutCol, 'BOOLEAN');
+        displayVar = figma.variables.createVariable('Display', layoutCol, 'STRING');
       } catch (e) {}
     }
-    if (visVar) {
-      smartSetVariableMeta(visVar, {
-        description: def.description,
+    if (displayVar) {
+      if (displayVar.name !== 'Display') displayVar.name = 'Display';
+      smartSetVariableMeta(displayVar, {
+        description: "Layout display type (Default, Outer, Inner).",
+        hiddenFromPublishing: false,
+        scopes: ['ALL_SCOPES']
+      });
+      for (const mode of layoutCol.modes) {
+        const modeNorm = normalizePathForMatch(mode.name);
+        const displayVal = modeNorm === 'default'
+          ? 'Default'
+          : (modeNorm.includes('inner') ? 'Inner' : 'Outer');
+        smartSetValueForMode(displayVar, mode.modeId, displayVal);
+      }
+    }
+
+    let deviceTypeVar = vars.find(
+      v => v.variableCollectionId === layoutCol.id && (v.name === 'DeviceType' || v.name === 'deviceType')
+    );
+    if (!deviceTypeVar) {
+      try {
+        deviceTypeVar = figma.variables.createVariable('DeviceType', layoutCol, 'STRING');
+      } catch (e) {}
+    }
+    if (deviceTypeVar) {
+      if (deviceTypeVar.name !== 'DeviceType') deviceTypeVar.name = 'DeviceType';
+      smartSetVariableMeta(deviceTypeVar, {
+        description: "Layout device type category (Default, Duo).",
+        hiddenFromPublishing: false,
+        scopes: ['ALL_SCOPES']
+      });
+      for (const mode of layoutCol.modes) {
+        const modeKey = formatModeName(mode.name);
+        const deviceVal = modeKey === 'Default' ? 'Default' : 'Duo';
+        smartSetValueForMode(deviceTypeVar, mode.modeId, deviceVal);
+      }
+    }
+
+    let orientationVar = vars.find(
+      v => v.variableCollectionId === layoutCol.id && (v.name === 'Orientation' || v.name === 'orientation')
+    );
+    if (!orientationVar) {
+      try {
+        orientationVar = figma.variables.createVariable('Orientation', layoutCol, 'STRING');
+      } catch (e) {}
+    }
+    if (orientationVar) {
+      if (orientationVar.name !== 'Orientation') orientationVar.name = 'Orientation';
+      smartSetVariableMeta(orientationVar, {
+        description: "Layout screen orientation (Portrait, Landscape).",
+        hiddenFromPublishing: false,
+        scopes: ['ALL_SCOPES']
+      });
+      const screenWVar = vars.find(v => v.variableCollectionId === layoutCol.id && normalizePathForMatch(v.name) === 'maxwidth/screen');
+      const screenHVar = vars.find(v => v.variableCollectionId === layoutCol.id && normalizePathForMatch(v.name) === 'maxheight/screen');
+      const resolveFloatVal = (v: any, mId: string): number | null => {
+        if (!v || !v.valuesByMode) return null;
+        let raw = v.valuesByMode[mId];
+        if (raw && typeof raw === 'object' && raw.type === 'VARIABLE_ALIAS') {
+          const aliased = vars.find(av => av.id === raw.id);
+          if (aliased && aliased.valuesByMode) raw = Object.values(aliased.valuesByMode)[0];
+        }
+        return typeof raw === 'number' ? raw : null;
+      };
+      for (const mode of layoutCol.modes) {
+        const modeNorm = normalizePathForMatch(mode.name);
+        let orientationVal = 'Default';
+        if (modeNorm === 'default') {
+          orientationVal = 'Default';
+        } else if (modeNorm.includes('landscape')) {
+          orientationVal = 'Landscape';
+        } else if (modeNorm.includes('portrait')) {
+          orientationVal = 'Portrait';
+        } else {
+          const w = resolveFloatVal(screenWVar, mode.modeId);
+          const h = resolveFloatVal(screenHVar, mode.modeId);
+          orientationVal = (w !== null && h !== null && w > h) ? 'Landscape' : 'Portrait';
+        }
+        smartSetValueForMode(orientationVar, mode.modeId, orientationVal);
+      }
+    }
+
+    const appVisibilityDefinitions = [
+      {
+        name: 'Visibility/Default',
+        aliases: ['Visibility/Default', 'visibility/default', 'IsDefault', 'isDefault'],
+        description: 'Element visibility on Default device layout.',
+        check: (deviceVal, modeNorm) => deviceVal === 'Default' || modeNorm === 'default'
+      },
+      {
+        name: 'Visibility/Duo',
+        aliases: ['Visibility/Duo', 'visibility/duo', 'IsDuo', 'isDuo'],
+        description: 'Element visibility on Duo device layouts.',
+        check: (deviceVal, modeNorm) => deviceVal === 'Duo' || modeNorm !== 'default'
+      },
+      {
+        name: 'Visibility/Duo Outer Portrait',
+        aliases: ['Visibility/Duo Outer Portrait', 'visibility/duo outer portrait', 'Visibility/DuoOuterPortrait', 'visibility/duoOuterPortrait'],
+        description: 'Element visibility on Duo Outer Portrait layout.',
+        check: (_deviceVal, modeNorm) => modeNorm === 'duoouterportrait'
+      },
+      {
+        name: 'Visibility/Duo Outer Landscape',
+        aliases: ['Visibility/Duo Outer Landscape', 'visibility/duo outer landscape', 'Visibility/DuoOuterLandscape', 'visibility/duoOuterLandscape'],
+        description: 'Element visibility on Duo Outer Landscape layout.',
+        check: (_deviceVal, modeNorm) => modeNorm === 'duoouterlandscape'
+      },
+      {
+        name: 'Visibility/Duo Inner Portrait',
+        aliases: ['Visibility/Duo Inner Portrait', 'visibility/duo inner portrait', 'Visibility/DuoInnerPortrait', 'visibility/duoInnerPortrait'],
+        description: 'Element visibility on Duo Inner Portrait layout.',
+        check: (_deviceVal, modeNorm) => modeNorm === 'duoinnerportrait'
+      },
+      {
+        name: 'Visibility/Duo Inner Landscape',
+        aliases: ['Visibility/Duo Inner Landscape', 'visibility/duo inner landscape', 'Visibility/DuoInnerLandscape', 'visibility/duoInnerLandscape'],
+        description: 'Element visibility on Duo Inner Landscape layout.',
+        check: (_deviceVal, modeNorm) => modeNorm === 'duoinnerlandscape'
+      }
+    ];
+
+    for (const def of appVisibilityDefinitions) {
+      let visVar = vars.find(
+        v =>
+          v.variableCollectionId === layoutCol.id &&
+          (def.aliases.includes(v.name) || normalizePathForMatch(v.name) === normalizePathForMatch(def.name))
+      );
+      if (!visVar) {
+        try {
+          visVar = figma.variables.createVariable(def.name, layoutCol, 'BOOLEAN');
+        } catch (e) {}
+      }
+      if (visVar) {
+        if (visVar.name !== def.name) visVar.name = def.name;
+        smartSetVariableMeta(visVar, {
+          description: def.description,
+          hiddenFromPublishing: false,
+          scopes: ['ALL_SCOPES']
+        });
+        for (const mode of layoutCol.modes) {
+          const modeKey = formatModeName(mode.name);
+          const modeNorm = normalizePathForMatch(mode.name);
+          const deviceVal = modeKey === 'Default' ? 'Default' : 'Duo';
+          smartSetValueForMode(visVar, mode.modeId, def.check(deviceVal, modeNorm));
+        }
+      }
+    }
+  } else {
+    let layoutVar = vars.find(v => v.variableCollectionId === layoutCol.id && (v.name === 'Layout' || v.name === 'layout'));
+    if (!layoutVar) {
+      try {
+        layoutVar = figma.variables.createVariable('Layout', layoutCol, 'STRING');
+      } catch (e) {
+        return;
+      }
+    }
+    if (layoutVar) {
+      smartSetVariableMeta(layoutVar, {
+        description: "Layout mode name identifier.",
+        hiddenFromPublishing: false,
+        scopes: ['ALL_SCOPES']
+      });
+      for (const mode of layoutCol.modes) {
+        const modeName = formatModeName(mode.name);
+        smartSetValueForMode(layoutVar, mode.modeId, modeName);
+      }
+    }
+
+    let platformVar = vars.find(v => v.variableCollectionId === layoutCol.id && (v.name === 'Platform' || v.name === 'platform' || v.name === 'Platfform' || v.name === 'platfform'));
+    if (!platformVar) {
+      try {
+        platformVar = figma.variables.createVariable('Platform', layoutCol, 'STRING');
+      } catch (e) {}
+    }
+    if (platformVar) {
+      if (platformVar.name !== 'Platform') platformVar.name = 'Platform';
+      smartSetVariableMeta(platformVar, {
+        description: "Layout platform category (Mobile, Tablet, Desktop).",
         hiddenFromPublishing: false,
         scopes: ['ALL_SCOPES']
       });
@@ -164,17 +299,67 @@ export function ensureLayoutStringVariable(collections, allLocalVars) {
       for (const mode of layoutCol.modes) {
         const modeKey = formatModeName(mode.name);
         const platVal = platformByMode[modeKey] || 'Desktop';
-        const isVisible = def.check(platVal, modeKey);
-        smartSetValueForMode(visVar, mode.modeId, isVisible);
+        smartSetValueForMode(platformVar, mode.modeId, platVal);
+      }
+    }
+
+    // 3 booleans to control element visibility on mobile, tablet, and desktop
+    const visibilityDefinitions = [
+      {
+        name: 'Visibility/Mobile',
+        aliases: ['Visibility/Mobile', 'visibility/mobile', 'IsMobile', 'isMobile', 'Mobile', 'mobile', 'Visible/Mobile', 'visible/mobile'],
+        description: 'Element visibility on Mobile layout.',
+        check: (plat, mode) => plat === 'Mobile' || mode === 'SM'
+      },
+      {
+        name: 'Visibility/Tablet',
+        aliases: ['Visibility/Tablet', 'visibility/tablet', 'IsTablet', 'isTablet', 'Tablet', 'tablet', 'Visible/Tablet', 'visible/tablet'],
+        description: 'Element visibility on Tablet layout.',
+        check: (plat, mode) => plat === 'Tablet' || mode === 'MD'
+      },
+      {
+        name: 'Visibility/Desktop',
+        aliases: ['Visibility/Desktop', 'visibility/desktop', 'IsDesktop', 'isDesktop', 'Desktop', 'desktop', 'Visible/Desktop', 'visible/desktop'],
+        description: 'Element visibility on Desktop layout.',
+        check: (plat, mode) => plat === 'Desktop' || mode === 'LG' || mode === 'XL' || mode === '2XL'
+      }
+    ];
+
+    for (const def of visibilityDefinitions) {
+      let visVar = vars.find(v => v.variableCollectionId === layoutCol.id && def.aliases.includes(v.name));
+      if (!visVar) {
+        try {
+          visVar = figma.variables.createVariable(def.name, layoutCol, 'BOOLEAN');
+        } catch (e) {}
+      }
+      if (visVar) {
+        smartSetVariableMeta(visVar, {
+          description: def.description,
+          hiddenFromPublishing: false,
+          scopes: ['ALL_SCOPES']
+        });
+        const platformByMode = {
+          SM: 'Mobile',
+          MD: 'Tablet',
+          LG: 'Desktop',
+          XL: 'Desktop',
+          '2XL': 'Desktop'
+        };
+        for (const mode of layoutCol.modes) {
+          const modeKey = formatModeName(mode.name);
+          const platVal = platformByMode[modeKey] || 'Desktop';
+          const isVisible = def.check(platVal, modeKey);
+          smartSetValueForMode(visVar, mode.modeId, isVisible);
+        }
       }
     }
   }
 
-  // Update MaxWidth/Content = screenmaxwidth - margin if present in existing collection
+  // Update MaxWidth/Content = screenmaxwidth - margin if present in existing Web collection
   const contentVar = vars.find(v => v.variableCollectionId === layoutCol.id && (v.name === 'MaxWidth/Content' || v.name === 'maxWidth/content'));
   const screenVar = vars.find(v => v.variableCollectionId === layoutCol.id && (v.name === 'MaxWidth/Screen' || v.name === 'maxWidth/screen'));
   const marginVar = vars.find(v => v.variableCollectionId === layoutCol.id && (v.name === 'Margin' || v.name === 'margin'));
-  if (contentVar && screenVar && marginVar) {
+  if (!isAppLayout && contentVar && screenVar && marginVar) {
     for (const mode of layoutCol.modes) {
       let screenVal = screenVar.valuesByMode ? screenVar.valuesByMode[mode.modeId] : undefined;
       let marginVal = marginVar.valuesByMode ? marginVar.valuesByMode[mode.modeId] : undefined;
@@ -193,7 +378,7 @@ export function ensureLayoutStringVariable(collections, allLocalVars) {
   }
 }
 
-export function ensureCollectionModes(collection, modeNames) {
+export function ensureCollectionModes(collection, modeNames, modeAliases?: Record<string, string[]>) {
   const formattedModeNames = (modeNames || []).map(formatModeName);
   const existingModes = collection.modes || [];
 
@@ -204,11 +389,18 @@ export function ensureCollectionModes(collection, modeNames) {
   for (let i = 0; i < formattedModeNames.length; i++) {
     const targetName = formattedModeNames[i];
     const targetNorm = targetName.toLowerCase();
+    const aliasList = (modeAliases && modeAliases[targetName]) || [];
+    const aliasNorms = new Set(aliasList.map(a => normalizePathForMatch(a)));
 
-    // Find an existing mode that matches targetName directly, via formatModeName, or case-insensitively
+    // Find an existing mode that matches targetName directly, via formatModeName, case-insensitively, or via explicit alias
     const match = existingModes.find(em =>
       !matchedModeIds.has(em.modeId) &&
-      (em.name === targetName || formatModeName(em.name) === targetName || em.name.toLowerCase() === targetNorm)
+      (
+        em.name === targetName ||
+        formatModeName(em.name) === targetName ||
+        em.name.toLowerCase() === targetNorm ||
+        aliasNorms.has(normalizePathForMatch(em.name))
+      )
     );
 
     if (match) {
