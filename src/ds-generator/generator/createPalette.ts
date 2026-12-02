@@ -3484,7 +3484,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       }
 
       const targetLayoutModeNames = isAppProject
-        ? ['Default', 'Duo Outer Portrait', 'Duo Outer Landscape', 'Duo Inner Portrait', 'Duo Inner Landscape']
+        ? ['Default', 'Duo Outer Portrait', 'Duo Outer Landscape', 'Duo Inner Portrait', 'Duo Inner Landscape', 'Duo Inner Square']
         : ['SM', 'MD', 'LG', 'XL', '2XL'];
       const layoutModeAliases: Record<string, string[]> = isAppProject
         ? {
@@ -3492,7 +3492,8 @@ export async function handleCreatePalette(msg: any): Promise<void> {
             'Duo Outer Portrait': ['MD'],
             'Duo Outer Landscape': ['LG'],
             'Duo Inner Portrait': ['XL'],
-            'Duo Inner Landscape': ['2XL', 'XXL']
+            'Duo Inner Landscape': ['2XL', 'XXL'],
+            'Duo Inner Square': []
           }
         : {
             SM: ['Default'],
@@ -3527,6 +3528,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       const appMargin = 16;
       const layoutConfigs = isAppProject
         ? [
+            { canonicalName: 'SQUARE' as const, name: 'Duo Inner Square', oldName: 'square', key: 'square' as const, platform: 'Desktop', display: 'Inner', deviceType: 'Duo', orientation: 'Landscape', range: '951 x 951', count: 12, margin: appMargin, gutter: 16, maxWidth: 951, maxHeight: 951, systemWidth: 867, contentWidth: 867, maxElementWidth: 560, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
             { canonicalName: '2XL' as const, name: 'Duo Inner Landscape', oldName: '2xl', key: 'xxl' as const, platform: 'Desktop', display: 'Inner', deviceType: 'Duo', orientation: 'Landscape', range: '951 x 669', count: 12, margin: appMargin, gutter: 16, maxWidth: 951, maxHeight: 669, systemWidth: 867, contentWidth: 867, maxElementWidth: 560, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
             { canonicalName: 'XL' as const, name: 'Duo Inner Portrait', oldName: 'xl', key: 'xl' as const, platform: 'Desktop', display: 'Inner', deviceType: 'Duo', orientation: 'Portrait', range: '669 x 951', count: 8, margin: appMargin, gutter: 16, maxWidth: 669, maxHeight: 951, systemWidth: 541, contentWidth: 585, maxElementWidth: 480, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
             { canonicalName: 'LG' as const, name: 'Duo Outer Landscape', oldName: 'lg', key: 'lg' as const, platform: 'Desktop', display: 'Outer', deviceType: 'Duo', orientation: 'Landscape', range: '678 x 466', count: 8, margin: appMargin, gutter: 16, maxWidth: 678, maxHeight: 466, systemWidth: 550, contentWidth: 594, maxElementWidth: 480, screenRadius: { topLeft: 0, topRight: 0, bottomRight: 32, bottomLeft: 32 } },
@@ -3542,7 +3544,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           ];
 
       // Parse user-defined custom MaxWidth / MinWidth / MaxHeight / MinHeight rules from Advanced Options
-      type CustomSizeModeKey = 'sm' | 'md' | 'lg' | 'xl' | 'xxl';
+      type CustomSizeModeKey = 'sm' | 'md' | 'lg' | 'xl' | 'xxl' | 'square';
       interface NormalizedCustomLayoutSize {
         varName: string;
         group: 'MaxWidth' | 'MinWidth' | 'MaxHeight' | 'MinHeight';
@@ -3563,7 +3565,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           if (!group || !cleanName) continue;
 
           const rawValues: Partial<Record<CustomSizeModeKey, number>> = {};
-          const keys: CustomSizeModeKey[] = ['sm', 'md', 'lg', 'xl', 'xxl'];
+          const keys: CustomSizeModeKey[] = ['sm', 'md', 'lg', 'xl', 'xxl', 'square'];
           for (const k of keys) {
             if (entry[k] !== undefined && entry[k] !== null && entry[k] !== '') {
               const parsedVal = parseFloat(String(entry[k]));
@@ -3668,9 +3670,18 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         }
       ];
 
+      interface LayoutVarSpec {
+        name: string;
+        type?: string;
+        oldName: string | string[];
+        hidden: boolean;
+        scopes: VariableScope[];
+        description?: string;
+      }
+
       // Create/Update layout variables with specific scopes and visibility
       const layoutVarsMap = {};
-      const layoutTypeAndVisibilitySpecs = isAppProject
+      const layoutTypeAndVisibilitySpecs: LayoutVarSpec[] = isAppProject
         ? [
             { name: 'Display', type: 'STRING', oldName: ['display', 'Display', 'layout', 'Layout'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout display type (Default, Outer, Inner).' },
             { name: 'DeviceType', type: 'STRING', oldName: ['deviceType', 'DeviceType', 'platform', 'Platform', 'platfform', 'Platfform'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout device type category (Default, Duo).' },
@@ -3680,7 +3691,8 @@ export async function handleCreatePalette(msg: any): Promise<void> {
             { name: 'Visibility/Duo Outer Portrait', type: 'BOOLEAN', oldName: ['visibility/duoOuterPortrait', 'Visibility/DuoOuterPortrait', 'visibility/duo outer portrait', 'Visibility/Duo Outer Portrait'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Outer Portrait layout.' },
             { name: 'Visibility/Duo Outer Landscape', type: 'BOOLEAN', oldName: ['visibility/duoOuterLandscape', 'Visibility/DuoOuterLandscape', 'visibility/duo outer landscape', 'Visibility/Duo Outer Landscape'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Outer Landscape layout.' },
             { name: 'Visibility/Duo Inner Portrait', type: 'BOOLEAN', oldName: ['visibility/duoInnerPortrait', 'Visibility/DuoInnerPortrait', 'visibility/duo inner portrait', 'Visibility/Duo Inner Portrait'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Inner Portrait layout.' },
-            { name: 'Visibility/Duo Inner Landscape', type: 'BOOLEAN', oldName: ['visibility/duoInnerLandscape', 'Visibility/DuoInnerLandscape', 'visibility/duo inner landscape', 'Visibility/Duo Inner Landscape'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Inner Landscape layout.' }
+            { name: 'Visibility/Duo Inner Landscape', type: 'BOOLEAN', oldName: ['visibility/duoInnerLandscape', 'Visibility/DuoInnerLandscape', 'visibility/duo inner landscape', 'Visibility/Duo Inner Landscape'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Inner Landscape layout.' },
+            { name: 'Visibility/Duo Inner Square', type: 'BOOLEAN', oldName: ['visibility/duoInnerSquare', 'Visibility/DuoInnerSquare', 'visibility/duo inner square', 'Visibility/Duo Inner Square'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Inner Square layout.' }
           ]
         : [
             { name: 'Layout', type: 'STRING', oldName: ['layout', 'Layout', 'display', 'Display'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout mode name identifier.' },
@@ -3689,17 +3701,17 @@ export async function handleCreatePalette(msg: any): Promise<void> {
             { name: 'Visibility/Tablet', type: 'BOOLEAN', oldName: ['visibility/tablet', 'Visibility/Tablet', 'isTablet', 'IsTablet', 'tablet', 'Tablet', 'Visible/Tablet', 'visible/tablet'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Tablet layout.' },
             { name: 'Visibility/Desktop', type: 'BOOLEAN', oldName: ['visibility/desktop', 'Visibility/Desktop', 'isDesktop', 'IsDesktop', 'desktop', 'Desktop', 'Visible/Desktop', 'visible/desktop'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Desktop layout.' }
           ];
-      const varSpecs = [
+      const varSpecs: LayoutVarSpec[] = [
         ...layoutTypeAndVisibilitySpecs,
         { name: 'Columns', type: 'FLOAT', oldName: ['columns', 'Columns'], hidden: true, scopes: [] },
         { name: 'Gutter', oldName: ['gutter', 'Gutter'], hidden: true, scopes: [] },
         { name: 'Margin', oldName: ['margin', 'Margin'], hidden: false, scopes: ['GAP'] },
         { name: 'MaxWidth/Screen', oldName: ['maxWidth/screen', 'MaxWidth/Screen'], hidden: false, scopes: ['WIDTH_HEIGHT']},
         { name: 'MaxHeight/Screen', oldName: ['maxHeight/screen', 'MaxHeight/Screen'], hidden: false, scopes: ['WIDTH_HEIGHT']},
-        ...(isAppProject ? [{ name: 'MaxWidth/System', oldName: ['maxWidth/system', 'MaxWidth/System'], hidden: false, scopes: ['WIDTH_HEIGHT'] }] : []),
+        ...(isAppProject ? [{ name: 'MaxWidth/System', oldName: ['maxWidth/system', 'MaxWidth/System'], hidden: false, scopes: ['WIDTH_HEIGHT'] as VariableScope[] }] : []),
         { name: 'MaxWidth/Content', oldName: ['maxWidth/content', 'MaxWidth/Content'], hidden: false, scopes: ['WIDTH_HEIGHT']},
         { name: 'MinWidth/Element', oldName: ['minWidth/element', 'MinWidth/Element'], hidden: false, scopes: ['WIDTH_HEIGHT']},
-        ...(!isAppProject ? [{ name: 'MaxWidth/Element', oldName: ['maxWidth/element', 'MaxWidth/Element'], hidden: false, scopes: ['WIDTH_HEIGHT'] }] : []),
+        ...(!isAppProject ? [{ name: 'MaxWidth/Element', oldName: ['maxWidth/element', 'MaxWidth/Element'], hidden: false, scopes: ['WIDTH_HEIGHT'] as VariableScope[] }] : []),
         ...customLayoutSizeSpecs,
         ...(isAppProject
           ? [
@@ -3828,6 +3840,10 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           if (layoutVarsMap['Visibility/Duo Inner Landscape']) {
             smartSetValueForMode(layoutVarsMap['Visibility/Duo Inner Landscape'], modeId, conf.name === 'Duo Inner Landscape');
           }
+
+          if (layoutVarsMap['Visibility/Duo Inner Square']) {
+            smartSetValueForMode(layoutVarsMap['Visibility/Duo Inner Square'], modeId, conf.name === 'Duo Inner Square');
+          }
         } else {
           if (layoutVarsMap['Layout']) {
             smartSetValueForMode(layoutVarsMap['Layout'], modeId, conf.name);
@@ -3893,7 +3909,9 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         }
 
         // Populate custom MaxWidth/*, MinWidth/*, MaxHeight/*, MinHeight/* variables
-        const orderedModeKeys: CustomSizeModeKey[] = ['sm', 'md', 'lg', 'xl', 'xxl'];
+        const orderedModeKeys: CustomSizeModeKey[] = isAppProject
+          ? ['sm', 'md', 'lg', 'xl', 'xxl', 'square']
+          : ['sm', 'md', 'lg', 'xl', 'xxl'];
         const resolveCustomModeVal = (
           entry: NormalizedCustomLayoutSize,
           key: CustomSizeModeKey
@@ -3955,9 +3973,10 @@ export async function handleCreatePalette(msg: any): Promise<void> {
 
             const isOuterLandscape = conf.canonicalName === 'LG';
             const isInnerPortrait = conf.canonicalName === 'XL';
+            const isInnerLandscapeOrSquare = conf.canonicalName === '2XL' || conf.canonicalName === 'SQUARE';
             smartSetValueForMode(layoutVarsMap['Radius/Content/TopLeft'], modeId, isOuterLandscape ? 0 : sr.topLeft);
-            smartSetValueForMode(layoutVarsMap['Radius/Content/TopRight'], modeId, isOuterLandscape ? 0 : sr.topRight);
-            smartSetValueForMode(layoutVarsMap['Radius/Content/BottomRight'], modeId, (isOuterLandscape || isInnerPortrait) ? 0 : sr.bottomRight);
+            smartSetValueForMode(layoutVarsMap['Radius/Content/TopRight'], modeId, (isOuterLandscape || isInnerLandscapeOrSquare) ? 0 : sr.topRight);
+            smartSetValueForMode(layoutVarsMap['Radius/Content/BottomRight'], modeId, (isOuterLandscape || isInnerPortrait || isInnerLandscapeOrSquare) ? 0 : sr.bottomRight);
             smartSetValueForMode(layoutVarsMap['Radius/Content/BottomLeft'], modeId, isOuterLandscape ? 32 : sr.bottomLeft);
           }
           const isDefaultMode = conf.canonicalName === 'SM';
@@ -4000,7 +4019,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         mainGridStyle.name = mainStyleName;
       }
       mainGridStyle.description = isAppProject
-        ? "Main layout style. Responsive to Frame's layout mode (Default / Duo Outer Portrait / Duo Outer Landscape / Duo Inner Portrait / Duo Inner Landscape)."
+        ? "Main layout style. Responsive to Frame's layout mode (Default / Duo Outer Portrait / Duo Outer Landscape / Duo Inner Portrait / Duo Inner Landscape / Duo Inner Square)."
         : "Main layout style. Responsive to Frame's layout mode (sm/md/lg/xl/2xl).";
 
       const xlConf = layoutConfigs.find(c => c.key === 'xl') || layoutConfigs[0];

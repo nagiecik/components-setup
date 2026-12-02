@@ -77,7 +77,8 @@ export function ensureLayoutStringVariable(collections, allLocalVars) {
     'duoouterportrait',
     'duoouterlandscape',
     'duoinnerportrait',
-    'duoinnerlandscape'
+    'duoinnerlandscape',
+    'duoinnersquare'
   ]);
   const isAppLayout =
     layoutCol.modes.some(m => appModeNorms.has(normalizePathForMatch(m.name))) ||
@@ -177,7 +178,7 @@ export function ensureLayoutStringVariable(collections, allLocalVars) {
         let orientationVal = 'Default';
         if (modeNorm === 'default') {
           orientationVal = 'Default';
-        } else if (modeNorm.includes('landscape')) {
+        } else if (modeNorm.includes('landscape') || modeNorm.includes('square')) {
           orientationVal = 'Landscape';
         } else if (modeNorm.includes('portrait')) {
           orientationVal = 'Portrait';
@@ -226,6 +227,12 @@ export function ensureLayoutStringVariable(collections, allLocalVars) {
         aliases: ['Visibility/Duo Inner Landscape', 'visibility/duo inner landscape', 'Visibility/DuoInnerLandscape', 'visibility/duoInnerLandscape'],
         description: 'Element visibility on Duo Inner Landscape layout.',
         check: (_deviceVal, modeNorm) => modeNorm === 'duoinnerlandscape'
+      },
+      {
+        name: 'Visibility/Duo Inner Square',
+        aliases: ['Visibility/Duo Inner Square', 'visibility/duo inner square', 'Visibility/DuoInnerSquare', 'visibility/duoInnerSquare'],
+        description: 'Element visibility on Duo Inner Square layout.',
+        check: (_deviceVal, modeNorm) => modeNorm === 'duoinnersquare'
       }
     ];
 

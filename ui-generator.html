@@ -1194,6 +1194,10 @@
       gap: 6px;
     }
 
+    .layout-size-modes-grid.is-app {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
     .layout-size-modes-grid .field-stack {
       min-width: 0;
     }
@@ -2936,17 +2940,18 @@
       header.appendChild(delBtn);
       card.appendChild(header);
 
-      const grid = document.createElement('div');
-      grid.className = 'layout-size-modes-grid';
-
       const isAppProject = (document.getElementById('project-type')?.value || 'web') === 'app';
+      const grid = document.createElement('div');
+      grid.className = isAppProject ? 'layout-size-modes-grid is-app' : 'layout-size-modes-grid';
+
       const modes = isAppProject
         ? [
             { key: 'sm', label: 'Default' },
             { key: 'md', label: 'Outer P.' },
             { key: 'lg', label: 'Outer L.' },
             { key: 'xl', label: 'Inner P.' },
-            { key: 'xxl', label: 'Inner L.' }
+            { key: 'xxl', label: 'Inner L.' },
+            { key: 'square', label: 'Inner Sq.' }
           ]
         : [
             { key: 'sm', label: 'SM' },
@@ -3030,7 +3035,8 @@
           md: null,
           lg: null,
           xl: null,
-          xxl: null
+          xxl: null,
+          square: null
         });
         renderAllCustomLayoutSizes();
       });
@@ -3734,9 +3740,10 @@
           md: cs.md !== undefined && cs.md !== null && cs.md !== '' ? Number(cs.md) : null,
           lg: cs.lg !== undefined && cs.lg !== null && cs.lg !== '' ? Number(cs.lg) : null,
           xl: cs.xl !== undefined && cs.xl !== null && cs.xl !== '' ? Number(cs.xl) : null,
-          xxl: cs.xxl !== undefined && cs.xxl !== null && cs.xxl !== '' ? Number(cs.xxl) : null
+          xxl: cs.xxl !== undefined && cs.xxl !== null && cs.xxl !== '' ? Number(cs.xxl) : null,
+          square: cs.square !== undefined && cs.square !== null && cs.square !== '' ? Number(cs.square) : null
         }))
-        .filter(cs => cs.name && [cs.sm, cs.md, cs.lg, cs.xl, cs.xxl].some(v => typeof v === 'number' && !isNaN(v)));
+        .filter(cs => cs.name && [cs.sm, cs.md, cs.lg, cs.xl, cs.xxl, cs.square].some(v => typeof v === 'number' && !isNaN(v)));
 
       const customColorsPayload = customColorsList.map(cc => ({
         name: (cc.name || 'custom').trim(),

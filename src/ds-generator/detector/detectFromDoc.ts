@@ -225,7 +225,8 @@ export async function detectTypographyFromDocument(): Promise<Record<string, any
         'duoouterportrait',
         'duoouterlandscape',
         'duoinnerportrait',
-        'duoinnerlandscape'
+        'duoinnerlandscape',
+        'duoinnersquare'
       ]);
       const hasAppMode = layoutCol.modes.some(m => appModeNorms.has(normalizePathForMatch(m.name)));
       const hasAppVar = allLocalVars.some(
@@ -295,6 +296,7 @@ export async function detectTypographyFromDocument(): Promise<Record<string, any
       const lgId = modeIdFor(['lg', 'duoouterlandscape']);
       const xlId = modeIdFor(['xl', 'duoinnerportrait']);
       const xxlId = modeIdFor(['2xl', 'xxl', 'duoinnerlandscape']);
+      const squareId = modeIdFor(['duoinnersquare']);
       const resolveNumVal = (v: Variable, mId: string | null): number | null => {
         if (!mId) return null;
         const raw: any = v.valuesByMode[mId];
@@ -335,7 +337,8 @@ export async function detectTypographyFromDocument(): Promise<Record<string, any
           md: resolveNumVal(lv, mdId),
           lg: resolveNumVal(lv, lgId),
           xl: resolveNumVal(lv, xlId),
-          xxl: resolveNumVal(lv, xxlId)
+          xxl: resolveNumVal(lv, xxlId),
+          square: resolveNumVal(lv, squareId)
         });
       }
       if (detectedCustomSizes.length > 0) {

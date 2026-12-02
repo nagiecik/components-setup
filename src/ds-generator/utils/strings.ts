@@ -53,7 +53,8 @@ const PRESERVED_MODE_NAMES: Record<string, string> = {
   duoouterportrait: 'Duo Outer Portrait',
   duoouterlandscape: 'Duo Outer Landscape',
   duoinnerportrait: 'Duo Inner Portrait',
-  duoinnerlandscape: 'Duo Inner Landscape'
+  duoinnerlandscape: 'Duo Inner Landscape',
+  duoinnersquare: 'Duo Inner Square'
 };
 
 export function formatModeName(modeName) {

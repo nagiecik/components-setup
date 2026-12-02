@@ -21623,7 +21623,8 @@ ${usageJsx}
     duoouterportrait: "Duo Outer Portrait",
     duoouterlandscape: "Duo Outer Landscape",
     duoinnerportrait: "Duo Inner Portrait",
-    duoinnerlandscape: "Duo Inner Landscape"
+    duoinnerlandscape: "Duo Inner Landscape",
+    duoinnersquare: "Duo Inner Square"
   };
   function formatModeName(modeName) {
     if (!modeName && modeName !== 0) return "";
@@ -21718,7 +21719,8 @@ ${usageJsx}
       "duoouterportrait",
       "duoouterlandscape",
       "duoinnerportrait",
-      "duoinnerlandscape"
+      "duoinnerlandscape",
+      "duoinnersquare"
     ]);
     const isAppLayout = layoutCol.modes.some((m) => appModeNorms.has(normalizePathForMatch(m.name))) || vars.some(
       (v) => v.variableCollectionId === layoutCol.id && !v.removed && ["devicetype", "display", "orientation"].includes(normalizePathForMatch(v.name))
@@ -21812,7 +21814,7 @@ ${usageJsx}
           let orientationVal = "Default";
           if (modeNorm === "default") {
             orientationVal = "Default";
-          } else if (modeNorm.includes("landscape")) {
+          } else if (modeNorm.includes("landscape") || modeNorm.includes("square")) {
             orientationVal = "Landscape";
           } else if (modeNorm.includes("portrait")) {
             orientationVal = "Portrait";
@@ -21860,6 +21862,12 @@ ${usageJsx}
           aliases: ["Visibility/Duo Inner Landscape", "visibility/duo inner landscape", "Visibility/DuoInnerLandscape", "visibility/duoInnerLandscape"],
           description: "Element visibility on Duo Inner Landscape layout.",
           check: (_deviceVal, modeNorm) => modeNorm === "duoinnerlandscape"
+        },
+        {
+          name: "Visibility/Duo Inner Square",
+          aliases: ["Visibility/Duo Inner Square", "visibility/duo inner square", "Visibility/DuoInnerSquare", "visibility/duoInnerSquare"],
+          description: "Element visibility on Duo Inner Square layout.",
+          check: (_deviceVal, modeNorm) => modeNorm === "duoinnersquare"
         }
       ];
       for (const def of appVisibilityDefinitions) {
@@ -22795,7 +22803,8 @@ ${usageJsx}
           "duoouterportrait",
           "duoouterlandscape",
           "duoinnerportrait",
-          "duoinnerlandscape"
+          "duoinnerlandscape",
+          "duoinnersquare"
         ]);
         const hasAppMode = layoutCol.modes.some((m) => appModeNorms.has(normalizePathForMatch(m.name)));
         const hasAppVar = allLocalVars.some(
@@ -22856,6 +22865,7 @@ ${usageJsx}
         const lgId = modeIdFor(["lg", "duoouterlandscape"]);
         const xlId = modeIdFor(["xl", "duoinnerportrait"]);
         const xxlId = modeIdFor(["2xl", "xxl", "duoinnerlandscape"]);
+        const squareId = modeIdFor(["duoinnersquare"]);
         const resolveNumVal = (v, mId) => {
           if (!mId) return null;
           const raw = v.valuesByMode[mId];
@@ -22895,7 +22905,8 @@ ${usageJsx}
             md: resolveNumVal(lv, mdId),
             lg: resolveNumVal(lv, lgId),
             xl: resolveNumVal(lv, xlId),
-            xxl: resolveNumVal(lv, xxlId)
+            xxl: resolveNumVal(lv, xxlId),
+            square: resolveNumVal(lv, squareId)
           });
         }
         if (detectedCustomSizes.length > 0) {
@@ -26615,13 +26626,14 @@ ${usageJsx}
       } else {
         layoutCollection = figma.variables.createVariableCollection(layoutColName);
       }
-      const targetLayoutModeNames = isAppProject ? ["Default", "Duo Outer Portrait", "Duo Outer Landscape", "Duo Inner Portrait", "Duo Inner Landscape"] : ["SM", "MD", "LG", "XL", "2XL"];
+      const targetLayoutModeNames = isAppProject ? ["Default", "Duo Outer Portrait", "Duo Outer Landscape", "Duo Inner Portrait", "Duo Inner Landscape", "Duo Inner Square"] : ["SM", "MD", "LG", "XL", "2XL"];
       const layoutModeAliases = isAppProject ? {
         Default: ["SM"],
         "Duo Outer Portrait": ["MD"],
         "Duo Outer Landscape": ["LG"],
         "Duo Inner Portrait": ["XL"],
-        "Duo Inner Landscape": ["2XL", "XXL"]
+        "Duo Inner Landscape": ["2XL", "XXL"],
+        "Duo Inner Square": []
       } : {
         SM: ["Default"],
         MD: ["Duo Outer Portrait"],
@@ -26648,6 +26660,7 @@ ${usageJsx}
       const smOrientation = smWidth > smHeight ? "Landscape" : "Portrait";
       const appMargin = 16;
       const layoutConfigs = isAppProject ? [
+        { canonicalName: "SQUARE", name: "Duo Inner Square", oldName: "square", key: "square", platform: "Desktop", display: "Inner", deviceType: "Duo", orientation: "Landscape", range: "951 x 951", count: 12, margin: appMargin, gutter: 16, maxWidth: 951, maxHeight: 951, systemWidth: 867, contentWidth: 867, maxElementWidth: 560, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
         { canonicalName: "2XL", name: "Duo Inner Landscape", oldName: "2xl", key: "xxl", platform: "Desktop", display: "Inner", deviceType: "Duo", orientation: "Landscape", range: "951 x 669", count: 12, margin: appMargin, gutter: 16, maxWidth: 951, maxHeight: 669, systemWidth: 867, contentWidth: 867, maxElementWidth: 560, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
         { canonicalName: "XL", name: "Duo Inner Portrait", oldName: "xl", key: "xl", platform: "Desktop", display: "Inner", deviceType: "Duo", orientation: "Portrait", range: "669 x 951", count: 8, margin: appMargin, gutter: 16, maxWidth: 669, maxHeight: 951, systemWidth: 541, contentWidth: 585, maxElementWidth: 480, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
         { canonicalName: "LG", name: "Duo Outer Landscape", oldName: "lg", key: "lg", platform: "Desktop", display: "Outer", deviceType: "Duo", orientation: "Landscape", range: "678 x 466", count: 8, margin: appMargin, gutter: 16, maxWidth: 678, maxHeight: 466, systemWidth: 550, contentWidth: 594, maxElementWidth: 480, screenRadius: { topLeft: 0, topRight: 0, bottomRight: 32, bottomLeft: 32 } },
@@ -26674,7 +26687,7 @@ ${usageJsx}
           const cleanName = toPascalCase3(String(entry.name || "").trim());
           if (!group || !cleanName) continue;
           const rawValues = {};
-          const keys = ["sm", "md", "lg", "xl", "xxl"];
+          const keys = ["sm", "md", "lg", "xl", "xxl", "square"];
           for (const k of keys) {
             if (entry[k] !== void 0 && entry[k] !== null && entry[k] !== "") {
               const parsedVal = parseFloat(String(entry[k]));
@@ -26776,7 +26789,8 @@ ${usageJsx}
         { name: "Visibility/Duo Outer Portrait", type: "BOOLEAN", oldName: ["visibility/duoOuterPortrait", "Visibility/DuoOuterPortrait", "visibility/duo outer portrait", "Visibility/Duo Outer Portrait"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo Outer Portrait layout." },
         { name: "Visibility/Duo Outer Landscape", type: "BOOLEAN", oldName: ["visibility/duoOuterLandscape", "Visibility/DuoOuterLandscape", "visibility/duo outer landscape", "Visibility/Duo Outer Landscape"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo Outer Landscape layout." },
         { name: "Visibility/Duo Inner Portrait", type: "BOOLEAN", oldName: ["visibility/duoInnerPortrait", "Visibility/DuoInnerPortrait", "visibility/duo inner portrait", "Visibility/Duo Inner Portrait"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo Inner Portrait layout." },
-        { name: "Visibility/Duo Inner Landscape", type: "BOOLEAN", oldName: ["visibility/duoInnerLandscape", "Visibility/DuoInnerLandscape", "visibility/duo inner landscape", "Visibility/Duo Inner Landscape"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo Inner Landscape layout." }
+        { name: "Visibility/Duo Inner Landscape", type: "BOOLEAN", oldName: ["visibility/duoInnerLandscape", "Visibility/DuoInnerLandscape", "visibility/duo inner landscape", "Visibility/Duo Inner Landscape"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo Inner Landscape layout." },
+        { name: "Visibility/Duo Inner Square", type: "BOOLEAN", oldName: ["visibility/duoInnerSquare", "Visibility/DuoInnerSquare", "visibility/duo inner square", "Visibility/Duo Inner Square"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo Inner Square layout." }
       ] : [
         { name: "Layout", type: "STRING", oldName: ["layout", "Layout", "display", "Display"], hidden: false, scopes: ["ALL_SCOPES"], description: "Layout mode name identifier." },
         { name: "Platform", type: "STRING", oldName: ["platform", "Platform", "platfform", "Platfform", "deviceType", "DeviceType"], hidden: false, scopes: ["ALL_SCOPES"], description: "Layout platform category (Mobile, Tablet, Desktop)." },
@@ -26903,6 +26917,9 @@ ${usageJsx}
           if (layoutVarsMap["Visibility/Duo Inner Landscape"]) {
             smartSetValueForMode(layoutVarsMap["Visibility/Duo Inner Landscape"], modeId, conf.name === "Duo Inner Landscape");
           }
+          if (layoutVarsMap["Visibility/Duo Inner Square"]) {
+            smartSetValueForMode(layoutVarsMap["Visibility/Duo Inner Square"], modeId, conf.name === "Duo Inner Square");
+          }
         } else {
           if (layoutVarsMap["Layout"]) {
             smartSetValueForMode(layoutVarsMap["Layout"], modeId, conf.name);
@@ -26947,7 +26964,7 @@ ${usageJsx}
           const effectiveMaxElementWidth = getOverriddenSize("MaxWidth/Element", conf.key, conf.maxElementWidth);
           smartSetValueForMode(layoutVarsMap["MaxWidth/Element"], modeId, effectiveMaxElementWidth);
         }
-        const orderedModeKeys = ["sm", "md", "lg", "xl", "xxl"];
+        const orderedModeKeys = isAppProject ? ["sm", "md", "lg", "xl", "xxl", "square"] : ["sm", "md", "lg", "xl", "xxl"];
         const resolveCustomModeVal = (entry, key) => {
           const direct = entry.rawValues[key];
           if (typeof direct === "number") return { value: direct, isAuto: false };
@@ -27000,9 +27017,10 @@ ${usageJsx}
             smartSetValueForMode(layoutVarsMap["Radius/Screen/BottomLeft"], modeId, sr.bottomLeft);
             const isOuterLandscape = conf.canonicalName === "LG";
             const isInnerPortrait = conf.canonicalName === "XL";
+            const isInnerLandscapeOrSquare = conf.canonicalName === "2XL" || conf.canonicalName === "SQUARE";
             smartSetValueForMode(layoutVarsMap["Radius/Content/TopLeft"], modeId, isOuterLandscape ? 0 : sr.topLeft);
-            smartSetValueForMode(layoutVarsMap["Radius/Content/TopRight"], modeId, isOuterLandscape ? 0 : sr.topRight);
-            smartSetValueForMode(layoutVarsMap["Radius/Content/BottomRight"], modeId, isOuterLandscape || isInnerPortrait ? 0 : sr.bottomRight);
+            smartSetValueForMode(layoutVarsMap["Radius/Content/TopRight"], modeId, isOuterLandscape || isInnerLandscapeOrSquare ? 0 : sr.topRight);
+            smartSetValueForMode(layoutVarsMap["Radius/Content/BottomRight"], modeId, isOuterLandscape || isInnerPortrait || isInnerLandscapeOrSquare ? 0 : sr.bottomRight);
             smartSetValueForMode(layoutVarsMap["Radius/Content/BottomLeft"], modeId, isOuterLandscape ? 32 : sr.bottomLeft);
           }
           const isDefaultMode = conf.canonicalName === "SM";
@@ -27041,7 +27059,7 @@ ${usageJsx}
         mainGridStyle = figma.createGridStyle();
         mainGridStyle.name = mainStyleName;
       }
-      mainGridStyle.description = isAppProject ? "Main layout style. Responsive to Frame's layout mode (Default / Duo Outer Portrait / Duo Outer Landscape / Duo Inner Portrait / Duo Inner Landscape)." : "Main layout style. Responsive to Frame's layout mode (sm/md/lg/xl/2xl).";
+      mainGridStyle.description = isAppProject ? "Main layout style. Responsive to Frame's layout mode (Default / Duo Outer Portrait / Duo Outer Landscape / Duo Inner Portrait / Duo Inner Landscape / Duo Inner Square)." : "Main layout style. Responsive to Frame's layout mode (sm/md/lg/xl/2xl).";
       const xlConf = layoutConfigs.find((c) => c.key === "xl") || layoutConfigs[0];
       let layoutGrid = {
         pattern: "COLUMNS",
