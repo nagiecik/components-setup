@@ -6504,6 +6504,24 @@
               <span class="tile-desc">Batch seeds &amp; KV variation grid</span>
             </div>
           </button>
+
+          <!-- Quick Action: Image Fit -> Fill -->
+          <button id="btnImageFitFill" class="action-tile action-tile-print" onclick="handleSetImagesFitToFill()" data-tool-name="Image Fit Fill Crop Scale Mode Reset Images Grid" data-tool-desc="Set selected &amp; nested image fills to Fill mode" title="Image Fit → Fill: Switch all selected and nested images from Crop / Fit / Tile to Fill in one click" style="grid-column: span 2;">
+            <div class="tile-icon-box">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2"/>
+                <circle cx="8.5" cy="8.5" r="1.5"/>
+                <polyline points="21 15 16 10 5 21"/>
+              </svg>
+            </div>
+            <div class="tile-info">
+              <div class="tile-title-row">
+                <span class="tile-title">Image Fit → Fill</span>
+                <span class="quick-case-badge">Quick ⚡</span>
+              </div>
+              <span class="tile-desc">Set selected &amp; nested images to Fill (fixes Crop)</span>
+            </div>
+          </button>
         </div>
       </div>
 
@@ -12501,6 +12519,17 @@
       parent.postMessage({ pluginMessage: { type: 'destroy-variables-and-styles' } }, '*');
     }
 
+    function handleSetImagesFitToFill() {
+      const sel = state.selection;
+      if (!sel || !sel.hasSelection) {
+        showToast('Select at least one image or container on canvas.', true);
+        return;
+      }
+      const btn = document.getElementById('btnImageFitFill');
+      if (btn) btn.disabled = true;
+      parent.postMessage({ pluginMessage: { type: 'set-images-fit-fill' } }, '*');
+    }
+
     // ==========================================
     // AI SMART LAYER RENAMER (React / shadcn Dev Handoff)
     // ==========================================
@@ -15365,6 +15394,21 @@ Instructions:
           }
         } else if (msg.error) {
           showToast(`Destroyer error: ${msg.error}`, true);
+        }
+      } else if (msg.type === 'set-images-fit-fill-complete') {
+        const imgFitBtn = document.getElementById('btnImageFitFill');
+        if (imgFitBtn) imgFitBtn.disabled = false;
+        if (msg.success && msg.result) {
+          const { updatedFills, updatedNodes, totalImageFills } = msg.result;
+          if (updatedFills > 0) {
+            showToast(`Set ${updatedFills} image fill(s) to Fill across ${updatedNodes} layer(s) ✓`, false, 3000);
+          } else if (totalImageFills > 0) {
+            showToast(`All ${totalImageFills} image(s) are already set to Fill ✓`, false, 2600);
+          } else {
+            showToast('No image fills found in selection.', true, 2600);
+          }
+        } else if (msg.error) {
+          showToast(`Image Fit → Fill error: ${msg.error}`, true);
         }
       } else if (msg.type === 'active-tab-changed') {
         switchUiTab(msg.tab === 'utilities' ? 'utilities' : (msg.tab === 'mockup' ? 'mockup' : 'master'), false);

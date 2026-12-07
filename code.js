@@ -18926,6 +18926,76 @@ ${usageJsx}
     };
   }
 
+  // src/utils/imageFit.ts
+  function toFillImagePaint(paint) {
+    const nextPaint = {
+      type: "IMAGE",
+      scaleMode: "FILL",
+      imageHash: paint.imageHash,
+      visible: paint.visible,
+      opacity: paint.opacity,
+      blendMode: paint.blendMode,
+      ...paint.filters ? { filters: { ...paint.filters } } : {},
+      ...typeof paint.rotation === "number" ? { rotation: paint.rotation } : {}
+    };
+    return nextPaint;
+  }
+  function setSelectedImagesToFill() {
+    const selection = figma.currentPage.selection;
+    const visitedIds = /* @__PURE__ */ new Set();
+    const queue = [...selection];
+    let scannedNodes = 0;
+    let totalImageFills = 0;
+    let updatedNodes = 0;
+    let updatedFills = 0;
+    let alreadyFillCount = 0;
+    while (queue.length > 0) {
+      const node = queue.shift();
+      if (!node || visitedIds.has(node.id)) continue;
+      visitedIds.add(node.id);
+      scannedNodes += 1;
+      if ("fills" in node) {
+        try {
+          const rawFills = node.fills;
+          if (rawFills !== figma.mixed && Array.isArray(rawFills) && rawFills.length > 0) {
+            let nodeModified = false;
+            let nodeUpdatedFillCount = 0;
+            const nextFills = rawFills.map((paint) => {
+              if (paint.type !== "IMAGE") return paint;
+              totalImageFills += 1;
+              if (paint.scaleMode === "FILL") {
+                alreadyFillCount += 1;
+                return paint;
+              }
+              nodeModified = true;
+              nodeUpdatedFillCount += 1;
+              return toFillImagePaint(paint);
+            });
+            if (nodeModified) {
+              node.fills = nextFills;
+              updatedNodes += 1;
+              updatedFills += nodeUpdatedFillCount;
+            }
+          }
+        } catch (err) {
+          console.warn(`[ImageFitFill] Could not update fills on "${node.name}":`, err);
+        }
+      }
+      if ("children" in node && Array.isArray(node.children)) {
+        for (let i = 0; i < node.children.length; i += 1) {
+          queue.push(node.children[i]);
+        }
+      }
+    }
+    return {
+      scannedNodes,
+      totalImageFills,
+      updatedNodes,
+      updatedFills,
+      alreadyFillCount
+    };
+  }
+
   // src/mockup/perspectiveMockup.ts
   var PD_SOURCE_ID = "perspective_mockup_source_id";
   var PD_ROTATION = "perspective_mockup_rotation";
@@ -28489,6 +28559,42 @@ ${usageJsx}
         figma.notify(`Destroyer error: ${(e == null ? void 0 : e.message) || e}`, { error: true });
         figma.ui.postMessage({
           type: "destroyer-complete",
+          success: false,
+          error: (e == null ? void 0 : e.message) || String(e)
+        });
+      }
+    } else if (msg.type === "set-images-fit-fill") {
+      try {
+        if (figma.currentPage.selection.length === 0) {
+          figma.notify("Select at least one image or container first.", { error: true });
+          figma.ui.postMessage({
+            type: "set-images-fit-fill-complete",
+            success: false,
+            error: "No selection"
+          });
+          return;
+        }
+        const result = setSelectedImagesToFill();
+        if (result.updatedFills > 0) {
+          figma.notify(
+            `Image Fit \u2192 Fill: updated ${result.updatedFills} image fill(s) across ${result.updatedNodes} layer(s).`
+          );
+        } else if (result.totalImageFills > 0) {
+          figma.notify(
+            `Image Fit \u2192 Fill: ${result.totalImageFills} image(s) already set to Fill.`
+          );
+        } else {
+          figma.notify("Image Fit \u2192 Fill: no image fills found in selection.", { error: true });
+        }
+        figma.ui.postMessage({
+          type: "set-images-fit-fill-complete",
+          success: true,
+          result
+        });
+      } catch (e) {
+        figma.notify(`Image Fit \u2192 Fill error: ${(e == null ? void 0 : e.message) || e}`, { error: true });
+        figma.ui.postMessage({
+          type: "set-images-fit-fill-complete",
           success: false,
           error: (e == null ? void 0 : e.message) || String(e)
         });

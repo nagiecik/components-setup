@@ -83,6 +83,7 @@ import {
   preloadBoundVariablesForRoots
 } from './variables/variables';
 import { runDestroyerOnSelection } from './variables/destroyer';
+import { setSelectedImagesToFill } from './utils/imageFit';
 import {
   getPerspectiveMockupState,
   preparePerspectiveWarpJob,
@@ -1693,6 +1694,42 @@ const handleUiMessage = async (msg: any) => {
       figma.notify(`Destroyer error: ${e?.message || e}`, { error: true });
       figma.ui.postMessage({
         type: 'destroyer-complete',
+        success: false,
+        error: e?.message || String(e),
+      });
+    }
+  } else if (msg.type === 'set-images-fit-fill') {
+    try {
+      if (figma.currentPage.selection.length === 0) {
+        figma.notify('Select at least one image or container first.', { error: true });
+        figma.ui.postMessage({
+          type: 'set-images-fit-fill-complete',
+          success: false,
+          error: 'No selection',
+        });
+        return;
+      }
+      const result = setSelectedImagesToFill();
+      if (result.updatedFills > 0) {
+        figma.notify(
+          `Image Fit → Fill: updated ${result.updatedFills} image fill(s) across ${result.updatedNodes} layer(s).`
+        );
+      } else if (result.totalImageFills > 0) {
+        figma.notify(
+          `Image Fit → Fill: ${result.totalImageFills} image(s) already set to Fill.`
+        );
+      } else {
+        figma.notify('Image Fit → Fill: no image fills found in selection.', { error: true });
+      }
+      figma.ui.postMessage({
+        type: 'set-images-fit-fill-complete',
+        success: true,
+        result,
+      });
+    } catch (e: any) {
+      figma.notify(`Image Fit → Fill error: ${e?.message || e}`, { error: true });
+      figma.ui.postMessage({
+        type: 'set-images-fit-fill-complete',
         success: false,
         error: e?.message || String(e),
       });
