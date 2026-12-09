@@ -725,6 +725,7 @@ export async function preloadAutoBinderCaches(
     try {
       const localCols = await figma.variables.getLocalVariableCollectionsAsync();
       for (const c of localCols) {
+        if (/^layout$/i.test(c.name.trim())) continue;
         sessionAllColsMap.set(c.id, c);
         sessionLocalColIds.add(c.id);
       }
@@ -732,7 +733,10 @@ export async function preloadAutoBinderCaches(
 
     try {
       const localVars = await figma.variables.getLocalVariablesAsync();
-      for (const v of localVars) sessionAllVarsMap.set(v.id, v);
+      for (const v of localVars) {
+        if (!sessionAllColsMap.has(v.variableCollectionId)) continue;
+        sessionAllVarsMap.set(v.id, v);
+      }
     } catch (e) {}
 
     try {
@@ -751,7 +755,7 @@ export async function preloadAutoBinderCaches(
             libraryName: libCol.libraryName || 'External Library',
           });
         }
-        if (libCol.name.trim().startsWith('_')) continue;
+        if (libCol.name.trim().startsWith('_') || /^layout$/i.test(libCol.name.trim())) continue;
         sessionAllColsMap.set(libCol.key, libCol as any);
         try {
           const descriptors = await figma.teamLibrary.getVariablesInLibraryCollectionAsync(libCol.key);
@@ -1460,7 +1464,7 @@ export function runSmartTokenAutoBinderSync(
           }
         } else if (semanticField === 'minmax') {
           if (item.libraryName.toLowerCase().includes('ui kit system')) score += 120;
-          if (/^layout$/i.test(item.collectionName.trim())) score += 100;
+          // Layout collection is a custom exception-based collection outside DS Generator; never auto-bind from it.
           if (vName.startsWith('minmax/') || vName.includes('/minmax/')) score += 60;
           const propLower = prop.toLowerCase();
           if (propLower.includes('width') && vName.includes('width')) score += 25;

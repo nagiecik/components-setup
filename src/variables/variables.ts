@@ -8,7 +8,8 @@ export async function getAllRelevantVariablesForComponentSet(): Promise<Resolved
     const localCollections = await figma.variables.getLocalVariableCollectionsAsync();
     const colMap = new Map<string, string>();
     for (const c of localCollections) {
-      if (!c.name.trim().startsWith('_')) {
+      const trimmedName = c.name.trim();
+      if (!trimmedName.startsWith('_') && !/^layout$/i.test(trimmedName)) {
         colMap.set(c.id, c.name);
       }
     }
@@ -31,7 +32,8 @@ export async function getAllRelevantVariablesForComponentSet(): Promise<Resolved
   try {
     const libraryCollections = await figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync();
     for (const libCollection of libraryCollections) {
-      if (libCollection.name.trim().startsWith('_')) continue;
+      const trimmedLibName = libCollection.name.trim();
+      if (trimmedLibName.startsWith('_') || /^layout$/i.test(trimmedLibName)) continue;
       try {
         const varsDescriptors = await figma.teamLibrary.getVariablesInLibraryCollectionAsync(
           libCollection.key,

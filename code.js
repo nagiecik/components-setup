@@ -6580,7 +6580,8 @@ ${usageJsx}
       const localCollections = await figma.variables.getLocalVariableCollectionsAsync();
       const colMap = /* @__PURE__ */ new Map();
       for (const c of localCollections) {
-        if (!c.name.trim().startsWith("_")) {
+        const trimmedName = c.name.trim();
+        if (!trimmedName.startsWith("_") && !/^layout$/i.test(trimmedName)) {
           colMap.set(c.id, c.name);
         }
       }
@@ -6600,7 +6601,8 @@ ${usageJsx}
     try {
       const libraryCollections = await figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync();
       for (const libCollection of libraryCollections) {
-        if (libCollection.name.trim().startsWith("_")) continue;
+        const trimmedLibName = libCollection.name.trim();
+        if (trimmedLibName.startsWith("_") || /^layout$/i.test(trimmedLibName)) continue;
         try {
           const varsDescriptors = await figma.teamLibrary.getVariablesInLibraryCollectionAsync(
             libCollection.key
@@ -11227,6 +11229,7 @@ ${usageJsx}
       try {
         const localCols = await figma.variables.getLocalVariableCollectionsAsync();
         for (const c of localCols) {
+          if (/^layout$/i.test(c.name.trim())) continue;
           sessionAllColsMap.set(c.id, c);
           sessionLocalColIds.add(c.id);
         }
@@ -11234,7 +11237,10 @@ ${usageJsx}
       }
       try {
         const localVars = await figma.variables.getLocalVariablesAsync();
-        for (const v of localVars) sessionAllVarsMap.set(v.id, v);
+        for (const v of localVars) {
+          if (!sessionAllColsMap.has(v.variableCollectionId)) continue;
+          sessionAllVarsMap.set(v.id, v);
+        }
       } catch (e) {
       }
       try {
@@ -11253,7 +11259,7 @@ ${usageJsx}
               libraryName: libCol.libraryName || "External Library"
             });
           }
-          if (libCol.name.trim().startsWith("_")) continue;
+          if (libCol.name.trim().startsWith("_") || /^layout$/i.test(libCol.name.trim())) continue;
           sessionAllColsMap.set(libCol.key, libCol);
           try {
             const descriptors = await figma.teamLibrary.getVariablesInLibraryCollectionAsync(libCol.key);
@@ -11808,7 +11814,6 @@ ${usageJsx}
               }
             } else if (semanticField === "minmax") {
               if (item.libraryName.toLowerCase().includes("ui kit system")) score += 120;
-              if (/^layout$/i.test(item.collectionName.trim())) score += 100;
               if (vName.startsWith("minmax/") || vName.includes("/minmax/")) score += 60;
               const propLower = prop.toLowerCase();
               if (propLower.includes("width") && vName.includes("width")) score += 25;
