@@ -129,7 +129,7 @@ import { handleCreatePalette } from './ds-generator/generator/createPalette';
 
 declare const __uiFiles__: { components?: string; generator?: string } | undefined;
 
-type PluginTabMode = 'master' | 'utilities' | 'mockup' | 'generator';
+type PluginTabMode = 'master' | 'utilities' | 'mockup' | 'generator' | 'audit';
 
 let currentPluginMode: PluginTabMode = 'master';
 let currentUiBundle: 'components' | 'generator' | null = null;
@@ -248,6 +248,7 @@ function normalizePluginTabMode(raw: any): PluginTabMode {
   if (raw === 'generator') return 'generator';
   if (raw === 'utilities') return 'utilities';
   if (raw === 'mockup') return 'mockup';
+  if (raw === 'audit') return 'audit';
   return 'master';
 }
 
@@ -419,6 +420,7 @@ async function sendSmartSwapSelectionToUI(forceMatchStats: boolean = false) {
   const syncTargetName = resolveSyncTargetName(selection);
 
   let suggestedSource: { id: string; name: string; type: string } | null = null;
+  let suggestedSources: Array<{ id: string; name: string; type: string }> = [];
   let suggestedTemplate: { id: string; name: string; type: string } | null = null;
   let matchStats: any = null;
 
@@ -443,6 +445,7 @@ async function sendSmartSwapSelectionToUI(forceMatchStats: boolean = false) {
     if (templateNode && sourceNodes.length > 0) {
       suggestedTemplate = { id: templateNode.id, name: templateNode.name, type: templateNode.type };
       suggestedSource = { id: sourceNodes[0].id, name: sourceNodes[0].name, type: sourceNodes[0].type };
+      suggestedSources = sourceNodes.map(n => ({ id: n.id, name: n.name, type: n.type }));
       if (forceMatchStats || isSmartSwapDrawerOpen) {
         try {
           matchStats = await calculateMatchStats(sourceNodes[0], templateNode);
@@ -455,6 +458,7 @@ async function sendSmartSwapSelectionToUI(forceMatchStats: boolean = false) {
       suggestedTemplate = { id: single.id, name: single.name, type: single.type };
     } else {
       suggestedSource = { id: single.id, name: single.name, type: single.type };
+      suggestedSources = [{ id: single.id, name: single.name, type: single.type }];
     }
   }
 
@@ -467,6 +471,7 @@ async function sendSmartSwapSelectionToUI(forceMatchStats: boolean = false) {
     syncTargetName,
     items,
     suggestedSource,
+    suggestedSources,
     suggestedTemplate,
     matchStats,
   });

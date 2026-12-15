@@ -2006,8 +2006,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'layout/_negative/astronomical', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default) },
         { name: 'layout/_negative/cosmic', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default) },
 
-        // --- Stałe pomocnicze (Constants) ---
-        { name: 'constant/none', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT', 'EFFECT_FLOAT'], values: { default: 0 } },
+        // --- Stałe pomocnicze (Constants) --- (0 is plain unbound 0 — never generate constant/none or constant/0)
         { name: 'constant/full', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 9999 } },
         { name: 'constant/1', oldName: 'constant/one', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 1 } },
         { name: 'constant/2', oldName: 'constant/two', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 2 } },

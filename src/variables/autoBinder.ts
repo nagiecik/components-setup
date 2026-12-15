@@ -1333,6 +1333,8 @@ export function runSmartTokenAutoBinderSync(
       allowedScopes: VariableScope[],
       semanticField: 'paddingX' | 'paddingY' | 'gap' | 'radius' | 'stroke' | 'minmax'
     ) => {
+      // Zero-Value Rule: 0 stays plain unbound 0 — never snap 0 to pico or bind a zero variable
+      if (rawValue === 0) return;
       if (!options.forceRebind && boundVars[prop]) return;
       if (prop === 'cornerRadius' && !options.forceRebind && (boundVars.cornerRadius || boundVars.topLeftRadius)) return;
       if (
@@ -2308,6 +2310,13 @@ export async function runAuditAutoFix(
       if (isIgnoredProp(category, prop)) return;
       const existingAlias = boundVars[prop];
       if (existingAlias && existingAlias.type === 'VARIABLE_ALIAS' && existingAlias.id) {
+        if (rawValue === 0) {
+          try {
+            (node as any).setBoundVariable(prop as VariableBindableNodeField, null);
+            detachedCount++;
+          } catch (e) {}
+          return;
+        }
         const status = await auditCtx.checkVariableStatus(existingAlias.id, node);
         if (!status.isMissing && !status.isForeign) return;
         const issueKind: 'missing' | 'foreign' = status.isMissing ? 'missing' : 'foreign';
@@ -2337,6 +2346,7 @@ export async function runAuditAutoFix(
         return;
       }
 
+      if (rawValue === 0) return;
       if (!matchesFilter(category, 'unbound')) return;
       const bestToken = findBestMetricToken(
         rawValue,

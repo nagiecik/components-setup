@@ -1600,20 +1600,23 @@
 </head>
 
 <body>
-  <!-- Sticky Top Bar (4-tab switcher) -->
+  <!-- Sticky Top Bar (5-tab switcher) -->
   <div class="launcher-top-bar">
     <div class="mode-switcher-segmented">
       <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'master' } }, '*')">
-        <span>⚡</span> Master Setup
+        Master Setup
       </button>
       <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'utilities' } }, '*')">
-        <span>🧰</span> Figma Utilities
+        Figma Utilities
       </button>
       <button type="button" class="mode-switcher-btn active">
-        <span>🎨</span> DS Generator
+        DS Generator
       </button>
       <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'mockup' } }, '*')">
-        <span>📐</span> Mockup
+        Mockup
+      </button>
+      <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'audit' } }, '*')">
+        Quality Audit
       </button>
     </div>
     <div class="launcher-brand-row">

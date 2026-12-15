@@ -1126,7 +1126,30 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
       }
     ): boolean => {
       if (appleSubtreeNodeIds.has(opts.nodeId) && opts.category === 'color') return false;
-      if (!vStatus.isMissing && !vStatus.isForeign) return false;
+      if (!vStatus.isMissing && !vStatus.isForeign) {
+        if (typeof opts.value === 'number' && opts.value === 0 && opts.category !== 'color') {
+          if (markReported(opts.nodeId, `zero-var:${opts.property}:${opts.varId}`)) return false;
+          issues.push({
+            id: `issue_${++issueCounter}`,
+            nodeId: opts.nodeId,
+            nodeName: opts.nodeName,
+            layerType: opts.layerType,
+            layerTypeName: opts.layerTypeName,
+            category: opts.category,
+            categoryLabel: opts.categoryLabel,
+            property: opts.property,
+            propertyLabel: opts.propertyLabel,
+            issueType: 'unbound',
+            value: 0,
+            formattedValue: `0px (${vStatus.name})`,
+            varId: opts.varId,
+            varName: vStatus.name,
+            suggestion: `Detach unnecessary 0 variable (${vStatus.name}) — 0 should remain unbound`,
+          });
+          return true;
+        }
+        return false;
+      }
       if (markReported(opts.nodeId, `var:${opts.varId}`)) return false;
 
       if (vStatus.isMissing) {
@@ -1228,7 +1251,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                 varId: gapBinding.id,
                 missingSuggestion: 'Reassign to a valid Spacing variable',
               });
-            } else {
+            } else if (itemSpacing !== 0) {
               const tokenMatch = dsRegistry.matchSpacing(itemSpacing);
               const isArbitrary = tokenMatch.startsWith('[');
               issues.push({
@@ -1268,7 +1291,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                 varId: counterBinding.id,
                 missingSuggestion: 'Reassign to a valid Spacing variable',
               });
-            } else {
+            } else if (counterSpacing !== 0) {
               const tokenMatch = dsRegistry.matchSpacing(counterSpacing);
               const isArbitrary = tokenMatch.startsWith('[');
               issues.push({
@@ -1317,7 +1340,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                 varId: binding.id,
                 missingSuggestion: 'Reassign to a valid Spacing variable',
               });
-            } else {
+            } else if (p.val !== 0) {
               const tokenMatch = dsRegistry.matchSpacing(p.val);
               const isArbitrary = tokenMatch.startsWith('[');
               issues.push({
@@ -1370,7 +1393,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                   varId: binding.id,
                   missingSuggestion: 'Reassign to a valid Radius variable',
                 });
-              } else {
+              } else if (c.val !== 0) {
                 const tokenMatch = dsRegistry.matchRadius(c.val);
                 const isArbitrary = tokenMatch.startsWith('[');
                 issues.push({
@@ -1432,7 +1455,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                   }
                 }
               }
-            } else {
+            } else if (cornerRadius !== 0) {
               const tokenMatch = dsRegistry.matchRadius(cornerRadius);
               const isArbitrary = tokenMatch.startsWith('[');
               issues.push({
