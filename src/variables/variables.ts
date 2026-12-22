@@ -165,7 +165,7 @@ export function findVariableWithPriority(
     );
   };
 
-  // 1. Search matching preferred collection, giving absolute priority to REMOTE (library) variables!
+  // 1. Search matching preferred collection, giving absolute priority to LOCAL variables over external libraries!
   const colCandidates = allVars.filter(
     (item) =>
       isDefaultCollection(item.collectionName) &&
@@ -174,11 +174,11 @@ export function findVariableWithPriority(
       matchesExactOrPref(item.variable.name),
   );
   if (colCandidates.length > 0) {
-    const remote = colCandidates.find((c) => (c.variable as any).remote === true);
-    return (remote || colCandidates[0]).variable;
+    const local = colCandidates.find((c) => (c.variable as any).remote !== true);
+    return (local || colCandidates[0]).variable;
   }
 
-  // 2. Search all allowed collections, giving absolute priority to REMOTE (library) variables!
+  // 2. Search all allowed collections, giving absolute priority to LOCAL variables over external libraries!
   const anyCandidates = allVars.filter(
     (item) =>
       isDefaultCollection(item.collectionName) &&
@@ -186,11 +186,11 @@ export function findVariableWithPriority(
       matchesExactOrPref(item.variable.name),
   );
   if (anyCandidates.length > 0) {
-    const remote = anyCandidates.find((c) => (c.variable as any).remote === true);
-    return (remote || anyCandidates[0]).variable;
+    const local = anyCandidates.find((c) => (c.variable as any).remote !== true);
+    return (local || anyCandidates[0]).variable;
   }
 
-  // 3. Fallback to base name, giving priority to REMOTE (library) variables!
+  // 3. Fallback to base name, giving priority to LOCAL variables over external libraries!
   const baseCandidates = allVars.filter(
     (item) =>
       isDefaultCollection(item.collectionName) &&
@@ -198,8 +198,8 @@ export function findVariableWithPriority(
       matchesBase(item.variable.name),
   );
   if (baseCandidates.length > 0) {
-    const remote = baseCandidates.find((c) => (c.variable as any).remote === true);
-    return (remote || baseCandidates[0]).variable;
+    const local = baseCandidates.find((c) => (c.variable as any).remote !== true);
+    return (local || baseCandidates[0]).variable;
   }
 
   return undefined;
@@ -227,8 +227,8 @@ export function findColorVariableWithPriority(
           normalizeVarPath(item.variable.name).endsWith(`/${normName}`)),
     );
     if (matches.length > 0) {
-      const remote = matches.find((m) => (m.variable as any).remote === true);
-      return (remote || matches[0]).variable;
+      const local = matches.find((m) => (m.variable as any).remote !== true);
+      return (local || matches[0]).variable;
     }
   }
 
@@ -522,26 +522,36 @@ export async function preloadBoundVariablesForRoots(
 ): Promise<Map<string, Variable>> {
   const varIds = new Set<string>();
   const collectFromNode = (n: BaseNode) => {
-    const bv = (n as any).boundVariables;
-    if (bv && typeof bv === 'object') {
-      for (const val of Object.values(bv)) {
-        if (!val) continue;
-        if (Array.isArray(val)) {
-          for (const item of val) {
-            if (item && typeof (item as any).id === 'string') varIds.add((item as any).id);
+    if (!n || (n as any).removed) return;
+    try {
+      const bv = (n as any).boundVariables;
+      if (bv && typeof bv === 'object') {
+        for (const val of Object.values(bv)) {
+          if (!val) continue;
+          if (Array.isArray(val)) {
+            for (const item of val) {
+              if (item && typeof (item as any).id === 'string') varIds.add((item as any).id);
+            }
+          } else if (typeof (val as any).id === 'string') {
+            varIds.add((val as any).id);
           }
-        } else if (typeof (val as any).id === 'string') {
-          varIds.add((val as any).id);
         }
       }
+    } catch {
+      // Stale instance sublayer or inaccessible node — skip safely
     }
   };
 
   for (const root of roots) {
+    if (!root || (root as any).removed) continue;
     collectFromNode(root);
     if ('findAll' in root && typeof root.findAll === 'function') {
-      const descendants = root.findAll(() => true);
-      for (const d of descendants) collectFromNode(d);
+      try {
+        const descendants = root.findAll(() => true);
+        for (const d of descendants) collectFromNode(d);
+      } catch {
+        // Ignore stale root traversal errors
+      }
     }
   }
 

@@ -78,7 +78,13 @@ export function ensureLayoutStringVariable(collections, allLocalVars) {
     'duoouterlandscape',
     'duoinnerportrait',
     'duoinnerlandscape',
-    'duoinnersquare'
+    'duoinnersquare',
+    'ipadlandscape',
+    'androidcompact',
+    'androidfold',
+    'androidfoldsquare',
+    'androidtabletlandscape',
+    'compactsmall'
   ]);
   const isAppLayout =
     layoutCol.modes.some(m => appModeNorms.has(normalizePathForMatch(m.name))) ||
@@ -86,182 +92,12 @@ export function ensureLayoutStringVariable(collections, allLocalVars) {
       v =>
         v.variableCollectionId === layoutCol.id &&
         !(v as any).removed &&
-        ['devicetype', 'display', 'orientation'].includes(normalizePathForMatch(v.name))
+        ['devicetype', 'display', 'orientation', 'layout/breakpoint', 'nav/variant', 'state/isduo'].includes(normalizePathForMatch(v.name))
     );
 
   if (isAppLayout) {
-    let displayVar = vars.find(
-      v => v.variableCollectionId === layoutCol.id && (v.name === 'Display' || v.name === 'display')
-    );
-    if (!displayVar) {
-      const legacyLayoutVar = vars.find(
-        v => v.variableCollectionId === layoutCol.id && (v.name === 'Layout' || v.name === 'layout')
-      );
-      if (legacyLayoutVar) {
-        try {
-          legacyLayoutVar.name = 'Display';
-          displayVar = legacyLayoutVar;
-        } catch (e) {}
-      }
-    }
-    if (!displayVar) {
-      try {
-        displayVar = figma.variables.createVariable('Display', layoutCol, 'STRING');
-      } catch (e) {}
-    }
-    if (displayVar) {
-      if (displayVar.name !== 'Display') displayVar.name = 'Display';
-      smartSetVariableMeta(displayVar, {
-        description: "Layout display type (Default, Outer, Inner).",
-        hiddenFromPublishing: false,
-        scopes: ['ALL_SCOPES']
-      });
-      for (const mode of layoutCol.modes) {
-        const modeNorm = normalizePathForMatch(mode.name);
-        const displayVal = modeNorm === 'default'
-          ? 'Default'
-          : (modeNorm.includes('inner') ? 'Inner' : 'Outer');
-        smartSetValueForMode(displayVar, mode.modeId, displayVal);
-      }
-    }
-
-    let deviceTypeVar = vars.find(
-      v => v.variableCollectionId === layoutCol.id && (v.name === 'DeviceType' || v.name === 'deviceType')
-    );
-    if (!deviceTypeVar) {
-      try {
-        deviceTypeVar = figma.variables.createVariable('DeviceType', layoutCol, 'STRING');
-      } catch (e) {}
-    }
-    if (deviceTypeVar) {
-      if (deviceTypeVar.name !== 'DeviceType') deviceTypeVar.name = 'DeviceType';
-      smartSetVariableMeta(deviceTypeVar, {
-        description: "Layout device type category (Default, Duo).",
-        hiddenFromPublishing: false,
-        scopes: ['ALL_SCOPES']
-      });
-      for (const mode of layoutCol.modes) {
-        const modeKey = formatModeName(mode.name);
-        const deviceVal = modeKey === 'Default' ? 'Default' : 'Duo';
-        smartSetValueForMode(deviceTypeVar, mode.modeId, deviceVal);
-      }
-    }
-
-    let orientationVar = vars.find(
-      v => v.variableCollectionId === layoutCol.id && (v.name === 'Orientation' || v.name === 'orientation')
-    );
-    if (!orientationVar) {
-      try {
-        orientationVar = figma.variables.createVariable('Orientation', layoutCol, 'STRING');
-      } catch (e) {}
-    }
-    if (orientationVar) {
-      if (orientationVar.name !== 'Orientation') orientationVar.name = 'Orientation';
-      smartSetVariableMeta(orientationVar, {
-        description: "Layout screen orientation (Portrait, Landscape).",
-        hiddenFromPublishing: false,
-        scopes: ['ALL_SCOPES']
-      });
-      const screenWVar = vars.find(v => v.variableCollectionId === layoutCol.id && normalizePathForMatch(v.name) === 'maxwidth/screen');
-      const screenHVar = vars.find(v => v.variableCollectionId === layoutCol.id && normalizePathForMatch(v.name) === 'maxheight/screen');
-      const resolveFloatVal = (v: any, mId: string): number | null => {
-        if (!v || !v.valuesByMode) return null;
-        let raw = v.valuesByMode[mId];
-        if (raw && typeof raw === 'object' && raw.type === 'VARIABLE_ALIAS') {
-          const aliased = vars.find(av => av.id === raw.id);
-          if (aliased && aliased.valuesByMode) raw = Object.values(aliased.valuesByMode)[0];
-        }
-        return typeof raw === 'number' ? raw : null;
-      };
-      for (const mode of layoutCol.modes) {
-        const modeNorm = normalizePathForMatch(mode.name);
-        let orientationVal = 'Default';
-        if (modeNorm === 'default') {
-          orientationVal = 'Default';
-        } else if (modeNorm.includes('landscape') || modeNorm.includes('square')) {
-          orientationVal = 'Landscape';
-        } else if (modeNorm.includes('portrait')) {
-          orientationVal = 'Portrait';
-        } else {
-          const w = resolveFloatVal(screenWVar, mode.modeId);
-          const h = resolveFloatVal(screenHVar, mode.modeId);
-          orientationVal = (w !== null && h !== null && w > h) ? 'Landscape' : 'Portrait';
-        }
-        smartSetValueForMode(orientationVar, mode.modeId, orientationVal);
-      }
-    }
-
-    const appVisibilityDefinitions = [
-      {
-        name: 'Visibility/Default',
-        aliases: ['Visibility/Default', 'visibility/default', 'IsDefault', 'isDefault'],
-        description: 'Element visibility on Default device layout.',
-        check: (deviceVal, modeNorm) => deviceVal === 'Default' || modeNorm === 'default'
-      },
-      {
-        name: 'Visibility/Duo',
-        aliases: ['Visibility/Duo', 'visibility/duo', 'IsDuo', 'isDuo'],
-        description: 'Element visibility on Duo device layouts.',
-        check: (deviceVal, modeNorm) => deviceVal === 'Duo' || modeNorm !== 'default'
-      },
-      {
-        name: 'Visibility/Duo Outer Portrait',
-        aliases: ['Visibility/Duo Outer Portrait', 'visibility/duo outer portrait', 'Visibility/DuoOuterPortrait', 'visibility/duoOuterPortrait'],
-        description: 'Element visibility on Duo Outer Portrait layout.',
-        check: (_deviceVal, modeNorm) => modeNorm === 'duoouterportrait'
-      },
-      {
-        name: 'Visibility/Duo Outer Landscape',
-        aliases: ['Visibility/Duo Outer Landscape', 'visibility/duo outer landscape', 'Visibility/DuoOuterLandscape', 'visibility/duoOuterLandscape'],
-        description: 'Element visibility on Duo Outer Landscape layout.',
-        check: (_deviceVal, modeNorm) => modeNorm === 'duoouterlandscape'
-      },
-      {
-        name: 'Visibility/Duo Inner Portrait',
-        aliases: ['Visibility/Duo Inner Portrait', 'visibility/duo inner portrait', 'Visibility/DuoInnerPortrait', 'visibility/duoInnerPortrait'],
-        description: 'Element visibility on Duo Inner Portrait layout.',
-        check: (_deviceVal, modeNorm) => modeNorm === 'duoinnerportrait'
-      },
-      {
-        name: 'Visibility/Duo Inner Landscape',
-        aliases: ['Visibility/Duo Inner Landscape', 'visibility/duo inner landscape', 'Visibility/DuoInnerLandscape', 'visibility/duoInnerLandscape'],
-        description: 'Element visibility on Duo Inner Landscape layout.',
-        check: (_deviceVal, modeNorm) => modeNorm === 'duoinnerlandscape'
-      },
-      {
-        name: 'Visibility/Duo Inner Square',
-        aliases: ['Visibility/Duo Inner Square', 'visibility/duo inner square', 'Visibility/DuoInnerSquare', 'visibility/duoInnerSquare'],
-        description: 'Element visibility on Duo Inner Square layout.',
-        check: (_deviceVal, modeNorm) => modeNorm === 'duoinnersquare'
-      }
-    ];
-
-    for (const def of appVisibilityDefinitions) {
-      let visVar = vars.find(
-        v =>
-          v.variableCollectionId === layoutCol.id &&
-          (def.aliases.includes(v.name) || normalizePathForMatch(v.name) === normalizePathForMatch(def.name))
-      );
-      if (!visVar) {
-        try {
-          visVar = figma.variables.createVariable(def.name, layoutCol, 'BOOLEAN');
-        } catch (e) {}
-      }
-      if (visVar) {
-        if (visVar.name !== def.name) visVar.name = def.name;
-        smartSetVariableMeta(visVar, {
-          description: def.description,
-          hiddenFromPublishing: false,
-          scopes: ['ALL_SCOPES']
-        });
-        for (const mode of layoutCol.modes) {
-          const modeKey = formatModeName(mode.name);
-          const modeNorm = normalizePathForMatch(mode.name);
-          const deviceVal = modeKey === 'Default' ? 'Default' : 'Duo';
-          smartSetValueForMode(visVar, mode.modeId, def.check(deviceVal, modeNorm));
-        }
-      }
-    }
+    // Deprecated Display/DeviceType/Orientation/Visibility/* variables are no longer generated for app Layout.
+    return;
   } else {
     let layoutVar = vars.find(v => v.variableCollectionId === layoutCol.id && (v.name === 'Layout' || v.name === 'layout'));
     if (!layoutVar) {

@@ -1663,7 +1663,7 @@ export function runSmartTokenAutoBinderSync(
 
             let tieScore = 0;
             if (item.isSchemesCollection) tieScore += 30;
-            if (item.isLocal) tieScore += 15;
+            if (item.isLocal) tieScore += 200;
             const vName = item.lowerName;
 
             if (node.type === 'TEXT') {
@@ -1756,7 +1756,7 @@ export function runSmartTokenAutoBinderSync(
 
             let score = 0;
             if (item.isSchemesCollection) score += 30;
-            if (item.isLocal) score += 15;
+            if (item.isLocal) score += 200;
             const vName = item.lowerName;
             if (vName.includes('outline')) score += 30;
             if (vName.includes('border')) score += 20;
@@ -2064,7 +2064,7 @@ function findBestMetricToken(
       ? (diff <= 0.05 ? 700 : diff <= 0.5 ? 550 - diff * 50 : 120 - diff * 25)
       : (diff <= 0.05 ? 1200 : diff <= 0.5 ? 900 - diff * 50 : 300 - diff * 25);
     if (item.isMetricsCollection) score += 400;
-    if (item.isLocal) score += 200;
+    if (item.isLocal) score += 500;
     if (scopeMatches) score += 30;
 
     if (rawValue === 0) {
@@ -2188,7 +2188,7 @@ function findBestColorToken(
 
     let score = dist <= 0.015 ? 1000 - dist * 500 : 300 - dist * 400;
     if (item.isSchemesCollection) score += 300;
-    if (item.isLocal) score += 200;
+    if (item.isLocal) score += 500;
 
     const vName = item.lowerName;
     if (requiredScope === 'STROKE_COLOR') {

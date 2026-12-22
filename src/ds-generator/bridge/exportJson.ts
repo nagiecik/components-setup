@@ -166,6 +166,11 @@ export async function exportVariablesToJson(options: { autoSync?: boolean; silen
           if (ts.textDecoration === 'UNDERLINE') textDecoration = 'UNDERLINE';
           else if (ts.textDecoration === 'STRIKETHROUGH') textDecoration = 'STRIKETHROUGH';
 
+          const rawWrap = (ts as unknown as { textWrapStyle?: string }).textWrapStyle;
+          let textWrap = 'WRAP';
+          if (rawWrap === 'BALANCE') textWrap = 'BALANCE';
+          else if (rawWrap === 'PRETTY') textWrap = 'PRETTY';
+
           return {
             name: ts.name,
             type: 'typography',
@@ -179,7 +184,8 @@ export async function exportVariablesToJson(options: { autoSync?: boolean; silen
               letterSpacing: lsVal,
               letterSpacingUnit: lsUnit,
               textCase: textCase,
-              textDecoration: textDecoration
+              textDecoration: textDecoration,
+              textWrap: textWrap
             }
           };
         });

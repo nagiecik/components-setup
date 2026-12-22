@@ -28,6 +28,7 @@ export async function initDsGeneratorUI(): Promise<void> {
     const savedLayoutMargin2xl = await figma.clientStorage.getAsync('pluginLayoutMargin2xl');
     const savedSmPhoneModel = await figma.clientStorage.getAsync('pluginSmPhoneModel');
     const savedProjectType = await figma.clientStorage.getAsync('pluginProjectType');
+    const savedAppMode = await figma.clientStorage.getAsync('pluginAppMode');
 
     const savedHeadersStyles = await figma.clientStorage.getAsync('pluginHeadersStyles');
     const savedBodyStyles = await figma.clientStorage.getAsync('pluginBodyStyles');
@@ -133,6 +134,7 @@ export async function initDsGeneratorUI(): Promise<void> {
       layoutMargin2xl: detectedTypo.layoutMargin2xl !== undefined ? detectedTypo.layoutMargin2xl : (savedLayoutMargin2xl !== undefined ? savedLayoutMargin2xl : null),
       smPhoneModel: detectedTypo.smPhoneModel || savedSmPhoneModel || '393x852',
       projectType: detectedTypo.projectType || savedProjectType || 'web',
+      appMode: savedAppMode === 'flutter' ? 'flutter' : 'native',
       customLayoutSizes: detectedCustomLayoutSizes,
       customGradients: savedCustomGradients || [],
       customColors: detectedCustomColors,

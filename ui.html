@@ -6,7 +6,7 @@
   <title>Components Setup</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Palanquin:wght@400;500;600;700&family=Palanquin+Dark:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&display=swap" rel="stylesheet">
   <style>
     :root {
       /* me&my friends UI Design System Tokens (Mode: Light from design-system.css) */
@@ -71,7 +71,7 @@
       --shadow-sm: 0 1px 2px 0 rgba(12, 14, 15, 0.05);
       --shadow-md: 0 4px 12px rgba(12, 14, 15, 0.08);
 
-      --font-family: 'Palanquin', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-family: 'Google Sans Flex', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --ease-signature: cubic-bezier(0.25, 1, 0.5, 1);
     }
 
@@ -288,6 +288,30 @@
       width: 100%;
       box-sizing: border-box;
       margin-bottom: 8px;
+    }
+
+    .mode-switcher-segmented.mode-switcher-grid-3x2 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+    }
+
+    .mode-switcher-segmented.mode-switcher-grid-3x2 .mode-switcher-btn {
+      padding: 6px 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mode-switcher-segmented.mode-switcher-presets {
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .mode-switcher-segmented.mode-switcher-presets .mode-switcher-btn {
+      flex: 1 1 auto;
+      padding: 6px 8px;
+      white-space: nowrap;
     }
 
     .mode-switcher-btn {
@@ -3360,26 +3384,27 @@
     .audit-filter-bar {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 4px;
       padding: 6px 12px;
       border-bottom: 1px solid var(--figma-color-border);
       background: var(--figma-color-bg);
-      overflow-x: auto;
       flex-shrink: 0;
     }
 
     .audit-pill {
-      padding: 2px 7px;
-      border-radius: var(--radius-full);
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 5px;
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 500;
       border: 1px solid var(--figma-color-border);
-      background: transparent;
+      background: var(--figma-color-bg-secondary);
       color: var(--figma-color-text-secondary);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 3px;
+      gap: 4px;
       white-space: nowrap;
       transition: all 0.15s ease;
       font-family: inherit;
@@ -3510,8 +3535,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 7px 12px;
-      background: rgba(13, 153, 255, 0.08);
+      padding: 8px 12px;
+      background: var(--figma-color-bg-secondary);
       border-bottom: 1px solid var(--figma-color-border);
       flex-shrink: 0;
       flex-wrap: wrap;
@@ -3652,13 +3677,12 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
-      padding: 6px 10px;
-      margin-bottom: 8px;
-      border-radius: 8px;
-      background: rgba(99, 102, 241, 0.08);
-      border: 1px solid rgba(99, 102, 241, 0.22);
-      font-size: 10.5px;
+      gap: 5px;
+      padding: 6px 12px;
+      background: var(--figma-color-bg-secondary);
+      border-bottom: 1px solid var(--figma-color-border);
+      font-size: 10px;
+      flex-shrink: 0;
     }
 
     .audit-trusted-title {
@@ -3670,14 +3694,15 @@
     .audit-trusted-chip {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: var(--figma-color-bg, #ffffff);
-      border: 1px solid rgba(99, 102, 241, 0.28);
-      color: var(--figma-color-text, #181B1D);
+      gap: 4px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 5px;
+      background: var(--figma-color-bg);
+      border: 1px solid var(--figma-color-border);
+      color: var(--figma-color-text);
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 500;
     }
 
     .audit-trusted-chip button {
@@ -5906,6 +5931,246 @@
       display: flex;
     }
   </style>
+  <style id="mamf-ds-ui">
+    /* AUTO-SYNCED from mamf-any-frontend (design-system.css + Button.tsx + transitions.ts) on npm run build */
+    :root {
+      --ds-color-primary: #D83B41;
+      --ds-color-primary-hover: #D83B41;
+      --ds-color-primary-dark: #A82E32;
+      --ds-color-primary-disabled: #FCD9DA;
+      --ds-color-on-primary-default: #FFFFFF;
+      --ds-color-on-primary-disabled: #F68E91;
+      --ds-color-surface: #FFFFFF;
+      --ds-color-surface-subtle: #E4E7E9;
+      --ds-color-surface-popout: #E4E7E9;
+      --ds-color-surface-disabled: #E4E7E9;
+      --ds-color-on-surface: #181B1D;
+      --ds-color-on-surface-disabled: #93A1A9;
+      --ds-color-layer-lower: #FAFAFB;
+      --ds-color-layer-low: #F1F3F4;
+      --ds-color-layer-base: #E4E7E9;
+      --ds-color-layer-higher: #BBC4C9;
+      --ds-color-outline-low: #BBC4C9;
+      --ds-color-outline-base: #AEB8BE;
+      --ds-color-outline-high: #A0ACB3;
+      --ds-color-error-default: #D1252E;
+      --ds-color-error-hover: #D1252E;
+      --ds-color-error-dark: #A71E25;
+      --ds-color-error-disabled: #F6D3D5;
+      --ds-color-on-error-default: #FFFFFF;
+      --ds-color-on-error-disabled: #E37C82;
+      --ds-hover-bezier: cubic-bezier(0.25, 1, 0.5, 1);
+      --ds-hover-duration: 700ms;
+      --ds-radius-pill: 9999px;
+      --ds-radius-hover-xs: 8px;
+      --ds-radius-hover-sm: 12px;
+      --ds-radius-hover-base: 16px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+      --ds-color-primary: #F04248;
+      --ds-color-primary-hover: #F04248;
+      --ds-color-primary-dark: #C0353A;
+      --ds-color-primary-disabled: #90282B;
+      --ds-color-on-primary-default: #300D0E;
+      --ds-color-on-primary-disabled: #F3686D;
+      --ds-color-surface: #181B1D;
+      --ds-color-surface-subtle: #3C454A;
+      --ds-color-surface-popout: #3C454A;
+      --ds-color-surface-disabled: #30373B;
+      --ds-color-on-surface: #E4E7E9;
+      --ds-color-on-surface-disabled: #606E76;
+      --ds-color-layer-lower: #181B1D;
+      --ds-color-layer-low: #3C454A;
+      --ds-color-layer-base: #3C454A;
+      --ds-color-layer-higher: #30373B;
+      --ds-color-outline-low: #485258;
+      --ds-color-outline-base: #606E76;
+      --ds-color-outline-high: #6C7B84;
+      --ds-color-error-default: #EA958A;
+      --ds-color-error-hover: #EA958A;
+      --ds-color-error-dark: #BB776E;
+      --ds-color-error-disabled: #8C5953;
+      --ds-color-on-error-default: #462D29;
+      --ds-color-on-error-disabled: #EEAAA1;
+      }
+    }
+
+    .ds-btn {
+      display: inline-flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: inherit;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      border-radius: var(--ds-radius-pill);
+      cursor: pointer;
+      outline: none;
+      text-decoration: none;
+      box-sizing: border-box;
+      transition: all var(--ds-hover-duration) var(--ds-hover-bezier);
+    }
+    .ds-btn:focus-visible {
+      outline: 2px solid var(--ds-color-primary);
+      outline-offset: 2px;
+    }
+    .ds-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+    .ds-btn:disabled {
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    /* Compact plugin-scale + DS sizes with Shape Morph on hover */
+    .ds-btn--xs {
+      height: 28px;
+      padding: 0 12px;
+      font-size: 11px;
+      gap: 6px;
+    }
+    .ds-btn--xs:hover:not(:disabled) {
+      border-radius: var(--ds-radius-hover-xs);
+    }
+    .ds-btn--sm {
+      height: 36px;
+      padding: 0 16px;
+      font-size: 12px;
+      gap: 8px;
+    }
+    .ds-btn--sm:hover:not(:disabled) {
+      border-radius: var(--ds-radius-hover-sm);
+    }
+    .ds-btn--base {
+      height: 44px;
+      padding: 0 20px;
+      font-size: 13px;
+      gap: 8px;
+    }
+    .ds-btn--base:hover:not(:disabled) {
+      border-radius: var(--ds-radius-hover-base);
+    }
+    .ds-btn--lg {
+      height: 52px;
+      padding: 0 28px;
+      font-size: 14px;
+      gap: 10px;
+    }
+    .ds-btn--lg:hover:not(:disabled) {
+      border-radius: var(--ds-radius-hover-base);
+    }
+    .ds-btn--full {
+      width: 100%;
+    }
+
+    .ds-btn--default {
+      background: var(--ds-color-primary);
+      color: var(--ds-color-on-primary-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--default:hover:not(:disabled) {
+      background: var(--ds-color-primary);
+      color: var(--ds-color-on-primary-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--default:active:not(:disabled) {
+      background: var(--ds-color-primary-dark);
+      color: var(--ds-color-on-primary-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--default:disabled {
+      background: var(--ds-color-primary-disabled);
+      color: var(--ds-color-on-primary-disabled);
+      border: 1px solid transparent;
+    }
+
+    .ds-btn--secondary {
+      background: var(--ds-color-surface-subtle);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--secondary:hover:not(:disabled) {
+      background: var(--ds-color-surface-subtle);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--secondary:active:not(:disabled) {
+      background: var(--ds-color-layer-higher);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--secondary:disabled {
+      background: var(--ds-color-surface-subtle);
+      color: var(--ds-color-on-surface-disabled);
+      border: 1px solid transparent;
+    }
+
+    .ds-btn--outline {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface);
+      border: 1px solid var(--ds-color-outline-base);
+    }
+    .ds-btn--outline:hover:not(:disabled) {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface);
+      border: 1px solid var(--ds-color-outline-base);
+    }
+    .ds-btn--outline:active:not(:disabled) {
+      background: var(--ds-color-layer-lower);
+      color: var(--ds-color-on-surface);
+      border: 1px solid var(--ds-color-outline-base);
+    }
+    .ds-btn--outline:disabled {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface-disabled);
+      border: 1px solid var(--ds-color-outline-lower);
+    }
+
+    .ds-btn--ghost {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--ghost:hover:not(:disabled) {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--ghost:active:not(:disabled) {
+      background: var(--ds-color-layer-base);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--ghost:disabled {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface-disabled);
+      border: 1px solid transparent;
+    }
+
+    .ds-btn--destructive {
+      background: var(--ds-color-error-default);
+      color: var(--ds-color-on-error-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--destructive:hover:not(:disabled) {
+      background: var(--ds-color-error-default);
+      color: var(--ds-color-on-error-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--destructive:active:not(:disabled) {
+      background: var(--ds-color-error-dark);
+      color: var(--ds-color-on-error-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--destructive:disabled {
+      background: var(--ds-color-error-disabled);
+      color: var(--ds-color-on-error-disabled);
+      border: 1px solid transparent;
+    }
+  </style>
 </head>
 <body>
 
@@ -5913,7 +6178,7 @@
   <div id="compactView" class="compact-container launcher-dashboard">
     <!-- Top Bar with Plugin Title & Quick Search -->
     <div class="launcher-top-bar">
-      <div class="mode-switcher-segmented">
+      <div class="mode-switcher-segmented mode-switcher-grid-3x2">
         <button type="button" id="tabBtnMaster" class="mode-switcher-btn active" onclick="switchUiTab('master')">
           Master Setup
         </button>
@@ -5928,6 +6193,9 @@
         </button>
         <button type="button" id="tabBtnAudit" class="mode-switcher-btn" onclick="switchUiTab('audit')">
           Quality Audit
+        </button>
+        <button type="button" id="tabBtnBuilder" class="mode-switcher-btn" onclick="switchUiTab('builder')">
+          Component Builder
         </button>
       </div>
       <div class="launcher-brand-row">
@@ -5972,9 +6240,15 @@
           </div>
 
           <!-- Quick Mode Presets -->
-          <div class="mode-switcher-segmented">
+          <div class="mode-switcher-segmented mode-switcher-presets">
             <button type="button" id="presetFullPipeline" class="mode-switcher-btn active" onclick="selectMasterPreset('full')">
               Full (1–5)
+            </button>
+            <button type="button" id="presetKeepNames" class="mode-switcher-btn" onclick="selectMasterPreset('keep-names')" title="Steps 1,2,4,5 · Full + Horizontal · Snap (Metrics, Colors, Fonts, Ignore font family) · Full Auto (Swap, Show, Text, Text Show, Nested, no Slots) · Set + Variants · Do Nothing">
+              Keep Names (1,2,4,5)
+            </button>
+            <button type="button" id="presetStep1Only" class="mode-switcher-btn" onclick="selectMasterPreset('step1')">
+              Step 1 Only
             </button>
             <button type="button" id="presetTokensOnly" class="mode-switcher-btn" onclick="selectMasterPreset('tokens')">
               Tokens &amp; Styles
@@ -6220,7 +6494,7 @@
           </div>
 
           <!-- Primary Action CTA -->
-          <button id="btnRunMasterSetup" class="action-tile pipeline-cta-btn" onclick="handleRunMasterSetup()" data-tool-name="Master Component Setup" data-tool-desc="All-in-One Pipeline: Setup, Tokens, Styles, Naming, Props & AI Description" title="Run the integrated Master Component Setup pipeline">
+          <button id="btnRunMasterSetup" class="ds-btn ds-btn--default ds-btn--sm ds-btn--full" onclick="handleRunMasterSetup()" data-tool-name="Master Component Setup" data-tool-desc="All-in-One Pipeline: Setup, Tokens, Styles, Naming, Props & AI Description" title="Run the integrated Master Component Setup pipeline">
             <div style="display: flex; align-items: center; gap: 8px;">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#E9D5FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
@@ -6232,27 +6506,154 @@
         </div>
       </div>
 
-      <!-- Section 1.5: 💻 CODE & IDE SYNC -->
-      <div class="launcher-section" data-section="code-sync">
-        <div class="launcher-section-header">💻 CODE &amp; IDE SYNC</div>
-        <div class="bento-grid">
-          <!-- Component Builder (Figma ➔ IDE) -->
-          <button id="btnGenerator" class="action-tile action-tile-code-sync" onclick="openSubview('generator')" data-tool-name="Component Builder (Sync to IDE)" data-tool-desc="Analyze Figma node & reconstruct in Antigravity repo" title="Component Builder & Antigravity IDE Sync">
-            <div class="tile-icon-box">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="4 17 10 11 4 5"/>
-                <line x1="12" y1="19" x2="20" y2="19"/>
-              </svg>
+      <!-- Tab 6: Component Builder (Top-level main tab) -->
+      <div class="launcher-section" data-section="builder" style="display: none; flex-direction: column; gap: 10px;">
+        <div id="generatorDrawer" class="generator-drawer open" style="display: flex; flex-direction: column; gap: 12px; width: 100%; max-height: none; overflow: visible; padding: 0; border: none; background: transparent;">
+          <div class="drawer-inner" style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <span style="font-weight: 600; font-size: 12px; color: var(--figma-color-text);">Component Generator</span>
+              <div id="bridgeStatusPill" class="auth-pill" style="height: 24px; padding: 0 8px; font-size: 10px; border-radius: 6px;" title="Status of local Antigravity MCP Bridge (http://localhost:4055)">
+                <span id="bridgeStatusDot" class="status-dot"></span>
+                <span id="bridgeStatusText">Bridge: Offline</span>
+              </div>
             </div>
-            <div class="tile-info">
-              <span class="tile-title">Component Builder (Sync to IDE)</span>
-              <span id="builderTileDesc" class="tile-desc">Analyze Figma node &amp; reconstruct in Antigravity repo</span>
+
+            <!-- Project Components & Presets -->
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <div style="display: flex; align-items: center; justify-content: space-between;">
+                <span style="font-size: 10px; font-weight: 600; color: var(--figma-color-text-secondary); text-transform: uppercase; letter-spacing: 0.4px;">
+                  Live Components (<span id="componentCount">0</span>)
+                </span>
+                <button
+                  id="btnReloadComponents"
+                  type="button"
+                  onclick="loadLiveComponentsList()"
+                  title="Refresh component list from code"
+                  style="height: 22px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text-secondary); font-size: 10px; font-weight: 500; cursor: pointer;"
+                >
+                  Refresh
+                </button>
+              </div>
+
+              <!-- Live Searchable Component Selector -->
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <select id="liveComponentSelect" class="model-select-dropdown" style="flex: 1; height: 28px; font-size: 11px; border-radius: 6px;">
+                  <option value="">(Connect Bridge to load components...)</option>
+                </select>
+                <button
+                  id="btnBuildSelected"
+                  type="button"
+                  onclick="handleGenerateSelectedComponent()"
+                  title="Build selected component in Figma"
+                  style="flex: none; height: 28px; padding: 0 12px; border-radius: 6px; border: none; background: var(--figma-color-bg-brand, #0D99FF); color: #FFFFFF; font-size: 11px; font-weight: 600; cursor: pointer;"
+                >
+                  Build
+                </button>
+              </div>
+
+              <!-- Scaffolder Presets -->
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                <span style="font-size: 10px; color: var(--figma-color-text-tertiary); font-weight: 500;">Scaffolder</span>
+                <button type="button" onclick="scaffoldPreset('Card')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Card ComponentSet (Default/Small, Interactive) bound to DS variables">
+                  Card
+                </button>
+                <button type="button" onclick="scaffoldPreset('Button')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Button ComponentSet auto-synced from mamf-any-frontend Button.tsx">
+                  Button
+                </button>
+                <button type="button" onclick="scaffoldPreset('Accordion')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Accordion ComponentSet (Default/Bordered, Open/Closed, Hover, Disabled) bound to DS variables">
+                  Accordion
+                </button>
+                <button type="button" onclick="scaffoldPreset('Badge')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Badge ComponentSet (Neutral/Primary/Subtle/Outline/Success/Action/Error/Warning, Small/Medium/Large, LeadingIcon) bound to DS variables">
+                  Badge
+                </button>
+                <button type="button" onclick="scaffoldPreset('Alert')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Alert ComponentSet (Default/Action/Success/Warning/Error, ShowAction) bound to DS variables">
+                  Alert
+                </button>
+                <button type="button" onclick="scaffoldPreset('Field')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Field ComponentSet (Vertical/Horizontal, Default/Error/Disabled, ShowDescription) using MAMF Default Preset">
+                  Field
+                </button>
+                <button type="button" onclick="scaffoldPreset('Input')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Input ComponentSet (Small/Base/Large × Default/Hover/Focus/Filled/Error/ErrorFocus/Disabled with FocusRing)">
+                  Input
+                </button>
+                <button type="button" onclick="scaffoldPreset('Switch')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Switch ComponentSet (Small/Base/Large × Checked False/True × Default/Hover/Focus/Disabled with FocusRing)">
+                  Switch
+                </button>
+                <button type="button" onclick="scaffoldPreset('AlertDialog')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold AlertDialog ComponentSet (Base 480px / Small 360px × Default/Destructive × ShowMedia False/True)">
+                  AlertDialog
+                </button>
+                <button type="button" onclick="selectAndGenerate('Marquee')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Build Marquee with Desktop & Mobile variants">
+                  Marquee
+                </button>
+                <button type="button" onclick="selectAndGenerate('Button')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Build Button with sizes & filled/outline variants">
+                  Button
+                </button>
+              </div>
             </div>
-            <div class="code-sync-right">
-              <span id="codeSyncBadge" class="code-sync-badge">● Repo Ready</span>
-              <span class="code-sync-arrow">→</span>
+
+            <!-- Custom JSON / AI Payload -->
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <span style="font-size: 10px; font-weight: 600; color: var(--figma-color-text-secondary); text-transform: uppercase; letter-spacing: 0.4px;">
+                Custom Schema / Antigravity Payload
+              </span>
+              <textarea
+                id="generatorSchemaInput"
+                class="desc-textarea"
+                style="min-height: 64px; font-family: monospace; font-size: 10px; border-radius: 6px;"
+                placeholder="Paste component JSON schema or wait for Antigravity live stream..."
+              ></textarea>
+              <div style="display: flex; justify-content: flex-end; gap: 6px;">
+                <button
+                  type="button"
+                  onclick="handleGenerateCustomSchema()"
+                  style="height: 28px; padding: 0 12px; border-radius: 6px; border: none; background: var(--figma-color-bg-brand, #0D99FF); color: #FFFFFF; font-size: 11px; font-weight: 600; cursor: pointer;"
+                >
+                  Build in Figma
+                </button>
+              </div>
             </div>
-          </button>
+
+            <!-- Bidirectional: Figma to React TSX -->
+            <div style="display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--figma-color-border); padding-top: 10px;">
+              <div style="display: flex; align-items: center; justify-content: space-between;">
+                <span style="font-size: 10px; font-weight: 600; color: var(--figma-color-text-secondary); text-transform: uppercase; letter-spacing: 0.4px;">
+                  Figma → React TSX (with Tokens)
+                </span>
+                <button
+                  type="button"
+                  onclick="handleExportSelectedToCode()"
+                  title="Convert selected Figma node into React TSX and auto-save directly to project workspace"
+                  style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;"
+                >
+                  Sync to Project
+                </button>
+              </div>
+              <!-- Token Compliance Linter Report -->
+              <div id="tokenLinterCard" style="display: none; padding: 8px 10px; border-radius: 6px; font-size: 10px; flex-direction: column; gap: 4px; border: 1px solid var(--figma-color-border); transition: all 0.2s ease;">
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                  <span id="tokenLinterTitle" style="font-weight: 600; display: flex; align-items: center; gap: 4px;"></span>
+                  <span id="tokenLinterBadge" style="padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 9px;"></span>
+                </div>
+                <div id="tokenLinterDetails" style="display: none; flex-direction: column; gap: 4px; margin-top: 4px; font-family: monospace; max-height: 110px; overflow-y: auto;"></div>
+              </div>
+              <textarea
+                id="exportedCodeOutput"
+                class="desc-textarea"
+                style="min-height: 80px; font-family: monospace; font-size: 10px; display: none; border-radius: 6px;"
+                placeholder="Exported React / Tailwind code will appear here..."
+                readonly
+              ></textarea>
+              <div id="exportActionRow" style="display: none; justify-content: flex-end; gap: 6px;">
+                <button
+                  type="button"
+                  onclick="copyExportedCode()"
+                  title="Copy code to clipboard"
+                  style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;"
+                >
+                  Copy Code
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -6283,6 +6684,21 @@
               </button>
             </div>
           </div>
+
+          <!-- Tile 1b: Component Container Generator -->
+          <button type="button" id="btnGenerateComponentContainer" class="action-tile action-tile-architecture" onclick="parent.postMessage({ pluginMessage: { type: 'generate-component-container', name: 'Component' } }, '*')" data-tool-name="Component Container" data-tool-desc="Section + Main + _Kit/HeaderSection" title="Generate a ready-to-use Component documentation container (Section -> Main 1600px -> _Kit/HeaderSection + Section dropzone + Footer)">
+            <div class="tile-icon-box">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3"/>
+                <line x1="3" y1="9" x2="21" y2="9"/>
+                <line x1="3" y1="17" x2="21" y2="17"/>
+              </svg>
+            </div>
+            <div class="tile-info">
+              <span class="tile-title">Component Container</span>
+              <span class="tile-desc">Section + Main + _Kit/HeaderSection</span>
+            </div>
+          </button>
 
           <!-- Tile 4: Smart Swap (Replace with Instance) -->
           <button id="btnSmartSwap" class="action-tile action-tile-architecture" onclick="handleSmartSwapTileClick()" data-tool-name="Smart Swap" data-tool-desc="Frame/Instance to Instance" title="Smart Swap: Replace a frame or instance with a target instance/component while preserving 100% of overrides">
@@ -6676,7 +7092,7 @@
 
   <!-- Variables & Audit Inspector View Header -->
   <div id="variablesHeader" class="variables-header" style="display: none; flex-direction: column; align-items: stretch; gap: 8px; height: auto; padding: 10px 12px;">
-    <div class="mode-switcher-segmented">
+    <div class="mode-switcher-segmented mode-switcher-grid-3x2">
       <button type="button" class="mode-switcher-btn" onclick="switchUiTab('master')">
         Master Setup
       </button>
@@ -6691,6 +7107,9 @@
       </button>
       <button type="button" class="mode-switcher-btn active" onclick="switchUiTab('audit')">
         Quality Audit
+      </button>
+      <button type="button" class="mode-switcher-btn" onclick="switchUiTab('builder')">
+        Component Builder
       </button>
     </div>
     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;">
@@ -6712,10 +7131,10 @@
     </div>
   </div>
 
-  <!-- Inspector Navigation Tabs: Audit (Gap/Pad/Rad/Color) vs Bound Variables -->
+  <!-- Inspector Navigation Tabs: Audit vs Bound Variables -->
   <div id="inspectorTabsBar" class="inspector-tabs-bar" style="display: none;">
     <button id="tabAudit" class="inspector-tab active" onclick="switchInspectorTab('audit')">
-      <span>Audit (Tokens & Colors)</span>
+      <span>Tokens &amp; Colors</span>
       <span id="auditIssueBadge" class="tab-badge error" style="display: none;">0</span>
     </button>
     <button id="tabVariables" class="inspector-tab" onclick="switchInspectorTab('variables')">
@@ -6728,134 +7147,6 @@
   <div id="toastBanner" class="toast-banner">
     <span id="toastIcon">⚡</span>
     <span id="toastMessage">Ready</span>
-  </div>
-
-  <!-- Component Generator Workspace Drawer -->
-  <div id="generatorDrawer" class="generator-drawer">
-    <div class="drawer-inner" style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
-      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-        <span style="font-weight: 600; font-size: 12px; color: var(--figma-color-text);">Component Generator</span>
-        <div id="bridgeStatusPill" class="auth-pill" style="height: 24px; padding: 0 8px; font-size: 10px; border-radius: 6px;" title="Status of local Antigravity MCP Bridge (http://localhost:4055)">
-          <span id="bridgeStatusDot" class="status-dot"></span>
-          <span id="bridgeStatusText">Bridge: Offline</span>
-        </div>
-      </div>
-
-      <!-- Project Components & Presets -->
-      <div style="display: flex; flex-direction: column; gap: 8px;">
-        <div style="display: flex; align-items: center; justify-content: space-between;">
-          <span style="font-size: 10px; font-weight: 600; color: var(--figma-color-text-secondary); text-transform: uppercase; letter-spacing: 0.4px;">
-            Live Components (<span id="componentCount">0</span>)
-          </span>
-          <button
-            id="btnReloadComponents"
-            type="button"
-            onclick="loadLiveComponentsList()"
-            title="Refresh component list from code"
-            style="height: 22px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text-secondary); font-size: 10px; font-weight: 500; cursor: pointer;"
-          >
-            Refresh
-          </button>
-        </div>
-
-        <!-- Live Searchable Component Selector -->
-        <div style="display: flex; gap: 6px; align-items: center;">
-          <select id="liveComponentSelect" class="model-select-dropdown" style="flex: 1; height: 28px; font-size: 11px; border-radius: 6px;">
-            <option value="">(Connect Bridge to load components...)</option>
-          </select>
-          <button
-            id="btnBuildSelected"
-            type="button"
-            onclick="handleGenerateSelectedComponent()"
-            title="Build selected component in Figma"
-            style="flex: none; height: 28px; padding: 0 12px; border-radius: 6px; border: none; background: var(--figma-color-bg-brand, #0D99FF); color: #FFFFFF; font-size: 11px; font-weight: 600; cursor: pointer;"
-          >
-            Build
-          </button>
-        </div>
-
-        <!-- Scaffolder Presets -->
-        <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
-          <span style="font-size: 10px; color: var(--figma-color-text-tertiary); font-weight: 500;">Scaffolder</span>
-          <button type="button" onclick="scaffoldPreset('Card')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Card ComponentSet (Default/Small, Interactive) bound to DS variables">
-            Card
-          </button>
-          <button type="button" onclick="scaffoldPreset('Accordion')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Accordion ComponentSet (Default/Bordered, Open/Closed, Hover, Disabled) bound to DS variables">
-            Accordion
-          </button>
-          <button type="button" onclick="selectAndGenerate('Marquee')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Build Marquee with Desktop & Mobile variants">
-            Marquee
-          </button>
-          <button type="button" onclick="selectAndGenerate('Button')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Build Button with sizes & filled/outline variants">
-            Button
-          </button>
-        </div>
-      </div>
-
-      <!-- Custom JSON / AI Payload -->
-      <div style="display: flex; flex-direction: column; gap: 6px;">
-        <span style="font-size: 10px; font-weight: 600; color: var(--figma-color-text-secondary); text-transform: uppercase; letter-spacing: 0.4px;">
-          Custom Schema / Antigravity Payload
-        </span>
-        <textarea
-          id="generatorSchemaInput"
-          class="desc-textarea"
-          style="min-height: 64px; font-family: monospace; font-size: 10px; border-radius: 6px;"
-          placeholder="Paste component JSON schema or wait for Antigravity live stream..."
-        ></textarea>
-        <div style="display: flex; justify-content: flex-end; gap: 6px;">
-          <button
-            type="button"
-            onclick="handleGenerateCustomSchema()"
-            style="height: 28px; padding: 0 12px; border-radius: 6px; border: none; background: var(--figma-color-bg-brand, #0D99FF); color: #FFFFFF; font-size: 11px; font-weight: 600; cursor: pointer;"
-          >
-            Build in Figma
-          </button>
-        </div>
-      </div>
-
-      <!-- Bidirectional: Figma to React TSX -->
-      <div style="display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--figma-color-border); padding-top: 10px;">
-        <div style="display: flex; align-items: center; justify-content: space-between;">
-          <span style="font-size: 10px; font-weight: 600; color: var(--figma-color-text-secondary); text-transform: uppercase; letter-spacing: 0.4px;">
-            Figma → React TSX (with Tokens)
-          </span>
-          <button
-            type="button"
-            onclick="handleExportSelectedToCode()"
-            title="Convert selected Figma node into React TSX and auto-save directly to project workspace"
-            style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;"
-          >
-            Sync to Project
-          </button>
-        </div>
-        <!-- Token Compliance Linter Report -->
-        <div id="tokenLinterCard" style="display: none; padding: 8px 10px; border-radius: 6px; font-size: 10px; flex-direction: column; gap: 4px; border: 1px solid var(--figma-color-border); transition: all 0.2s ease;">
-          <div style="display: flex; align-items: center; justify-content: space-between;">
-            <span id="tokenLinterTitle" style="font-weight: 600; display: flex; align-items: center; gap: 4px;"></span>
-            <span id="tokenLinterBadge" style="padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 9px;"></span>
-          </div>
-          <div id="tokenLinterDetails" style="display: none; flex-direction: column; gap: 4px; margin-top: 4px; font-family: monospace; max-height: 110px; overflow-y: auto;"></div>
-        </div>
-        <textarea
-          id="exportedCodeOutput"
-          class="desc-textarea"
-          style="min-height: 80px; font-family: monospace; font-size: 10px; display: none; border-radius: 6px;"
-          placeholder="Exported React / Tailwind code will appear here..."
-          readonly
-        ></textarea>
-        <div id="exportActionRow" style="display: none; justify-content: flex-end; gap: 6px;">
-          <button
-            type="button"
-            onclick="copyExportedCode()"
-            title="Copy code to clipboard"
-            style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;"
-          >
-            Copy Code
-          </button>
-        </div>
-      </div>
-    </div>
   </div>
 
   <!-- AI Description Workspace Drawer -->
@@ -8401,14 +8692,14 @@
     <!-- Summary Header Box -->
     <div id="auditSummaryBox" class="audit-summary-box">
       <div class="audit-summary-counts">
-        <span id="auditSummaryStatus" style="font-weight: 700; font-size: 11px;">Ready</span>
+        <span id="auditSummaryStatus" style="font-weight: 600; font-size: 11px;">Ready</span>
         <span id="auditSummaryBadgeUnbound" class="audit-badge unbound" style="display: none;">0 Unbound</span>
         <span id="auditSummaryBadgeMissing" class="audit-badge missing" style="display: none;">0 Missing</span>
         <span id="auditSummaryBadgeForeign" class="audit-badge foreign" style="display: none;">0 Other Lib</span>
       </div>
       <div style="display: flex; gap: 6px; align-items: center;">
-        <button id="btnRunAuditExplicit" class="mamf-btn mamf-btn-secondary" onclick="triggerAudit()" style="height: 24px; padding: 0 8px; font-size: 10px;" title="Run audit for the selected scope">
-          <span>🔍 Scan</span>
+        <button type="button" id="btnAuditDetachMissingDirect" class="mamf-btn mamf-btn-outline" onclick="handleAuditDetachMissing(false)" style="height: 24px; padding: 0 8px; font-size: 10px;" title="Detach missing/broken variables only on directly selected layers (skip nested children & instances)">
+          <span>Detach Selected</span>
         </button>
         <button id="btnSelectAllIssues" class="mamf-btn mamf-btn-outline" onclick="handleSelectAllIssues()" style="display: none; height: 24px; padding: 0 8px; font-size: 10px;" title="Select all layers with issues on Figma canvas">
           <span>Select All</span>
@@ -8417,66 +8708,69 @@
     </div>
 
     <!-- Filter Pills Row -->
-    <div class="audit-filter-bar">
+    <div id="auditFilterBar" class="audit-filter-bar" style="display: none;">
       <button class="audit-pill active" data-filter="all" onclick="setAuditFilter('all')">
-        <span>All</span> <span id="filterCountAll" class="pill-count">(0)</span>
+        <span>All</span> <span id="filterCountAll" class="pill-count">0</span>
       </button>
       <button class="audit-pill" data-filter="unbound" onclick="setAuditFilter('unbound')">
-        <span>⭕ Unbound</span> <span id="filterCountUnbound" class="pill-count">(0)</span>
+        <span>Unbound</span> <span id="filterCountUnbound" class="pill-count">0</span>
       </button>
       <button class="audit-pill" data-filter="missing" onclick="setAuditFilter('missing')">
-        <span>⚠️ Missing</span> <span id="filterCountMissing" class="pill-count">(0)</span>
+        <span>Missing</span> <span id="filterCountMissing" class="pill-count">0</span>
       </button>
       <button class="audit-pill" data-filter="foreign" onclick="setAuditFilter('foreign')" title="Variables from another local or external library">
-        <span>🔗 Other Lib</span> <span id="filterCountForeign" class="pill-count">(0)</span>
+        <span>Other Lib</span> <span id="filterCountForeign" class="pill-count">0</span>
       </button>
       <button class="audit-pill" data-filter="color" onclick="setAuditFilter('color')">
-        <span>🎨 Color</span> <span id="filterCountColor" class="pill-count">(0)</span>
+        <span>Color</span> <span id="filterCountColor" class="pill-count">0</span>
       </button>
       <button class="audit-pill" data-filter="gap" onclick="setAuditFilter('gap')">
-        <span>Gap</span> <span id="filterCountGap" class="pill-count">(0)</span>
+        <span>Gap</span> <span id="filterCountGap" class="pill-count">0</span>
       </button>
       <button class="audit-pill" data-filter="padding" onclick="setAuditFilter('padding')">
-        <span>Padding</span> <span id="filterCountPadding" class="pill-count">(0)</span>
+        <span>Padding</span> <span id="filterCountPadding" class="pill-count">0</span>
       </button>
       <button class="audit-pill" data-filter="radius" onclick="setAuditFilter('radius')">
-        <span>Radius</span> <span id="filterCountRadius" class="pill-count">(0)</span>
+        <span>Radius</span> <span id="filterCountRadius" class="pill-count">0</span>
       </button>
       <button class="audit-pill" data-filter="stroke" onclick="setAuditFilter('stroke')">
-        <span>Stroke</span> <span id="filterCountStroke" class="pill-count">(0)</span>
+        <span>Stroke</span> <span id="filterCountStroke" class="pill-count">0</span>
       </button>
     </div>
 
     <!-- Post-Scan Auto-Fix Banner -->
     <div id="auditAutoFixBanner" class="audit-autofix-banner" style="display: none;">
       <div class="audit-autofix-info">
-        <span class="audit-autofix-title">⚡ Auto-Fix by Metrics &amp; Scopes</span>
-        <span id="auditAutoFixDesc" class="audit-autofix-desc">Detach invalid/foreign variables and bind the best matching tokens by Scope.</span>
+        <span class="audit-autofix-title">Auto-Fix Tokens</span>
+        <span id="auditAutoFixDesc" class="audit-autofix-desc">Detach invalid variables and bind Metrics/Schemes tokens by Scope.</span>
       </div>
       <div class="audit-autofix-actions">
+        <button type="button" id="btnAuditDetachMissing" class="mamf-btn mamf-btn-secondary audit-autofix-btn" onclick="handleAuditDetachMissing(true)" style="display: none;" title="Detach all missing/broken variable bindings including nested layers">
+          <span id="btnAuditDetachMissingLabel">Detach + Nested</span>
+        </button>
         <button type="button" id="btnAuditAutoFixExact" class="mamf-btn mamf-btn-secondary audit-autofix-btn" onclick="handleAuditAutoFix('exact')" title="Detach invalid variables and bind only exact matches from Metrics/Schemes by Scope">
-          <span>🎯 Exact Only</span>
+          <span>Exact Only</span>
         </button>
         <button type="button" id="btnAuditAutoFixSnap" class="mamf-btn mamf-btn-primary audit-autofix-btn" onclick="handleAuditAutoFix('snap')" title="Detach invalid variables and bind exact or closest matching tokens from Metrics/Schemes by Scope">
-          <span>⚡ Bind + Snap</span>
+          <span>Bind + Snap</span>
         </button>
       </div>
     </div>
 
     <!-- Audit Subtabs Bar: Active vs Ignored -->
-    <div class="audit-subtabs-bar">
+    <div id="auditSubtabsBar" class="audit-subtabs-bar" style="display: none;">
       <div class="audit-subtabs-group">
         <button id="subtabAuditActive" class="audit-subtab active" onclick="switchAuditSubtab('active')" title="Show active token issues">
           <span>Active</span>
           <span id="auditSubtabActiveCount" class="subtab-count">0</span>
         </button>
         <button id="subtabAuditIgnored" class="audit-subtab" onclick="switchAuditSubtab('ignored')" title="Show ignored issues (persistently hidden in file)">
-          <span>👁️ Ignored</span>
+          <span>Ignored</span>
           <span id="auditSubtabIgnoredCount" class="subtab-count">0</span>
         </button>
       </div>
       <button id="btnRestoreAllIgnored" class="btn-audit-action restore" onclick="handleRestoreAllIgnored()" style="display: none;" title="Restore all ignored rules in this view">
-        <span>↩️ Restore All</span>
+        <span>Restore All</span>
       </button>
     </div>
 
@@ -9698,10 +9992,8 @@
         if (stickyIcon) stickyIcon.textContent = '✨';
         if (stickyText) stickyText.textContent = 'AI Description';
       } else if (viewName === 'generator') {
-        if (generatorDrawer) generatorDrawer.classList.add('open');
-        if (btnGenerator) btnGenerator.classList.add('active');
-        if (stickyIcon) stickyIcon.textContent = '🚀';
-        if (stickyText) stickyText.textContent = 'Component Builder';
+        switchUiTab('builder', true);
+        return;
       } else if (viewName === 'retextifier') {
         if (retextifierDrawer) retextifierDrawer.classList.add('open');
         if (btnRetextifier) btnRetextifier.classList.add('active');
@@ -9893,8 +10185,8 @@
       if (compactView) compactView.style.display = 'none';
       if (varHeader) varHeader.style.display = 'flex';
       if (tabsBar) tabsBar.style.display = 'flex';
-      if (refreshBtn) refreshBtn.style.display = 'flex';
-      if (bottomBar) bottomBar.style.display = 'flex';
+      if (refreshBtn) refreshBtn.style.display = 'none';
+      if (bottomBar) bottomBar.style.display = 'none';
 
       switchInspectorTab(initialTab);
       updateWindowSize();
@@ -9960,15 +10252,21 @@
           if (badgeMissing) badgeMissing.style.display = 'none';
           if (badgeForeign) badgeForeign.style.display = 'none';
           if (btnSelectAll) btnSelectAll.style.display = 'none';
+          const autoFixBannerEl = document.getElementById('auditAutoFixBanner');
+          const filterBarEl = document.getElementById('auditFilterBar');
+          const subtabsBarEl = document.getElementById('auditSubtabsBar');
+          if (autoFixBannerEl) autoFixBannerEl.style.display = 'none';
+          if (filterBarEl) filterBarEl.style.display = 'none';
+          if (subtabsBarEl) subtabsBarEl.style.display = 'none';
+          lastAuditResult = null;
 
           if (auditList) {
             auditList.innerHTML = `
               <div class="empty-state">
-                <div style="font-size: 28px; margin-bottom: 8px;">🔍</div>
                 <h3>No Selected Layers</h3>
-                <p>Select a component, variant, or frame on the canvas to run the token & color audit.</p>
+                <p>Select a component, variant, or frame on the canvas to run the token &amp; color audit.</p>
                 <button class="mamf-btn mamf-btn-secondary" onclick="switchAuditScope('page')" style="margin-top: 10px; height: 28px; padding: 0 12px; font-size: 11px;">
-                  Scan Entire Page 📄
+                  Scan Entire Page
                 </button>
               </div>
             `;
@@ -10011,11 +10309,10 @@
         if (auditList && auditList.querySelector('.empty-state')) {
           auditList.innerHTML = `
             <div class="empty-state">
-              <div style="font-size: 28px; margin-bottom: 8px;">🔍</div>
-              <h3>Token Audit (Scope: ${currentAuditScope === 'selection' ? 'Selection' : 'Page'})</h3>
-              <p>Click the button below to run the audit for the selected scope.</p>
-              <button class="mamf-btn mamf-btn-primary" onclick="triggerAudit()" style="margin-top: 12px; height: 32px; padding: 0 16px; font-weight: 600;">
-                <span>🔍</span> Scan ${currentAuditScope === 'selection' ? 'Selection' : 'Page'}
+              <h3>Token Audit (${currentAuditScope === 'selection' ? 'Selection' : 'Page'})</h3>
+              <p>Run the audit to check unbound, missing, or foreign variables.</p>
+              <button class="mamf-btn mamf-btn-primary" onclick="triggerAudit()" style="margin-top: 10px; height: 28px; padding: 0 12px; font-size: 11px; font-weight: 600;">
+                Scan ${currentAuditScope === 'selection' ? 'Selection' : 'Page'}
               </button>
             </div>
           `;
@@ -10100,11 +10397,7 @@
     let allVariables = [];
 
     function toggleGeneratorDrawer() {
-      if (generatorDrawer && generatorDrawer.classList.contains('open')) {
-        closeCurrentSubview();
-      } else {
-        openSubview('generator');
-      }
+      switchUiTab(state.activeTab === 'builder' ? 'master' : 'builder', true);
     }
 
     // ==========================================
@@ -11199,6 +11492,8 @@
           ? 'mockup'
           : tab === 'audit'
           ? 'audit'
+          : tab === 'builder'
+          ? 'builder'
           : 'master';
       state.activeTab = normalized;
 
@@ -11206,10 +11501,12 @@
       const btnUtilities = document.getElementById('tabBtnUtilities');
       const btnMockup = document.getElementById('tabBtnMockup');
       const btnAudit = document.getElementById('tabBtnAudit');
+      const btnBuilder = document.getElementById('tabBtnBuilder');
       if (btnMaster) btnMaster.classList.toggle('active', normalized === 'master');
       if (btnUtilities) btnUtilities.classList.toggle('active', normalized === 'utilities');
       if (btnMockup) btnMockup.classList.toggle('active', normalized === 'mockup');
       if (btnAudit) btnAudit.classList.toggle('active', normalized === 'audit');
+      if (btnBuilder) btnBuilder.classList.toggle('active', normalized === 'builder');
 
       if (normalized === 'audit') {
         if (typeof openVariablesView === 'function') {
@@ -11239,7 +11536,11 @@
         brandName.textContent =
           normalized === 'master'
             ? 'Master Setup'
-            : (normalized === 'mockup' ? 'Perspective Mockup' : 'Figma Utilities');
+            : normalized === 'mockup'
+            ? 'Perspective Mockup'
+            : normalized === 'builder'
+            ? 'Component Builder'
+            : 'Figma Utilities';
       }
 
       const searchWrap = document.getElementById('launcherSearchWrapper');
@@ -11255,10 +11556,15 @@
         const sec = section.getAttribute('data-section');
         const isMasterSection = sec === 'ai';
         const isMockupSection = sec === 'mockup';
+        const isBuilderSection = sec === 'builder';
         const visible =
           normalized === 'master'
             ? isMasterSection
-            : (normalized === 'mockup' ? isMockupSection : (!isMasterSection && !isMockupSection));
+            : normalized === 'mockup'
+            ? isMockupSection
+            : normalized === 'builder'
+            ? isBuilderSection
+            : (!isMasterSection && !isMockupSection && !isBuilderSection);
         section.style.display = visible ? 'flex' : 'none';
         if (visible) {
           section.querySelectorAll('.action-tile').forEach(tile => {
@@ -11447,6 +11753,51 @@
         if (chk3) chk3.checked = true;
         if (chk4) chk4.checked = true;
         if (chk5) chk5.checked = true;
+      } else if (preset === 'keep-names') {
+        if (chk1) chk1.checked = true;
+        if (chk2) chk2.checked = true;
+        if (chk3) chk3.checked = false;
+        if (chk4) chk4.checked = true;
+        if (chk5) chk5.checked = true;
+
+        setSmartSetupSetMode('full');
+        setComponentSetLayoutMode('HORIZONTAL');
+
+        setAutoBindMode('snap');
+        const chkMetrics = document.getElementById('chkBindMetrics');
+        const chkColors = document.getElementById('chkBindColors');
+        const chkFonts = document.getElementById('chkBindTextStyles');
+        const chkIgnoreFont = document.getElementById('chkAutoBindIgnoreFontFamily');
+        if (chkMetrics) chkMetrics.checked = true;
+        if (chkColors) chkColors.checked = true;
+        if (chkFonts) chkFonts.checked = true;
+        if (chkIgnoreFont) chkIgnoreFont.checked = true;
+
+        selectAutoPropsMode('full');
+        const propChips = [
+          ['prop-instance-swap', 'chipAutoPropSwap', true],
+          ['prop-instance-show', 'chipAutoPropShow', true],
+          ['chkAutoPropText', 'chipAutoPropText', true],
+          ['chkAutoPropTextVisibility', 'chipAutoPropTextVisibility', true],
+          ['chkAutoPropSlots', 'chipAutoPropSlots', false],
+          ['chkAutoPropNested', 'chipAutoPropNested', true],
+        ];
+        propChips.forEach(([inputId, chipId, checked]) => {
+          const el = document.getElementById(inputId);
+          if (el) {
+            el.checked = checked;
+            syncChipCardUI(el, chipId);
+          }
+        });
+
+        setMasterAiDescScope('set-and-variants');
+        selectMasterMoveToComponentsMode('none');
+      } else if (preset === 'step1') {
+        if (chk1) chk1.checked = true;
+        if (chk2) chk2.checked = false;
+        if (chk3) chk3.checked = false;
+        if (chk4) chk4.checked = false;
+        if (chk5) chk5.checked = false;
       } else if (preset === 'tokens') {
         if (chk1) chk1.checked = true;
         if (chk2) chk2.checked = true;
@@ -11509,10 +11860,14 @@
       }
 
       const pFull = document.getElementById('presetFullPipeline');
+      const pKeepNames = document.getElementById('presetKeepNames');
+      const pStep1 = document.getElementById('presetStep1Only');
       const pTokens = document.getElementById('presetTokensOnly');
       const pNaming = document.getElementById('presetNamingPropsOnly');
 
       if (pFull) pFull.classList.toggle('active', s1 && s2 && s3 && s4 && s5);
+      if (pKeepNames) pKeepNames.classList.toggle('active', s1 && s2 && !s3 && s4 && s5);
+      if (pStep1) pStep1.classList.toggle('active', s1 && !s2 && !s3 && !s4 && !s5);
       if (pTokens) pTokens.classList.toggle('active', s1 && s2 && !s3 && !s4 && !s5);
       if (pNaming) pNaming.classList.toggle('active', !s1 && !s2 && s3 && s4 && s5);
     }
@@ -13062,7 +13417,6 @@ Return strictly valid JSON matching this schema (no markdown fences, no commenta
         },
         body: JSON.stringify({
           model,
-          messages: [{ role: 'user', content: prompt }],
           temperature: 0.1,
           response_format: { type: 'json_object' }
         })
@@ -13340,15 +13694,21 @@ Return strictly valid JSON matching this schema (no markdown fences, no commenta
           if (badgeMissing) badgeMissing.style.display = 'none';
           if (badgeForeign) badgeForeign.style.display = 'none';
           if (btnSelectAll) btnSelectAll.style.display = 'none';
+          const autoFixBannerEl = document.getElementById('auditAutoFixBanner');
+          const filterBarEl = document.getElementById('auditFilterBar');
+          const subtabsBarEl = document.getElementById('auditSubtabsBar');
+          if (autoFixBannerEl) autoFixBannerEl.style.display = 'none';
+          if (filterBarEl) filterBarEl.style.display = 'none';
+          if (subtabsBarEl) subtabsBarEl.style.display = 'none';
+          lastAuditResult = null;
 
           if (auditList) {
             auditList.innerHTML = `
               <div class="empty-state">
-                <div style="font-size: 28px; margin-bottom: 8px;">🔍</div>
                 <h3>No Selected Layers</h3>
-                <p>Select a component, variant, or frame on the canvas to run the token & color audit.</p>
+                <p>Select a component, variant, or frame on the canvas to run the token &amp; color audit.</p>
                 <button class="mamf-btn mamf-btn-secondary" onclick="switchAuditScope('page')" style="margin-top: 10px; height: 28px; padding: 0 12px; font-size: 11px;">
-                  Scan Entire Page 📄
+                  Scan Entire Page
                 </button>
               </div>
             `;
@@ -14078,9 +14438,197 @@ Instructions:
       return content.trim();
     }
 
+    const MATRIX_SYNTHESIS_THRESHOLD = 16;
+
+    function parseVariantPropsForMatrix(variant) {
+      if (variant && variant.variantProperties && typeof variant.variantProperties === 'object' && Object.keys(variant.variantProperties).length > 0) {
+        return variant.variantProperties;
+      }
+      const parsed = {};
+      const rawName = String((variant && variant.name) || '');
+      rawName.split(',').forEach(part => {
+        const idx = part.indexOf('=');
+        if (idx > 0) {
+          const k = part.slice(0, idx).trim();
+          const v = part.slice(idx + 1).trim();
+          if (k && v) parsed[k] = v;
+        }
+      });
+      return parsed;
+    }
+
+    function extractVariantMatrixAxes(variants) {
+      const axesMap = {};
+      (variants || []).forEach(v => {
+        const props = parseVariantPropsForMatrix(v);
+        Object.entries(props).forEach(([k, val]) => {
+          if (!axesMap[k]) axesMap[k] = new Set();
+          axesMap[k].add(String(val));
+        });
+      });
+      const result = {};
+      Object.entries(axesMap).forEach(([k, set]) => {
+        result[k] = Array.from(set);
+      });
+      return result;
+    }
+
+    function buildMatrixSynthesisPrompt(parentName, variantCount, axes) {
+      return `You are a Principal Design System Architect and UX Writer.
+We have a large Figma Component Set named "${parentName}" with ${variantCount} variants generated from these property axes:
+${JSON.stringify(axes, null, 2)}
+
+Component Naming Architecture Rules:
+1. Leading Underscore ("_"): Internal, non-public building block for composition.
+2. Slash Hierarchy ("/"): All segments before the final slash represent parent context; the last segment defines core identity.
+
+Return strictly valid JSON in this exact schema (no markdown, no comments):
+{
+  "setDescription": "Strictly 2 clear sentences (30-40 words) describing the overall component family purpose, interface role, and usage context.",
+  "baseRole": "Short concise noun phrase for a single variant (e.g. 'button control', 'status badge', 'accordion item')",
+  "usageContext": "One concise sentence explaining how designers and developers should use this variant in UI layouts.",
+  "axes": {
+    "<AxisName>": {
+      "<AxisValue>": "short 2-5 word phrase describing this property value (e.g. 'high-emphasis primary style', 'compact small size', 'interactive hover state', 'disabled non-interactive state', 'with leading icon')"
+    }
+  }
+}
+
+Include EVERY axis and EVERY value from the input JSON inside "axes".`;
+    }
+
+    function parseMatrixJson(rawText) {
+      if (!rawText || typeof rawText !== 'string') return null;
+      const cleaned = rawText
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      try {
+        return JSON.parse(cleaned);
+      } catch (_) {
+        const start = cleaned.indexOf('{');
+        const end = cleaned.lastIndexOf('}');
+        if (start >= 0 && end > start) {
+          try {
+            return JSON.parse(cleaned.slice(start, end + 1));
+          } catch (__) {
+            return null;
+          }
+        }
+        return null;
+      }
+    }
+
+    function synthesizeMatrixDescriptions(matrixJson, variants, parentName, mainSetInfo) {
+      const cleanName = String(parentName || 'Component').split('/').pop().replace(/^_+/, '').trim() || 'Component';
+      const baseRole = (matrixJson && typeof matrixJson.baseRole === 'string' && matrixJson.baseRole.trim())
+        ? matrixJson.baseRole.trim().replace(/\.$/, '')
+        : `${cleanName} component`;
+      const usageContext = (matrixJson && typeof matrixJson.usageContext === 'string' && matrixJson.usageContext.trim())
+        ? matrixJson.usageContext.trim().replace(/\.?$/, '.')
+        : `Use this variant consistently across UI layouts to match the design system specification.`;
+      const setDescription = (matrixJson && typeof matrixJson.setDescription === 'string' && matrixJson.setDescription.trim())
+        ? matrixJson.setDescription.trim()
+        : `The ${cleanName} component set provides ${variants.length} standardized variants for consistent UI composition. ${usageContext}`;
+      const axesDict = (matrixJson && matrixJson.axes && typeof matrixJson.axes === 'object') ? matrixJson.axes : {};
+
+      const results = [];
+      if (mainSetInfo && mainSetInfo.nodeId) {
+        results.push({ id: mainSetInfo.nodeId, name: mainSetInfo.name || parentName, description: setDescription });
+      }
+
+      (variants || []).forEach(v => {
+        const props = parseVariantPropsForMatrix(v);
+        const entries = Object.entries(props);
+        const traits = [];
+        entries.forEach(([axisKey, axisVal]) => {
+          const valStr = String(axisVal);
+          const mapped = axesDict[axisKey] && typeof axesDict[axisKey][valStr] === 'string'
+            ? axesDict[axisKey][valStr].trim().replace(/\.$/, '')
+            : '';
+          if (mapped) {
+            traits.push(mapped);
+          } else if (valStr.toLowerCase() !== 'false' && valStr.toLowerCase() !== 'none') {
+            traits.push(`${axisKey}: ${valStr}`);
+          }
+        });
+
+        const firstSentence = traits.length > 0
+          ? `Represents the ${cleanName} ${baseRole} configured with ${traits.join(', ')}.`
+          : `Represents the ${v.name || cleanName} ${baseRole}.`;
+
+        results.push({
+          id: v.id,
+          name: v.name,
+          description: `${firstSentence} ${usageContext}`
+        });
+      });
+
+      return results;
+    }
+
+    async function generateBatchVariantsViaMatrixWithGroq(variants, parentName, mainSetInfo = null) {
+      const axes = extractVariantMatrixAxes(variants);
+      const prompt = buildMatrixSynthesisPrompt(parentName, variants.length, axes);
+      let model = state.groqModel;
+      if (!model || model.includes('llama-3.3-70b-versatile')) {
+        model = 'openai/gpt-oss-120b';
+      }
+
+      async function callGroqMatrix(m, useJsonMode = true) {
+        const bodyPayload = {
+          model: m,
+          messages: [
+            { role: 'system', content: 'You are a Principal Design System Architect. Output strictly valid JSON.' },
+            { role: 'user', content: prompt }
+          ],
+          temperature: 0.2,
+          max_tokens: 2048
+        };
+        if (useJsonMode) bodyPayload.response_format = { type: 'json_object' };
+
+        const res = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${state.groqApiKey.trim()}`
+          },
+          body: JSON.stringify(bodyPayload)
+        }, 30000);
+
+        if (!res.ok && useJsonMode && res.status === 400) {
+          return await callGroqMatrix(m, false);
+        }
+        return res;
+      }
+
+      let res = await callGroqMatrix(model);
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        const errMsg = errJson.error?.message || `Groq HTTP ${res.status}`;
+        if (res.status === 429) {
+          throw new Error('Groq rate limit exceeded. Wait a moment and try again.');
+        }
+        throw new Error(errMsg);
+      }
+
+      const resData = await res.json();
+      const rawText = resData.choices?.[0]?.message?.content || '';
+      const parsed = parseMatrixJson(rawText);
+      if (!parsed) {
+        throw new Error('Could not parse Matrix Synthesis response from Groq.');
+      }
+      return synthesizeMatrixDescriptions(parsed, variants, parentName, mainSetInfo);
+    }
+
     // Fast single-request batch generator for component set and all variants with Groq
     async function generateBatchVariantsWithGroq(variants, parentName, mainSetInfo = null) {
       if (!state.groqApiKey) throw new Error('Missing Groq API key. Connect Groq in settings.');
+
+      if (Array.isArray(variants) && variants.length > MATRIX_SYNTHESIS_THRESHOLD) {
+        return await generateBatchVariantsViaMatrixWithGroq(variants, parentName, mainSetInfo);
+      }
 
       const itemsPayload = [];
       if (mainSetInfo && mainSetInfo.nodeId) {
@@ -14602,16 +15150,15 @@ Instructions:
       }
       bar.style.display = 'flex';
       const chips = list.map(lib => {
-        const icon = lib.source === 'remote' ? '🌐' : '📁';
         const keyAttr = escapeHtml(JSON.stringify(lib.key));
         return `
           <span class="audit-trusted-chip" title="${escapeHtml(lib.key)}">
-            <span>${icon} ${escapeHtml(lib.label)}</span>
-            <button type="button" onclick="handleUntrustLibrary(${keyAttr})" title="Stop ignoring this library in audit">✕</button>
+            <span>${escapeHtml(lib.label)}</span>
+            <button type="button" onclick="handleUntrustLibrary(${keyAttr})" title="Stop ignoring this library in audit">×</button>
           </span>
         `;
       }).join('');
-      bar.innerHTML = `<span class="audit-trusted-title">Trusted (ignored):</span>${chips}`;
+      bar.innerHTML = `<span class="audit-trusted-title">Trusted:</span>${chips}`;
     }
 
     function getActiveFilteredAuditIssues() {
@@ -14626,6 +15173,16 @@ Instructions:
       if (currentAuditFilter === 'radius') return activePool.filter(i => i.category === 'radius');
       if (currentAuditFilter === 'stroke') return activePool.filter(i => i.category === 'stroke');
       return activePool;
+    }
+
+    function handleAuditDetachMissing(includeNested = true) {
+      parent.postMessage({
+        pluginMessage: {
+          type: 'audit-detach-missing',
+          scope: currentAuditScope,
+          includeNested: Boolean(includeNested)
+        }
+      }, '*');
     }
 
     function handleAuditAutoFix(mode) {
@@ -14705,6 +15262,8 @@ Instructions:
       }
 
       // Update Summary Header
+      const filterBarEl = document.getElementById('auditFilterBar');
+      const subtabsBarEl = document.getElementById('auditSubtabsBar');
       if (data.emptyReason === 'no-selection') {
         if (statusText) statusText.textContent = 'No selection on canvas';
         if (badgeUnbound) badgeUnbound.style.display = 'none';
@@ -14712,19 +15271,24 @@ Instructions:
         if (badgeForeign) badgeForeign.style.display = 'none';
         if (btnSelectAll) btnSelectAll.style.display = 'none';
         if (autoFixBanner) autoFixBanner.style.display = 'none';
+        if (filterBarEl) filterBarEl.style.display = 'none';
+        if (subtabsBarEl) subtabsBarEl.style.display = 'none';
         if (auditList) {
           auditList.innerHTML = `
             <div class="empty-state">
-              <h3>No layers selected</h3>
+              <h3>No Selected Layers</h3>
               <p>Select one or more components or frames on canvas to audit, or switch to Page scope.</p>
               <button class="mamf-btn mamf-btn-secondary" onclick="switchAuditScope('page')" style="margin-top: 10px; height: 28px; padding: 0 12px; font-size: 11px;">
-                Switch to Page Scope 📄
+                Scan Entire Page
               </button>
             </div>
           `;
         }
         return;
       }
+
+      if (filterBarEl) filterBarEl.style.display = issues.length > 0 ? 'flex' : 'none';
+      if (subtabsBarEl) subtabsBarEl.style.display = issues.length > 0 ? 'flex' : 'none';
 
       if (activeIssues.length === 0) {
         if (statusText) {
@@ -14790,26 +15354,38 @@ Instructions:
         ? issues.filter(i => !!i.isIgnored)
         : issues.filter(i => !i.isIgnored);
 
-      // Update filter counts based on active subtab pool
-      const countAll = document.getElementById('filterCountAll');
-      const countUnbound = document.getElementById('filterCountUnbound');
-      const countMissing = document.getElementById('filterCountMissing');
-      const countForeign = document.getElementById('filterCountForeign');
-      const countColor = document.getElementById('filterCountColor');
-      const countGap = document.getElementById('filterCountGap');
-      const countPadding = document.getElementById('filterCountPadding');
-      const countRadius = document.getElementById('filterCountRadius');
-      const countStroke = document.getElementById('filterCountStroke');
-
-      if (countAll) countAll.textContent = `(${pool.length})`;
-      if (countUnbound) countUnbound.textContent = `(${pool.filter(i => i.issueType === 'unbound').length})`;
-      if (countMissing) countMissing.textContent = `(${pool.filter(i => i.issueType === 'missing').length})`;
-      if (countForeign) countForeign.textContent = `(${pool.filter(i => i.issueType === 'foreign').length})`;
-      if (countColor) countColor.textContent = `(${pool.filter(i => i.category === 'color').length})`;
-      if (countGap) countGap.textContent = `(${pool.filter(i => i.category === 'gap').length})`;
-      if (countPadding) countPadding.textContent = `(${pool.filter(i => i.category === 'padding').length})`;
-      if (countRadius) countRadius.textContent = `(${pool.filter(i => i.category === 'radius').length})`;
-      if (countStroke) countStroke.textContent = `(${pool.filter(i => i.category === 'stroke').length})`;
+      // Update filter counts based on active subtab pool & hide zero-count pills
+      const filterMap = {
+        all: pool.length,
+        unbound: pool.filter(i => i.issueType === 'unbound').length,
+        missing: pool.filter(i => i.issueType === 'missing').length,
+        foreign: pool.filter(i => i.issueType === 'foreign').length,
+        color: pool.filter(i => i.category === 'color').length,
+        gap: pool.filter(i => i.category === 'gap').length,
+        padding: pool.filter(i => i.category === 'padding').length,
+        radius: pool.filter(i => i.category === 'radius').length,
+        stroke: pool.filter(i => i.category === 'stroke').length,
+      };
+      const countIds = {
+        all: 'filterCountAll',
+        unbound: 'filterCountUnbound',
+        missing: 'filterCountMissing',
+        foreign: 'filterCountForeign',
+        color: 'filterCountColor',
+        gap: 'filterCountGap',
+        padding: 'filterCountPadding',
+        radius: 'filterCountRadius',
+        stroke: 'filterCountStroke',
+      };
+      Object.keys(filterMap).forEach(key => {
+        const countEl = document.getElementById(countIds[key]);
+        if (countEl) countEl.textContent = `${filterMap[key]}`;
+        const pillEl = document.querySelector(`.audit-pill[data-filter="${key}"]`);
+        if (pillEl) {
+          const shouldShow = key === 'all' || key === currentAuditFilter || filterMap[key] > 0;
+          pillEl.style.display = shouldShow ? 'inline-flex' : 'none';
+        }
+      });
 
       let filtered = pool;
       if (currentAuditFilter === 'unbound') {
@@ -14839,6 +15415,16 @@ Instructions:
 
       const autoFixBanner = document.getElementById('auditAutoFixBanner');
       const autoFixDesc = document.getElementById('auditAutoFixDesc');
+      const btnDetachMissing = document.getElementById('btnAuditDetachMissing');
+      const btnDetachMissingLabel = document.getElementById('btnAuditDetachMissingLabel');
+      const activeMissingCount = issues.filter(i => !i.isIgnored && i.issueType === 'missing').length;
+      if (btnDetachMissing) {
+        btnDetachMissing.style.display = activeMissingCount > 0 ? 'inline-flex' : 'none';
+      }
+      if (btnDetachMissingLabel) {
+        const baseLabel = currentAuditScope === 'page' ? 'Detach Missing' : 'Detach + Nested';
+        btnDetachMissingLabel.textContent = activeMissingCount > 0 ? `${baseLabel} (${activeMissingCount})` : baseLabel;
+      }
       if (autoFixBanner) {
         const showBanner = currentAuditSubtab === 'active' && filtered.length > 0 && totalUniqueNodes > 0;
         autoFixBanner.style.display = showBanner ? 'flex' : 'none';
@@ -14852,9 +15438,8 @@ Instructions:
         if (currentAuditSubtab === 'ignored') {
           auditList.innerHTML = `
             <div class="empty-state">
-              <div style="font-size: 26px; margin-bottom: 6px;">👁️</div>
               <h3>No Ignored Issues</h3>
-              <p>If a layer has an intentional spacing or padding without a variable, click "Ignore" in the active issues list to permanently hide and store it in the file.</p>
+              <p>Click "Ignore" on any active issue to permanently hide it in this file.</p>
             </div>
           `;
         } else {
@@ -14862,10 +15447,10 @@ Instructions:
           if (ignoredCount > 0) {
             auditList.innerHTML = `
               <div class="empty-state">
-                <h3 style="color: var(--status-green);">All Active Rules Passed! 🎉</h3>
-                <p>All active layers comply with variables (${ignoredCount} ignored ${ignoredCount === 1 ? 'issue is hidden' : 'issues are hidden'}).</p>
+                <h3 style="color: var(--status-green);">All Active Rules Passed</h3>
+                <p>All active layers comply with variables (${ignoredCount} ignored ${ignoredCount === 1 ? 'issue hidden' : 'issues hidden'}).</p>
                 <button class="mamf-btn mamf-btn-secondary" onclick="switchAuditSubtab('ignored')" style="margin-top: 10px; height: 28px; padding: 0 12px; font-size: 11px;">
-                  View Ignored (${ignoredCount}) 👁️
+                  View Ignored (${ignoredCount})
                 </button>
               </div>
             `;
@@ -15365,6 +15950,8 @@ Instructions:
             ? 'mockup'
             : msg.activeTab === 'audit'
             ? 'audit'
+            : msg.activeTab === 'builder'
+            ? 'builder'
             : 'master',
           false
         );
@@ -15514,6 +16101,8 @@ Instructions:
             ? 'mockup'
             : msg.tab === 'audit'
             ? 'audit'
+            : msg.tab === 'builder'
+            ? 'builder'
             : 'master',
           false
         );

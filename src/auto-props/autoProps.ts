@@ -787,14 +787,19 @@ export function autoCreateTextPropsAndExtractItemsAtomic(
         reorderComponentSetVariants(propertyHost as ComponentSetNode);
       }
 
-      if (options?.enableSlotExtract !== false) {
+      // Skip automatic slot extraction & wrapper unwrapping for any variant that already has native SlotNodes (type === 'SLOT')
+      const hasExistingNativeSlots = variants.some(v =>
+        findDirectSlotContainers(v as any).some(s => (s as any).type === 'SLOT')
+      );
+
+      if (options?.enableSlotExtract !== false && !hasExistingNativeSlots) {
         for (const v of variants) {
           if (v.type === 'COMPONENT' || v.type === 'FRAME') {
             const createdSlots = consolidateRepeatingInstancesIntoSlot(v as ComponentNode | FrameNode, preloadedVars);
             slotsCreatedCount += createdSlots.length;
           }
         }
-      } else {
+      } else if (!hasExistingNativeSlots) {
         for (const v of variants) {
           if (v.type === 'COMPONENT' || v.type === 'FRAME') {
             unwrapRedundantSlotWrappers(v as ComponentNode | FrameNode, preloadedVars);

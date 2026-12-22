@@ -4,7 +4,12 @@ import {
   removeTrustedAuditLibrary,
   setNodeAuditIgnored,
 } from './audit/registry';
-import { runAuditTokens, scanDocument } from './audit/inspector';
+import { detachAllMissingVariables, runAuditTokens, scanDocument } from './audit/inspector';
+import {
+  ensureComponentSetInContainer,
+  generateComponentContainer,
+  syncContainerHeaderFromSet,
+} from './utilities/componentContainerGenerator';
 import {
   exportNodesToCode,
   findExportableComponentsAndSets,
@@ -126,10 +131,11 @@ import { initDsGeneratorUI } from './ds-generator/init';
 import { exportVariablesToJson } from './ds-generator/bridge/exportJson';
 import { updateExistingCollectionModes, ensureLayoutStringVariable } from './ds-generator/variables/variableHelpers';
 import { handleCreatePalette } from './ds-generator/generator/createPalette';
+import { handleGenerateAppShell } from './ds-generator/generator/layout/generateAppShell';
 
 declare const __uiFiles__: { components?: string; generator?: string } | undefined;
 
-type PluginTabMode = 'master' | 'utilities' | 'mockup' | 'generator' | 'audit';
+type PluginTabMode = 'master' | 'utilities' | 'mockup' | 'generator' | 'audit' | 'builder';
 
 let currentPluginMode: PluginTabMode = 'master';
 let currentUiBundle: 'components' | 'generator' | null = null;
@@ -249,6 +255,7 @@ function normalizePluginTabMode(raw: any): PluginTabMode {
   if (raw === 'utilities') return 'utilities';
   if (raw === 'mockup') return 'mockup';
   if (raw === 'audit') return 'audit';
+  if (raw === 'builder') return 'builder';
   return 'master';
 }
 
@@ -550,6 +557,11 @@ async function runMasterSetup(msg: any) {
       const aiDescriptionTargets = collectDescriptionTargets(allSets);
       if (moveToComponentsPage) {
         await moveSelectedToComponentsPage();
+      }
+      for (const s of allSets) {
+        if (s && !(s as any).removed && s.type === 'COMPONENT_SET') {
+          await ensureComponentSetInContainer(s as ComponentSetNode);
+        }
       }
       await sendSelectionToUI();
       await sendSmartSwapSelectionToUI();
@@ -1272,9 +1284,15 @@ async function runMasterSetup(msg: any) {
       }
     }
 
-    const aiDescriptionTargets = collectDescriptionTargets(
-      masterNodesToTransfer.length > 0 ? masterNodesToTransfer : validRoots
-    );
+    const finalRootsForContainer =
+      masterNodesToTransfer.length > 0 ? masterNodesToTransfer : validRoots;
+    for (const rootNode of finalRootsForContainer) {
+      if (rootNode && !(rootNode as any).removed && rootNode.type === 'COMPONENT_SET') {
+        await ensureComponentSetInContainer(rootNode as ComponentSetNode);
+      }
+    }
+
+    const aiDescriptionTargets = collectDescriptionTargets(finalRootsForContainer);
 
     figma.notify(`Master Setup complete! Purged excluded: ${deletedProps.join(', ') || '0'}`);
 
@@ -1311,6 +1329,42 @@ const handleUiMessage = async (msg: any) => {
     isVectorizerDrawerOpen = !!msg.vectorizerOpen;
     isShaderSeedsDrawerOpen = !!msg.shaderSeedsOpen;
     return;
+  } else if (msg.type === 'pick-color-from-selection') {
+    const sel = figma.currentPage.selection;
+    if (!sel || sel.length === 0) {
+      figma.notify('Select a layer with a fill color on the canvas, then click Eyedropper.');
+      return;
+    }
+    const extractSolidColor = (node: SceneNode): { hex: string; opacity: number } | null => {
+      const toHex = (r: number, g: number, b: number) =>
+        '#' +
+        [r, g, b]
+          .map((v) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, '0'))
+          .join('')
+          .toUpperCase();
+      if ('fills' in node && Array.isArray(node.fills)) {
+        const solid = node.fills.find((p): p is SolidPaint => p.type === 'SOLID' && p.visible !== false);
+        if (solid) return { hex: toHex(solid.color.r, solid.color.g, solid.color.b), opacity: solid.opacity ?? 1 };
+      }
+      if ('strokes' in node && Array.isArray(node.strokes)) {
+        const solid = node.strokes.find((p): p is SolidPaint => p.type === 'SOLID' && p.visible !== false);
+        if (solid) return { hex: toHex(solid.color.r, solid.color.g, solid.color.b), opacity: solid.opacity ?? 1 };
+      }
+      if ('children' in node) {
+        for (const child of node.children) {
+          const found = extractSolidColor(child);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    const picked = extractSolidColor(sel[0]);
+    if (picked) {
+      figma.ui.postMessage({ type: 'picked-color-from-selection', hex: picked.hex, opacity: picked.opacity });
+    } else {
+      figma.notify('Selected layer has no visible solid fill or stroke.');
+    }
+    return;
   } else if (msg.type === 'switch-plugin-mode') {
     const targetMode = normalizePluginTabMode(msg.mode);
     await launchPluginMode(targetMode);
@@ -1342,6 +1396,9 @@ const handleUiMessage = async (msg: any) => {
   } else if (msg.type === 'create-palette') {
     await handleCreatePalette(msg);
     return;
+  } else if (msg.type === 'generate-app-shell') {
+    await handleGenerateAppShell(msg);
+    return;
   }
 
   if (msg.type === 'set-tokens') {
@@ -1361,6 +1418,14 @@ const handleUiMessage = async (msg: any) => {
       detachUnmatchedForeign: true,
       notify: true,
     });
+    await runAuditTokens(scope);
+    return;
+  } else if (msg.type === 'audit-detach-missing') {
+    const scope: 'selection' | 'page' = msg.scope === 'page' ? 'page' : 'selection';
+    const isDirectSelectionOnly = msg.includeNested === false;
+    const detachScope: 'selection' | 'page' = isDirectSelectionOnly ? 'selection' : scope;
+    const includeNested = isDirectSelectionOnly ? false : true;
+    await detachAllMissingVariables(detachScope, includeNested);
     await runAuditTokens(scope);
     return;
   } else if (msg.type === 'run-master-setup') {
@@ -1445,6 +1510,8 @@ const handleUiMessage = async (msg: any) => {
     await handleGenerateComponent(msg.schema, msg.force);
   } else if (msg.type === 'generate-preset') {
     await handleGeneratePreset(msg.presetName, msg.force);
+  } else if (msg.type === 'generate-component-container') {
+    await generateComponentContainer(msg.name);
   } else if (msg.type === 'open-sync-components-modal') {
     try {
       const selection = figma.currentPage.selection;
@@ -1816,6 +1883,9 @@ const handleUiMessage = async (msg: any) => {
             console.warn('Could not set documentationLink on:', target.name, linkErr);
           }
         }
+        if (target.type === 'COMPONENT_SET' || target.type === 'COMPONENT') {
+          await syncContainerHeaderFromSet(target as ComponentSetNode | ComponentNode);
+        }
         updatedCount++;
       } catch (err) {
         console.warn('Could not set description on:', target.name, err);
@@ -1872,6 +1942,7 @@ const handleUiMessage = async (msg: any) => {
                 console.warn('Could not set documentationLinks on batch comp:', e);
               }
             }
+            await syncContainerHeaderFromSet(comp);
             savedCount++;
           }
         } catch (err) {
@@ -3013,7 +3084,7 @@ const handleUiMessage = async (msg: any) => {
   } else {
     try {
       const savedMode = await figma.clientStorage.getAsync('last_active_plugin_mode');
-      if (savedMode === 'generator' || savedMode === 'utilities' || savedMode === 'master' || savedMode === 'components') {
+      if (savedMode === 'generator' || savedMode === 'utilities' || savedMode === 'master' || savedMode === 'components' || savedMode === 'mockup' || savedMode === 'audit' || savedMode === 'builder') {
         initialMode = normalizePluginTabMode(savedMode);
       }
     } catch (e) {}

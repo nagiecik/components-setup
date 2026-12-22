@@ -11,13 +11,29 @@
     "surface-inverse-subtle": { hex: "#24292C", variableName: "surface-inverse-subtle" },
     "surface-popout": { hex: "#AEB8BE", variableName: "surface-popout" },
     "outline-base": { hex: "#AEB8BE", variableName: "outline-base" },
+    "outline-lower": { hex: "#C9D0D4", variableName: "outline-lower" },
+    "outline-lowest": { hex: "#E4E7E9", variableName: "outline-lowest" },
     "outline-highest": { hex: "#788993", variableName: "outline-highest" },
     "secondary": { hex: "#59539F", variableName: "secondary" },
     "tertiary": { hex: "#EFF8E2", variableName: "tertiary" },
-    "error": { hex: "#E7000B", variableName: "error" },
+    "error": { hex: "#D1252E", variableName: "error" },
+    "error-default": { hex: "#D1252E", variableName: "error-default" },
+    "error-subtle": { hex: "#FAE9EA", variableName: "error-subtle" },
+    "error-disabled": { hex: "#F6D3D5", variableName: "error-disabled" },
     "warning": { hex: "#F2C94C", variableName: "warning" },
-    "success": { hex: "#27AE60", variableName: "success" },
-    "action": { hex: "#2979FF", variableName: "action" },
+    "warning-default": { hex: "#F2C94C", variableName: "warning-default" },
+    "warning-subtle": { hex: "#FEFAED", variableName: "warning-subtle" },
+    "warning-light": { hex: "#FBEFC9", variableName: "warning-light" },
+    "on-warning-default": { hex: "#61501E", variableName: "on-warning-default" },
+    "on-warning-subtle": { hex: "#A98D35", variableName: "on-warning-subtle" },
+    "success": { hex: "#1D8549", variableName: "success" },
+    "success-default": { hex: "#1D8549", variableName: "success-default" },
+    "success-subtle": { hex: "#E8F3ED", variableName: "success-subtle" },
+    "success-disabled": { hex: "#D2E7DB", variableName: "success-disabled" },
+    "action": { hex: "#256DE5", variableName: "action" },
+    "action-default": { hex: "#256DE5", variableName: "action-default" },
+    "action-subtle": { hex: "#E9F0FC", variableName: "action-subtle" },
+    "action-disabled": { hex: "#D3E2FA", variableName: "action-disabled" },
     "white": { hex: "#FFFFFF", variableName: "white" },
     "black": { hex: "#000000", variableName: "black" }
   };
@@ -2514,6 +2530,726 @@
         error: err ? err.message : String(err)
       });
     }
+  }
+  async function detachAllMissingVariables(scope = "selection", includeNested = true) {
+    var _a;
+    const roots = scope === "page" ? figma.currentPage.children : figma.currentPage.selection;
+    if (!roots || roots.length === 0) {
+      figma.notify(
+        scope === "page" ? "Current page has no layers to scan." : "Select at least one layer to detach missing variables.",
+        { error: true }
+      );
+      return { detachedCount: 0, touchedNodes: 0 };
+    }
+    const shouldTraverseChildren = scope === "page" || includeNested;
+    const nodesToProcess = [];
+    const collectNodes = (node) => {
+      if (!node || node.removed) return;
+      nodesToProcess.push(node);
+      if (shouldTraverseChildren && "children" in node && Array.isArray(node.children)) {
+        for (const child of node.children) {
+          collectNodes(child);
+        }
+      }
+    };
+    for (const r of roots) {
+      collectNodes(r);
+    }
+    const { checkVariableStatus } = await createAuditVariableContext(nodesToProcess);
+    const isVariableMissing = async (varId, consumerNode) => {
+      if (!varId) return false;
+      try {
+        const status = await checkVariableStatus(varId, consumerNode);
+        return Boolean(status && status.isMissing);
+      } catch (e) {
+        return true;
+      }
+    };
+    let detachedCount = 0;
+    let skippedCount = 0;
+    let touchedNodes = 0;
+    for (const node of nodesToProcess) {
+      if (!node || node.removed) continue;
+      let bv;
+      try {
+        bv = node.boundVariables;
+      } catch (e) {
+        continue;
+      }
+      if (!bv || typeof bv !== "object" || Object.keys(bv).length === 0) continue;
+      let nodeChanged = false;
+      for (const [field, binding] of Object.entries(bv)) {
+        if (!binding) continue;
+        if (field === "fills" || field === "strokes") {
+          const paintsRaw = node[field];
+          if (!Array.isArray(paintsRaw) || paintsRaw.length === 0) continue;
+          let paintsChanged = false;
+          const nextPaints = [];
+          for (const paint of paintsRaw) {
+            if (!paint) {
+              nextPaints.push(paint);
+              continue;
+            }
+            let updatedPaint = paint;
+            let paintModified = false;
+            if (updatedPaint.type === "SOLID" && updatedPaint.boundVariables && updatedPaint.boundVariables.color && typeof updatedPaint.boundVariables.color.id === "string" && await isVariableMissing(updatedPaint.boundVariables.color.id, node)) {
+              try {
+                updatedPaint = figma.variables.setBoundVariableForPaint(updatedPaint, "color", null);
+              } catch (e) {
+                const { boundVariables: _bv, ...rest } = updatedPaint;
+                updatedPaint = rest;
+              }
+              paintModified = true;
+              detachedCount++;
+            }
+            if (updatedPaint.boundVariables && updatedPaint.boundVariables.opacity && typeof updatedPaint.boundVariables.opacity.id === "string" && await isVariableMissing(updatedPaint.boundVariables.opacity.id, node)) {
+              try {
+                updatedPaint = figma.variables.setBoundVariableForPaint(updatedPaint, "opacity", null);
+                paintModified = true;
+                detachedCount++;
+              } catch (e) {
+                skippedCount++;
+              }
+            }
+            if (Array.isArray(updatedPaint.gradientStops) && updatedPaint.gradientStops.length > 0) {
+              let stopsChanged = false;
+              const nextStops = [];
+              for (const stop of updatedPaint.gradientStops) {
+                const stopColorBinding = (_a = stop == null ? void 0 : stop.boundVariables) == null ? void 0 : _a.color;
+                if (stopColorBinding && typeof stopColorBinding.id === "string" && await isVariableMissing(stopColorBinding.id, node)) {
+                  const { boundVariables: _sbv, ...restStop } = stop;
+                  nextStops.push(restStop);
+                  stopsChanged = true;
+                  detachedCount++;
+                } else {
+                  nextStops.push(stop);
+                }
+              }
+              if (stopsChanged) {
+                updatedPaint = { ...updatedPaint, gradientStops: nextStops };
+                paintModified = true;
+              }
+            }
+            if (paintModified) {
+              paintsChanged = true;
+            }
+            nextPaints.push(updatedPaint);
+          }
+          if (paintsChanged) {
+            try {
+              node[field] = nextPaints;
+              nodeChanged = true;
+            } catch (e) {
+              skippedCount++;
+            }
+          }
+          continue;
+        }
+        if (field === "effects") {
+          const effectsRaw = node.effects;
+          if (!Array.isArray(effectsRaw) || effectsRaw.length === 0) continue;
+          let effectsChanged = false;
+          const nextEffects = [];
+          for (const eff of effectsRaw) {
+            if (eff && eff.boundVariables && typeof eff.boundVariables === "object") {
+              let updatedEff = eff;
+              for (const [effField, effAlias] of Object.entries(eff.boundVariables)) {
+                if (effAlias && typeof effAlias.id === "string" && await isVariableMissing(effAlias.id, node)) {
+                  try {
+                    updatedEff = figma.variables.setBoundVariableForEffect(updatedEff, effField, null);
+                    effectsChanged = true;
+                    detachedCount++;
+                  } catch (e) {
+                    skippedCount++;
+                  }
+                }
+              }
+              nextEffects.push(updatedEff);
+            } else {
+              nextEffects.push(eff);
+            }
+          }
+          if (effectsChanged) {
+            try {
+              node.effects = nextEffects;
+              nodeChanged = true;
+            } catch (e) {
+              skippedCount++;
+            }
+          }
+          continue;
+        }
+        if (field === "layoutGrids") {
+          const gridsRaw = node.layoutGrids;
+          if (!Array.isArray(gridsRaw) || gridsRaw.length === 0) continue;
+          let gridsChanged = false;
+          const nextGrids = [];
+          for (const grid of gridsRaw) {
+            if (grid && grid.boundVariables && typeof grid.boundVariables === "object") {
+              let updatedGrid = grid;
+              for (const [gField, gAlias] of Object.entries(grid.boundVariables)) {
+                if (gAlias && typeof gAlias.id === "string" && await isVariableMissing(gAlias.id, node)) {
+                  try {
+                    updatedGrid = figma.variables.setBoundVariableForLayoutGrid(updatedGrid, gField, null);
+                    gridsChanged = true;
+                    detachedCount++;
+                  } catch (e) {
+                    skippedCount++;
+                  }
+                }
+              }
+              nextGrids.push(updatedGrid);
+            } else {
+              nextGrids.push(grid);
+            }
+          }
+          if (gridsChanged) {
+            try {
+              node.layoutGrids = nextGrids;
+              nodeChanged = true;
+            } catch (e) {
+              skippedCount++;
+            }
+          }
+          continue;
+        }
+        if (field === "componentProperties" && node.type === "INSTANCE" && typeof binding === "object") {
+          const compProps = node.componentProperties;
+          for (const [propKey, propAlias] of Object.entries(binding)) {
+            if (propAlias && typeof propAlias.id === "string" && await isVariableMissing(propAlias.id, node)) {
+              const currentProp = compProps ? compProps[propKey] : void 0;
+              if (currentProp && (typeof currentProp.value === "string" || typeof currentProp.value === "boolean")) {
+                try {
+                  node.setProperties({ [propKey]: currentProp.value });
+                  detachedCount++;
+                  nodeChanged = true;
+                } catch (e) {
+                  skippedCount++;
+                }
+              }
+            }
+          }
+          continue;
+        }
+        if (Array.isArray(binding)) {
+          let hasMissingInArray = false;
+          for (const item of binding) {
+            if (item && typeof item.id === "string" && await isVariableMissing(item.id, node)) {
+              hasMissingInArray = true;
+              break;
+            }
+          }
+          if (hasMissingInArray && "setBoundVariable" in node && typeof node.setBoundVariable === "function") {
+            try {
+              node.setBoundVariable(field, null);
+              detachedCount++;
+              nodeChanged = true;
+            } catch (e) {
+              skippedCount++;
+            }
+          }
+          continue;
+        }
+        if (typeof binding === "object" && typeof binding.id === "string" && "setBoundVariable" in node && typeof node.setBoundVariable === "function") {
+          if (await isVariableMissing(binding.id, node)) {
+            if (field === "cornerRadius") {
+              let detachedCorner = false;
+              try {
+                node.setBoundVariable("cornerRadius", null);
+                detachedCorner = true;
+              } catch (e) {
+              }
+              for (const cField of ["topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius"]) {
+                try {
+                  node.setBoundVariable(cField, null);
+                  detachedCorner = true;
+                } catch (e) {
+                }
+              }
+              if (detachedCorner) {
+                detachedCount++;
+                nodeChanged = true;
+              } else {
+                skippedCount++;
+              }
+            } else {
+              try {
+                node.setBoundVariable(field, null);
+                detachedCount++;
+                nodeChanged = true;
+              } catch (e) {
+                skippedCount++;
+              }
+            }
+          }
+        }
+      }
+      if (nodeChanged) {
+        touchedNodes++;
+      }
+    }
+    const scopeLabel = scope === "page" ? "Page" : includeNested ? "Selection + nested" : "Selection only";
+    if (detachedCount > 0) {
+      figma.notify(`Detached ${detachedCount} missing variable binding(s) across ${touchedNodes} layer(s) (${scopeLabel}).`);
+    } else if (skippedCount > 0) {
+      figma.notify(
+        `Found ${skippedCount} missing variable(s) inside read-only instance sublayers (${scopeLabel}) \u2014 detach them on the main component.`,
+        { error: true }
+      );
+    } else {
+      figma.notify(`No missing variable bindings found in ${scopeLabel}.`);
+    }
+    return { detachedCount, touchedNodes };
+  }
+
+  // src/utilities/componentContainerGenerator.ts
+  var cachedHeaderId = null;
+  var cachedFooterId = null;
+  var SECTION_MARGIN = 80;
+  async function findColorVariableByName(targetName) {
+    try {
+      const vars = await figma.variables.getLocalVariablesAsync("COLOR");
+      const norm = targetName.toLowerCase().replace(/[^a-z0-9]/g, "");
+      return vars.find((v) => v.name.toLowerCase() === targetName.toLowerCase()) || vars.find((v) => v.name.toLowerCase().replace(/[^a-z0-9]/g, "") === norm) || null;
+    } catch (e) {
+      return null;
+    }
+  }
+  async function findMetricsFloatVariable(groupPrefix, targetValue, preferredName) {
+    try {
+      const [collections, floatVars] = await Promise.all([
+        figma.variables.getLocalVariableCollectionsAsync(),
+        figma.variables.getLocalVariablesAsync("FLOAT")
+      ]);
+      const metricsCol = collections.find((c) => c.name.trim().toLowerCase() === "metrics");
+      if (!metricsCol) return null;
+      const defaultModeId = metricsCol.defaultModeId;
+      const candidates = floatVars.filter(
+        (v) => v.variableCollectionId === metricsCol.id && v.name.toLowerCase().startsWith(groupPrefix) && !v.name.toLowerCase().includes("_negative") && !v.name.toLowerCase().includes("_focus")
+      );
+      if (preferredName) {
+        const exact = candidates.find(
+          (v) => v.name.toLowerCase() === preferredName.toLowerCase()
+        );
+        if (exact) return exact;
+      }
+      for (const v of candidates) {
+        const val = v.valuesByMode[defaultModeId];
+        if (typeof val === "number" && Math.round(val) === targetValue) {
+          return v;
+        }
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function makeSolidPaint(r, g, b, variable) {
+    const base = { type: "SOLID", color: { r, g, b } };
+    if (variable) {
+      try {
+        return figma.variables.setBoundVariableForPaint(base, "color", variable);
+      } catch (e) {
+        return base;
+      }
+    }
+    return base;
+  }
+  function resolveHeaderFooterVariants(target) {
+    if (target.type === "COMPONENT") {
+      return { header: target, footer: target };
+    }
+    const variants = target.children.filter((c) => c.type === "COMPONENT");
+    if (variants.length === 0) return { header: null, footer: null };
+    const headerVariant = variants.find((v) => /header|top|main/i.test(v.name) && !/footer|bottom/i.test(v.name)) || target.defaultVariant || variants[0];
+    const footerVariant = variants.find((v) => /footer|bottom/i.test(v.name)) || variants.find((v) => v.id !== headerVariant.id) || headerVariant;
+    return { header: headerVariant, footer: footerVariant };
+  }
+  async function findKitHeaderSectionFast() {
+    if (cachedHeaderId && cachedFooterId) {
+      const [h, f] = await Promise.all([
+        figma.getNodeByIdAsync(cachedHeaderId),
+        figma.getNodeByIdAsync(cachedFooterId)
+      ]);
+      if (h && h.type === "COMPONENT" && f && f.type === "COMPONENT") {
+        return { header: h, footer: f };
+      }
+    }
+    try {
+      const stored = await figma.clientStorage.getAsync("kit_header_section_ids");
+      if (stored && stored.headerId && stored.footerId) {
+        const [h, f] = await Promise.all([
+          figma.getNodeByIdAsync(stored.headerId),
+          figma.getNodeByIdAsync(stored.footerId)
+        ]);
+        if (h && h.type === "COMPONENT" && f && f.type === "COMPONENT") {
+          cachedHeaderId = h.id;
+          cachedFooterId = f.id;
+          return { header: h, footer: f };
+        }
+      }
+    } catch (e) {
+    }
+    const searchInPage = (page) => {
+      const found = page.findOne(
+        (n) => (n.type === "COMPONENT_SET" || n.type === "COMPONENT") && n.name.trim().toLowerCase() === "_kit/headersection"
+      );
+      return found && (found.type === "COMPONENT_SET" || found.type === "COMPONENT") ? found : null;
+    };
+    let target = searchInPage(figma.currentPage);
+    if (!target) {
+      const otherPages = figma.root.children.filter((p) => p !== figma.currentPage);
+      otherPages.sort((a, b) => {
+        const score = (name) => /kit|helper|template|cover|system|component/i.test(name) ? 0 : 1;
+        return score(a.name) - score(b.name);
+      });
+      for (const page of otherPages) {
+        try {
+          await page.loadAsync();
+        } catch (e) {
+          continue;
+        }
+        target = searchInPage(page);
+        if (target) break;
+      }
+    }
+    if (!target) {
+      return { header: null, footer: null };
+    }
+    const resolved = resolveHeaderFooterVariants(target);
+    if (resolved.header && resolved.footer) {
+      cachedHeaderId = resolved.header.id;
+      cachedFooterId = resolved.footer.id;
+      try {
+        await figma.clientStorage.setAsync("kit_header_section_ids", {
+          headerId: resolved.header.id,
+          footerId: resolved.footer.id
+        });
+      } catch (e) {
+      }
+    }
+    return resolved;
+  }
+  function createKitFallbackFrame(label, height) {
+    const frame = figma.createFrame();
+    frame.name = `_Kit/HeaderSection (${label})`;
+    frame.layoutMode = "HORIZONTAL";
+    frame.primaryAxisSizingMode = "FIXED";
+    frame.counterAxisSizingMode = "FIXED";
+    frame.resize(1600, height);
+    frame.fills = [{ type: "SOLID", color: { r: 0.98, g: 0.98, b: 0.98 } }];
+    frame.strokes = [{ type: "SOLID", color: { r: 0.68, g: 0.72, b: 0.75 } }];
+    frame.strokeWeight = 1;
+    frame.strokesIncludedInLayout = false;
+    return frame;
+  }
+  function isKitHeaderNode(node) {
+    const n = node.name.trim().toLowerCase();
+    return n === "_kit/headersection" || n.startsWith("_kit/headersection");
+  }
+  function findEnclosingComponentContainer(node) {
+    let curr = node.parent;
+    let contentSection = null;
+    let mainFrame = null;
+    let outerSection = null;
+    while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+      if (curr.type === "FRAME") {
+        const f = curr;
+        const hasKitHeader = f.children.some((ch) => isKitHeaderNode(ch));
+        if (hasKitHeader) {
+          mainFrame = f;
+          if (f.parent && f.parent.type === "SECTION") {
+            outerSection = f.parent;
+          }
+          break;
+        }
+        if (!contentSection && f.name.trim().toLowerCase() === "section") {
+          contentSection = f;
+        }
+      }
+      curr = curr.parent;
+    }
+    if (!mainFrame) return null;
+    const topHeader = mainFrame.children.find((ch) => isKitHeaderNode(ch)) || null;
+    return { outerSection, mainFrame, contentSection, topHeader };
+  }
+  async function setTextNodeCharactersSafe(textNode, nextText) {
+    if (textNode.characters === nextText) return false;
+    try {
+      if (textNode.fontName === figma.mixed) {
+        const len = textNode.characters.length;
+        if (len > 0) {
+          const firstFont = textNode.getRangeFontName(0, 1);
+          if (firstFont !== figma.mixed) {
+            await figma.loadFontAsync(firstFont);
+          }
+        }
+        const fonts = textNode.getRangeAllFontNames(0, Math.max(0, len));
+        for (const f of fonts) {
+          await figma.loadFontAsync(f);
+        }
+      } else {
+        await figma.loadFontAsync(textNode.fontName);
+      }
+      textNode.characters = nextText;
+      return true;
+    } catch (err) {
+      console.warn("[ComponentContainer] Could not update text node:", textNode.name, err);
+      return false;
+    }
+  }
+  async function updateKitHeaderFields(topHeader, title, description) {
+    if (!topHeader) return false;
+    let changed = false;
+    const cleanTitle = (title || "").trim();
+    const cleanDesc = typeof description === "string" ? description.trim() : "";
+    let titleSetViaProp = false;
+    let descSetViaProp = false;
+    if (topHeader.type === "INSTANCE") {
+      try {
+        const props = topHeader.componentProperties || {};
+        const updates = {};
+        for (const [propKey, propDef] of Object.entries(props)) {
+          if (propDef.type !== "TEXT") continue;
+          const baseName = propKey.split("#")[0].trim().toLowerCase();
+          if (cleanTitle && (baseName === "title" || baseName === "heading" || baseName === "name")) {
+            if (String(propDef.value) !== cleanTitle) {
+              updates[propKey] = cleanTitle;
+            }
+            titleSetViaProp = true;
+          } else if (cleanDesc && (baseName === "description" || baseName === "subtitle" || baseName === "desc")) {
+            if (String(propDef.value) !== cleanDesc) {
+              updates[propKey] = cleanDesc;
+            }
+            descSetViaProp = true;
+          }
+        }
+        if (Object.keys(updates).length > 0) {
+          topHeader.setProperties(updates);
+          changed = true;
+        }
+      } catch (err) {
+        console.warn("[ComponentContainer] setProperties failed on _Kit/HeaderSection:", err);
+      }
+    }
+    if ("findAll" in topHeader && (!titleSetViaProp || cleanDesc && !descSetViaProp)) {
+      const textNodes = topHeader.findAll(
+        (n) => n.type === "TEXT"
+      );
+      if (!titleSetViaProp && cleanTitle) {
+        const titleNode = textNodes.find((t) => /^(title|heading|componenttitle)$/i.test(t.name.trim()));
+        if (titleNode) {
+          if (await setTextNodeCharactersSafe(titleNode, cleanTitle)) {
+            changed = true;
+          }
+        }
+      }
+      if (!descSetViaProp && cleanDesc) {
+        const descNode = textNodes.find((t) => /^(description|subtitle|desc)$/i.test(t.name.trim()));
+        if (descNode) {
+          if (await setTextNodeCharactersSafe(descNode, cleanDesc)) {
+            changed = true;
+          }
+        }
+      }
+    }
+    return changed;
+  }
+  function resizeOuterSectionToFitMain(outerSection, mainFrame) {
+    if (!outerSection) return;
+    const targetW = Math.round(mainFrame.width + SECTION_MARGIN * 2);
+    const targetH = Math.round(mainFrame.height + SECTION_MARGIN * 2);
+    if (Math.round(mainFrame.x) !== SECTION_MARGIN) mainFrame.x = SECTION_MARGIN;
+    if (Math.round(mainFrame.y) !== SECTION_MARGIN) mainFrame.y = SECTION_MARGIN;
+    if (Math.round(outerSection.width) !== targetW || Math.round(outerSection.height) !== targetH) {
+      outerSection.resizeWithoutConstraints(targetW, targetH);
+    }
+  }
+  async function buildEmptyComponentContainer(containerName) {
+    const [bgVar, outlineVar, layoutMassiveVar, radius48Var, constant1Var, kit] = await Promise.all([
+      findColorVariableByName("Neutral/SurfaceBackground"),
+      findColorVariableByName("Outline/OutlineBase"),
+      findMetricsFloatVariable("layout/", 64, "Layout/Massive"),
+      findMetricsFloatVariable("radius/container/", 48),
+      findMetricsFloatVariable("constant/", 1, "Constant/1"),
+      findKitHeaderSectionFast()
+    ]);
+    const outerSection = figma.createSection();
+    outerSection.name = containerName;
+    outerSection.fills = [makeSolidPaint(1, 1, 1, bgVar)];
+    outerSection.strokes = [];
+    if ("cornerRadius" in outerSection) {
+      outerSection.cornerRadius = 64;
+    }
+    if (layoutMassiveVar) {
+      const sectionAny = outerSection;
+      let boundCorner = false;
+      for (const cornerField of [
+        "topLeftRadius",
+        "topRightRadius",
+        "bottomLeftRadius",
+        "bottomRightRadius"
+      ]) {
+        try {
+          sectionAny.setBoundVariable(cornerField, layoutMassiveVar);
+          boundCorner = true;
+        } catch (e) {
+        }
+      }
+      if (!boundCorner) {
+        try {
+          sectionAny.setBoundVariable("cornerRadius", layoutMassiveVar);
+        } catch (e) {
+        }
+      }
+    }
+    const mainFrame = figma.createFrame();
+    mainFrame.name = "Main";
+    mainFrame.resize(1600, 900);
+    mainFrame.layoutMode = "VERTICAL";
+    mainFrame.primaryAxisSizingMode = "AUTO";
+    mainFrame.counterAxisSizingMode = "AUTO";
+    mainFrame.itemSpacing = 0;
+    mainFrame.paddingTop = 0;
+    mainFrame.paddingBottom = 0;
+    mainFrame.paddingLeft = 0;
+    mainFrame.paddingRight = 0;
+    mainFrame.clipsContent = true;
+    mainFrame.cornerRadius = 48;
+    if (radius48Var) {
+      mainFrame.setBoundVariable("topLeftRadius", radius48Var);
+      mainFrame.setBoundVariable("topRightRadius", radius48Var);
+      mainFrame.setBoundVariable("bottomLeftRadius", radius48Var);
+      mainFrame.setBoundVariable("bottomRightRadius", radius48Var);
+    }
+    mainFrame.fills = [];
+    mainFrame.strokes = [makeSolidPaint(0.682, 0.722, 0.745, outlineVar)];
+    mainFrame.strokeAlign = "INSIDE";
+    mainFrame.strokeWeight = 1;
+    mainFrame.strokesIncludedInLayout = false;
+    if (constant1Var) {
+      try {
+        mainFrame.setBoundVariable("strokeTopWeight", constant1Var);
+        mainFrame.setBoundVariable("strokeRightWeight", constant1Var);
+        mainFrame.setBoundVariable("strokeBottomWeight", constant1Var);
+        mainFrame.setBoundVariable("strokeLeftWeight", constant1Var);
+      } catch (e) {
+        try {
+          mainFrame.setBoundVariable(
+            "strokeWeight",
+            constant1Var
+          );
+        } catch (e2) {
+        }
+      }
+    }
+    const topHeader = kit.header ? kit.header.createInstance() : createKitFallbackFrame("Header", 220);
+    topHeader.name = "_Kit/HeaderSection";
+    mainFrame.appendChild(topHeader);
+    if ("layoutSizingHorizontal" in topHeader) {
+      topHeader.layoutSizingHorizontal = "FILL";
+    }
+    const contentSection = figma.createFrame();
+    contentSection.name = "Section";
+    contentSection.layoutMode = "VERTICAL";
+    contentSection.primaryAxisSizingMode = "AUTO";
+    contentSection.counterAxisSizingMode = "AUTO";
+    contentSection.itemSpacing = 64;
+    contentSection.paddingTop = 64;
+    contentSection.paddingBottom = 64;
+    contentSection.paddingLeft = 64;
+    contentSection.paddingRight = 64;
+    if (layoutMassiveVar) {
+      contentSection.setBoundVariable("itemSpacing", layoutMassiveVar);
+      contentSection.setBoundVariable("paddingTop", layoutMassiveVar);
+      contentSection.setBoundVariable("paddingBottom", layoutMassiveVar);
+      contentSection.setBoundVariable("paddingLeft", layoutMassiveVar);
+      contentSection.setBoundVariable("paddingRight", layoutMassiveVar);
+    }
+    contentSection.clipsContent = false;
+    contentSection.cornerRadius = 0;
+    contentSection.fills = [];
+    mainFrame.appendChild(contentSection);
+    contentSection.layoutSizingHorizontal = "HUG";
+    contentSection.layoutSizingVertical = "HUG";
+    const bottomNode = kit.footer ? kit.footer.createInstance() : createKitFallbackFrame("Footer", 88);
+    bottomNode.name = "_Kit/HeaderSection";
+    mainFrame.appendChild(bottomNode);
+    if ("layoutSizingHorizontal" in bottomNode) {
+      bottomNode.layoutSizingHorizontal = "FILL";
+    }
+    outerSection.appendChild(mainFrame);
+    mainFrame.primaryAxisSizingMode = "AUTO";
+    mainFrame.counterAxisSizingMode = "AUTO";
+    resizeOuterSectionToFitMain(outerSection, mainFrame);
+    return {
+      outerSection,
+      mainFrame,
+      contentSection,
+      topHeader,
+      kitLinked: Boolean(kit.header)
+    };
+  }
+  async function generateComponentContainer(containerName) {
+    const safeName = (containerName || "").trim() || "Component";
+    const { outerSection, kitLinked } = await buildEmptyComponentContainer(safeName);
+    const center = figma.viewport.center;
+    outerSection.x = Math.round(center.x - outerSection.width / 2);
+    outerSection.y = Math.round(center.y - outerSection.height / 2);
+    figma.currentPage.appendChild(outerSection);
+    figma.currentPage.selection = [outerSection];
+    figma.viewport.scrollAndZoomIntoView([outerSection]);
+    const kitStatus = kitLinked ? "_Kit/HeaderSection linked" : "_Kit/HeaderSection not found (placeholders used)";
+    figma.notify(`Created Component Container "${safeName}" (${kitStatus}).`);
+  }
+  function isItemComponentSetName(name) {
+    return /item/i.test(name || "");
+  }
+  async function ensureComponentSetInContainer(componentSet) {
+    if (!componentSet || componentSet.removed) return;
+    if (isItemComponentSetName(componentSet.name)) return;
+    const existing = findEnclosingComponentContainer(componentSet);
+    const setName = componentSet.name.trim() || "Component";
+    const setDesc = (componentSet.description || "").trim();
+    if (existing) {
+      if (existing.outerSection && existing.outerSection.name !== setName) {
+        existing.outerSection.name = setName;
+      }
+      await updateKitHeaderFields(existing.topHeader, setName, setDesc);
+      resizeOuterSectionToFitMain(existing.outerSection, existing.mainFrame);
+      return;
+    }
+    let targetPage = figma.currentPage;
+    let curr = componentSet.parent;
+    while (curr && curr.type !== "PAGE") {
+      curr = curr.parent;
+    }
+    if (curr && curr.type === "PAGE") {
+      targetPage = curr;
+    }
+    const origX = componentSet.absoluteTransform ? componentSet.absoluteTransform[0][2] : componentSet.x;
+    const origY = componentSet.absoluteTransform ? componentSet.absoluteTransform[1][2] : componentSet.y;
+    const { outerSection, mainFrame, contentSection, topHeader } = await buildEmptyComponentContainer(setName);
+    targetPage.appendChild(outerSection);
+    contentSection.appendChild(componentSet);
+    await updateKitHeaderFields(topHeader, setName, setDesc);
+    resizeOuterSectionToFitMain(outerSection, mainFrame);
+    outerSection.x = Math.round(origX - SECTION_MARGIN);
+    outerSection.y = Math.round(origY - SECTION_MARGIN);
+  }
+  async function syncContainerHeaderFromSet(node) {
+    if (!node || node.removed) return;
+    const targetSet = node.type === "COMPONENT_SET" ? node : node.parent && node.parent.type === "COMPONENT_SET" ? node.parent : null;
+    if (!targetSet || isItemComponentSetName(targetSet.name)) return;
+    const existing = findEnclosingComponentContainer(targetSet);
+    if (!existing) return;
+    const setName = targetSet.name.trim() || "Component";
+    const setDesc = (targetSet.description || "").trim();
+    if (existing.outerSection && existing.outerSection.name !== setName) {
+      existing.outerSection.name = setName;
+    }
+    await updateKitHeaderFields(existing.topHeader, setName, setDesc);
+    resizeOuterSectionToFitMain(existing.outerSection, existing.mainFrame);
   }
 
   // src/utils/fonts.ts
@@ -5586,6 +6322,7 @@ ${usageJsx}
       }
       if (def.layoutMode && def.layoutMode !== "NONE") {
         frame.layoutMode = def.layoutMode;
+        frame.strokesIncludedInLayout = false;
         if (def.primaryAxisSizingMode) frame.primaryAxisSizingMode = def.primaryAxisSizingMode;
         if (def.counterAxisSizingMode) frame.counterAxisSizingMode = def.counterAxisSizingMode;
         if (def.primaryAxisAlignItems) frame.primaryAxisAlignItems = def.primaryAxisAlignItems;
@@ -5646,6 +6383,9 @@ ${usageJsx}
       }
       if (engine) {
         await engine.bindNodeVariables(frame, def);
+      }
+      if (frame.layoutMode !== "NONE") {
+        frame.strokesIncludedInLayout = false;
       }
       node = frame;
     } else if (def.type === "INSTANCE") {
@@ -6716,22 +7456,22 @@ ${usageJsx}
       (item) => isDefaultCollection(item.collectionName) && !item.variable.name.trim().startsWith("_") && isColMatch(item.collectionName) && matchesExactOrPref(item.variable.name)
     );
     if (colCandidates.length > 0) {
-      const remote = colCandidates.find((c) => c.variable.remote === true);
-      return (remote || colCandidates[0]).variable;
+      const local = colCandidates.find((c) => c.variable.remote !== true);
+      return (local || colCandidates[0]).variable;
     }
     const anyCandidates = allVars.filter(
       (item) => isDefaultCollection(item.collectionName) && !item.variable.name.trim().startsWith("_") && matchesExactOrPref(item.variable.name)
     );
     if (anyCandidates.length > 0) {
-      const remote = anyCandidates.find((c) => c.variable.remote === true);
-      return (remote || anyCandidates[0]).variable;
+      const local = anyCandidates.find((c) => c.variable.remote !== true);
+      return (local || anyCandidates[0]).variable;
     }
     const baseCandidates = allVars.filter(
       (item) => isDefaultCollection(item.collectionName) && !item.variable.name.trim().startsWith("_") && matchesBase(item.variable.name)
     );
     if (baseCandidates.length > 0) {
-      const remote = baseCandidates.find((c) => c.variable.remote === true);
-      return (remote || baseCandidates[0]).variable;
+      const local = baseCandidates.find((c) => c.variable.remote !== true);
+      return (local || baseCandidates[0]).variable;
     }
     return void 0;
   }
@@ -6744,8 +7484,8 @@ ${usageJsx}
         (item) => isDefaultCollection(item.collectionName) && !item.variable.name.trim().startsWith("_") && !/\/\d+$/.test(item.variable.name.trim()) && (item.variable.name === name || item.variable.name === `schemes/${name}` || item.variable.name.endsWith(`/${name}`) || normalizeVarPath(item.variable.name) === normName || normalizeVarPath(item.variable.name) === normSchemesName || normalizeVarPath(item.variable.name).endsWith(`/${normName}`))
       );
       if (matches.length > 0) {
-        const remote = matches.find((m) => m.variable.remote === true);
-        return (remote || matches[0]).variable;
+        const local = matches.find((m) => m.variable.remote !== true);
+        return (local || matches[0]).variable;
       }
     }
     return void 0;
@@ -7005,25 +7745,33 @@ ${usageJsx}
   async function preloadBoundVariablesForRoots(roots) {
     const varIds = /* @__PURE__ */ new Set();
     const collectFromNode = (n) => {
-      const bv = n.boundVariables;
-      if (bv && typeof bv === "object") {
-        for (const val of Object.values(bv)) {
-          if (!val) continue;
-          if (Array.isArray(val)) {
-            for (const item of val) {
-              if (item && typeof item.id === "string") varIds.add(item.id);
+      if (!n || n.removed) return;
+      try {
+        const bv = n.boundVariables;
+        if (bv && typeof bv === "object") {
+          for (const val of Object.values(bv)) {
+            if (!val) continue;
+            if (Array.isArray(val)) {
+              for (const item of val) {
+                if (item && typeof item.id === "string") varIds.add(item.id);
+              }
+            } else if (typeof val.id === "string") {
+              varIds.add(val.id);
             }
-          } else if (typeof val.id === "string") {
-            varIds.add(val.id);
           }
         }
+      } catch (e) {
       }
     };
     for (const root of roots) {
+      if (!root || root.removed) continue;
       collectFromNode(root);
       if ("findAll" in root && typeof root.findAll === "function") {
-        const descendants = root.findAll(() => true);
-        for (const d of descendants) collectFromNode(d);
+        try {
+          const descendants = root.findAll(() => true);
+          for (const d of descendants) collectFromNode(d);
+        } catch (e) {
+        }
       }
     }
     const varMap = /* @__PURE__ */ new Map();
@@ -7904,6 +8652,7 @@ ${usageJsx}
       const existingSlots = (parent.children || []).filter(
         (c) => isSlotContainer(c) && (c.type === "FRAME" || c.type === "SLOT")
       );
+      const hasExistingNativeSlot = existingSlots.some((s) => s.type === "SLOT");
       const slotInstanceFamilies = /* @__PURE__ */ new Set();
       for (const s of existingSlots) {
         if ("children" in s && Array.isArray(s.children)) {
@@ -7914,13 +8663,20 @@ ${usageJsx}
           }
         }
       }
-      const hasLooseMatchingInstances = (parent.children || []).some(
+      const hasLooseMatchingInstances = !hasExistingNativeSlot && (parent.children || []).some(
         (c) => c.type === "INSTANCE" && !isSlotContainer(c) && slotInstanceFamilies.has(getInstanceFamilyKey(c))
       );
       let preservedSlotLayoutMode = null;
       let preservedSlotSpacing = null;
       if (existingSlots.length > 0) {
-        if (hasLooseMatchingInstances) {
+        if (hasExistingNativeSlot) {
+          for (const s of existingSlots) {
+            if (s.type === "SLOT" && !slotFrames.includes(s)) {
+              slotFrames.push(s);
+            }
+          }
+          continue;
+        } else if (hasLooseMatchingInstances) {
           for (const oldSlot of existingSlots) {
             if (!preservedSlotLayoutMode && "layoutMode" in oldSlot && (oldSlot.layoutMode === "HORIZONTAL" || oldSlot.layoutMode === "VERTICAL")) {
               preservedSlotLayoutMode = oldSlot.layoutMode;
@@ -8483,8 +9239,10 @@ ${usageJsx}
             if (!def.bindings.some((b) => b.node === textNode && b.refType === "characters")) {
               def.bindings.push({ node: textNode, refType: "characters" });
             }
+            const semanticTextWrapper = textNode.parent && textNode.parent.type === "FRAME" && textNode.parent !== variant && textNode.parent.children.length === 1 ? textNode.parent : null;
+            const visibilityTargetNode = semanticTextWrapper || textNode;
             const hasExistingTextVisibilityBinding = Boolean(
-              textNode.componentPropertyReferences && textNode.componentPropertyReferences.visible
+              visibilityTargetNode.componentPropertyReferences && visibilityTargetNode.componentPropertyReferences.visible || textNode.componentPropertyReferences && textNode.componentPropertyReferences.visible
             );
             const allowTextVisibility = (options == null ? void 0 : options.enableTextVisibility) === true || hasExistingTextVisibilityBinding || (options == null ? void 0 : options.textVisibilityDecisions) && (options.textVisibilityDecisions[propName] === true || options.textVisibilityDecisions[textNode.name] === true || options.textVisibilityDecisions[textNode.id] === true);
             if (allowTextVisibility && (options == null ? void 0 : options.enableBoolean) !== false) {
@@ -8494,18 +9252,18 @@ ${usageJsx}
                   name: textBoolPropName,
                   group: 3,
                   type: "BOOLEAN",
-                  defaultValue: textNode.visible !== false,
-                  representativeNode: textNode,
+                  defaultValue: visibilityTargetNode.visible !== false,
+                  representativeNode: visibilityTargetNode,
                   bindings: []
                 });
               }
               const textBoolDef = defsByGroup.group3.get(textBoolPropName);
               if (variant === primaryVariant) {
-                textBoolDef.representativeNode = textNode;
-                textBoolDef.defaultValue = textNode.visible !== false;
+                textBoolDef.representativeNode = visibilityTargetNode;
+                textBoolDef.defaultValue = visibilityTargetNode.visible !== false;
               }
-              if (!textBoolDef.bindings.some((b) => b.node === textNode && b.refType === "visible")) {
-                textBoolDef.bindings.push({ node: textNode, refType: "visible" });
+              if (!textBoolDef.bindings.some((b) => b.node === visibilityTargetNode && b.refType === "visible")) {
+                textBoolDef.bindings.push({ node: visibilityTargetNode, refType: "visible" });
               }
             }
           }
@@ -8617,19 +9375,24 @@ ${usageJsx}
           }
         }
       }
-      if ((options == null ? void 0 : options.enableSlotExtract) !== false) {
-        for (const variant of variants) {
-          const vSlots = findDirectSlotContainers(variant);
-          for (const sf of vSlots) {
-            sanitizeSlotFrame(sf, sf.parent);
-          }
-          if (vSlots.length === 1) {
-            vSlots[0].name = "Slot";
-          } else if (vSlots.length > 1) {
-            vSlots.sort((a, b) => compareVisualSortScore(a, b, variant));
-            vSlots.forEach((s, idx) => {
-              s.name = idx === 0 ? "Slot" : `Slot ${idx + 1}`;
-            });
+      const hasExistingNativeSlotsInHost = variants.some(
+        (v) => findDirectSlotContainers(v).some((s) => s.type === "SLOT")
+      );
+      if ((options == null ? void 0 : options.enableSlotExtract) !== false || hasExistingNativeSlotsInHost) {
+        if ((options == null ? void 0 : options.enableSlotExtract) !== false && !hasExistingNativeSlotsInHost) {
+          for (const variant of variants) {
+            const vSlots = findDirectSlotContainers(variant);
+            for (const sf of vSlots) {
+              sanitizeSlotFrame(sf, sf.parent);
+            }
+            if (vSlots.length === 1) {
+              vSlots[0].name = "Slot";
+            } else if (vSlots.length > 1) {
+              vSlots.sort((a, b) => compareVisualSortScore(a, b, variant));
+              vSlots.forEach((s, idx) => {
+                s.name = idx === 0 ? "Slot" : `Slot ${idx + 1}`;
+              });
+            }
           }
         }
         for (const variant of variants) {
@@ -8637,11 +9400,19 @@ ${usageJsx}
           slots.sort((a, b) => compareVisualSortScore(a, b, variant));
           const slotNameIndex = /* @__PURE__ */ new Map();
           for (const slotFrame of slots) {
-            sanitizeSlotFrame(slotFrame, slotFrame.parent);
-            const rawName = slotFrame.name.trim();
+            if (!hasExistingNativeSlotsInHost) {
+              sanitizeSlotFrame(slotFrame, slotFrame.parent);
+            }
+            const existingSlotRef = extractSlotPropertyRef(slotFrame, oldDefs);
+            const existingPropBase = existingSlotRef ? existingSlotRef.propKey.split("#")[0].trim() : "";
+            const rawName = (existingPropBase || slotFrame.name || "").trim();
             const baseSlotName = rawName || "Slot";
             let propName = baseSlotName;
-            const countMatching = slots.filter((s) => s.name.trim().toLowerCase() === baseSlotName.toLowerCase()).length;
+            const countMatching = slots.filter((s) => {
+              const sRef = extractSlotPropertyRef(s, oldDefs);
+              const sName = (sRef ? sRef.propKey.split("#")[0].trim() : s.name || "").trim() || "Slot";
+              return sName.toLowerCase() === baseSlotName.toLowerCase();
+            }).length;
             if (countMatching > 1) {
               const idx = (slotNameIndex.get(baseSlotName) || 0) + 1;
               slotNameIndex.set(baseSlotName, idx);
@@ -8663,7 +9434,7 @@ ${usageJsx}
             if (!slotDef.bindings.some((b) => b.node === slotFrame && b.refType === "slot")) {
               slotDef.bindings.push({ node: slotFrame, refType: "slot" });
             }
-            if ((options == null ? void 0 : options.enableBoolean) !== false) {
+            if ((options == null ? void 0 : options.enableSlotExtract) !== false && !hasExistingNativeSlotsInHost && (options == null ? void 0 : options.enableBoolean) !== false) {
               const slotBoolPropName = propName.startsWith("Show") ? propName : `Show${propName.charAt(0).toUpperCase() + propName.slice(1)}`;
               if (!defsByGroup.group3.has(slotBoolPropName)) {
                 defsByGroup.group3.set(slotBoolPropName, {
@@ -8901,7 +9672,7 @@ ${usageJsx}
       if (!canReconcileInPlace) {
         for (const key of Object.keys(oldDefs)) {
           const d = oldDefs[key];
-          if (!d || d.type === "VARIANT") continue;
+          if (!d || d.type === "VARIANT" || d.type === "SLOT") continue;
           detachReferencesToKey(key);
           try {
             propertyHost.deleteComponentProperty(key);
@@ -8934,7 +9705,10 @@ ${usageJsx}
         let newKey = null;
         let wasReusedExistingKey = false;
         const fallbackTextDefault = getDefaultTextPropertyValue(finalPropName);
-        const targetTextValue = def.type === "TEXT" ? String(def.defaultValue || "").trim() ? String(def.defaultValue) : fallbackTextDefault : finalPropName;
+        const isIconTextLayer = def.type === "TEXT" && (finalPropName.trim().toLowerCase() === "icon" || def.bindings.some(
+          (b) => b.node && b.node.type === "TEXT" && (b.node.name || "").trim().toLowerCase() === "icon"
+        ));
+        const targetTextValue = def.type === "TEXT" ? isIconTextLayer ? "help" : String(def.defaultValue || "").trim() ? String(def.defaultValue) : fallbackTextDefault : finalPropName;
         try {
           if (matchedExistingKey && def.type !== "SLOT") {
             newKey = matchedExistingKey;
@@ -8949,7 +9723,7 @@ ${usageJsx}
             }
             if (def.type === "TEXT" && propertyHost.editComponentProperty) {
               const curDef = safeGetComponentPropertyDefinitions(propertyHost)[newKey];
-              if (curDef && !String(curDef.defaultValue || "").trim()) {
+              if (curDef && (isIconTextLayer ? String(curDef.defaultValue || "") !== "help" : !String(curDef.defaultValue || "").trim())) {
                 try {
                   propertyHost.editComponentProperty(newKey, { defaultValue: targetTextValue });
                 } catch (_) {
@@ -11997,7 +12771,7 @@ ${usageJsx}
                 if (dist > maxDist) continue;
                 let tieScore = 0;
                 if (item.isSchemesCollection) tieScore += 30;
-                if (item.isLocal) tieScore += 15;
+                if (item.isLocal) tieScore += 200;
                 const vName = item.lowerName;
                 if (node.type === "TEXT") {
                   if (vName.includes("onprimary") && !vName.includes("container") && ancestorRole === "primary") {
@@ -12068,7 +12842,7 @@ ${usageJsx}
                 if (dist > maxDist) continue;
                 let score = 0;
                 if (item.isSchemesCollection) score += 30;
-                if (item.isLocal) score += 15;
+                if (item.isLocal) score += 200;
                 const vName = item.lowerName;
                 if (vName.includes("outline")) score += 30;
                 if (vName.includes("border")) score += 20;
@@ -12298,7 +13072,7 @@ ${usageJsx}
       }
       let score = isConst ? diff <= 0.05 ? 700 : diff <= 0.5 ? 550 - diff * 50 : 120 - diff * 25 : diff <= 0.05 ? 1200 : diff <= 0.5 ? 900 - diff * 50 : 300 - diff * 25;
       if (item.isMetricsCollection) score += 400;
-      if (item.isLocal) score += 200;
+      if (item.isLocal) score += 500;
       if (scopeMatches) score += 30;
       if (rawValue === 0) {
         if (vName === "constant/none" || vName.endsWith("/constant/none") || vName === "none" || vName.endsWith("/none") || vName.includes("none") || vName.includes("zero")) {
@@ -12381,7 +13155,7 @@ ${usageJsx}
       if (dist > maxDist) continue;
       let score = dist <= 0.015 ? 1e3 - dist * 500 : 300 - dist * 400;
       if (item.isSchemesCollection) score += 300;
-      if (item.isLocal) score += 200;
+      if (item.isLocal) score += 500;
       const vName = item.lowerName;
       if (requiredScope === "STROKE_COLOR") {
         if (vName.includes("outline")) score += 35;
@@ -15723,17 +16497,254 @@ ${usageJsx}
     };
   }
 
+  // src/generator/generated/buttonSpec.generated.ts
+  var MAMF_BUTTON_SPEC = {
+    "sourceFile": "mamf-any-frontend/src/components/ui/button/Button.tsx",
+    "fontFamily": "Palanquin",
+    "defaultLabel": "ButtonText",
+    "types": [
+      "Default",
+      "Secondary",
+      "Outline",
+      "Ghost",
+      "Destructive"
+    ],
+    "sizes": [
+      "Small",
+      "Base",
+      "Large"
+    ],
+    "states": [
+      "Default",
+      "Hover",
+      "Pressed",
+      "Disabled"
+    ],
+    "typeSpecs": {
+      "Default": {
+        "Default": {
+          "fillToken": "primary",
+          "textToken": "on-primary-default",
+          "strokeToken": null
+        },
+        "Hover": {
+          "fillToken": null,
+          "textToken": "on-primary-default",
+          "strokeToken": null
+        },
+        "Pressed": {
+          "fillToken": "primary-dark",
+          "textToken": "on-primary-default",
+          "strokeToken": null
+        },
+        "Disabled": {
+          "fillToken": "primary-disabled",
+          "textToken": "on-primary-disabled",
+          "strokeToken": null
+        }
+      },
+      "Secondary": {
+        "Default": {
+          "fillToken": "surface-subtle",
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Hover": {
+          "fillToken": null,
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Pressed": {
+          "fillToken": "layer-higher",
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Disabled": {
+          "fillToken": "surface-subtle",
+          "textToken": "on-surface-disabled",
+          "strokeToken": null
+        }
+      },
+      "Outline": {
+        "Default": {
+          "fillToken": "transparent",
+          "textToken": "on-surface",
+          "strokeToken": "outline-base"
+        },
+        "Hover": {
+          "fillToken": null,
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Pressed": {
+          "fillToken": "layer-lower",
+          "textToken": "on-surface",
+          "strokeToken": "outline-base"
+        },
+        "Disabled": {
+          "fillToken": "transparent",
+          "textToken": "on-surface-disabled",
+          "strokeToken": "outline-lower"
+        }
+      },
+      "Ghost": {
+        "Default": {
+          "fillToken": "transparent",
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Hover": {
+          "fillToken": null,
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Pressed": {
+          "fillToken": "layer-base",
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Disabled": {
+          "fillToken": "transparent",
+          "textToken": "on-surface-disabled",
+          "strokeToken": null
+        }
+      },
+      "Destructive": {
+        "Default": {
+          "fillToken": "error-default",
+          "textToken": "on-error-default",
+          "strokeToken": null
+        },
+        "Hover": {
+          "fillToken": null,
+          "textToken": "on-error-default",
+          "strokeToken": null
+        },
+        "Pressed": {
+          "fillToken": "error-dark",
+          "textToken": "on-error-default",
+          "strokeToken": null
+        },
+        "Disabled": {
+          "fillToken": "error-disabled",
+          "textToken": "on-error-disabled",
+          "strokeToken": null
+        }
+      }
+    },
+    "sizeSpecs": {
+      "Small": {
+        "gap": 8,
+        "gapVar": "spacing/extra-small",
+        "paddingX": 16,
+        "paddingXVar": "spacing/base",
+        "height": 48,
+        "cornerRadius": 24,
+        "cornerRadiusVar": "radius/base",
+        "hoverRadius": 16,
+        "hoverRadiusVar": "radius/hover-base",
+        "fontSize": 14,
+        "textStyleName": "default/body/medium/bold",
+        "iconSize": 20
+      },
+      "Base": {
+        "gap": 8,
+        "gapVar": "spacing/extra-small",
+        "paddingX": 20,
+        "paddingXVar": "spacing/medium",
+        "height": 48,
+        "cornerRadius": 24,
+        "cornerRadiusVar": "radius/base",
+        "hoverRadius": 16,
+        "hoverRadiusVar": "radius/hover-base",
+        "fontSize": 16,
+        "textStyleName": "default/body/large/bold",
+        "iconSize": 20
+      },
+      "Large": {
+        "gap": 8,
+        "gapVar": "spacing/extra-small",
+        "paddingX": 24,
+        "paddingXVar": "spacing/semi-large",
+        "height": 48,
+        "cornerRadius": 24,
+        "cornerRadiusVar": "radius/base",
+        "hoverRadius": 16,
+        "hoverRadiusVar": "radius/hover-base",
+        "fontSize": 16,
+        "textStyleName": "default/body/large/bold",
+        "iconSize": 20
+      }
+    }
+  };
+
   // src/generator/scaffolder.ts
   var CHEVRON_DOWN_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9L12 15L18 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   var CHEVRON_UP_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 15L12 9L6 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   var DEFAULT_FONT_FAMILY = "Palanquin";
+  var MAMF_DEFAULT_PRESET = {
+    colorMode: "Light",
+    spacingPreset: "Default",
+    sizePreset: "Default",
+    radiusPreset: "Full",
+    hoverStyle: "color-morph",
+    fontFamily: DEFAULT_FONT_FAMILY,
+    spacing: {
+      pico: 2,
+      extraSmall: 4,
+      small: 8,
+      semiSmall: 12,
+      base: 16,
+      medium: 20,
+      semiLarge: 24,
+      large: 32
+    },
+    size: {
+      base: 44,
+      medium: 48,
+      large: 52,
+      extraLarge: 56,
+      huge: 64
+    },
+    radius: {
+      pill: 9999,
+      containerSmall: 12,
+      containerBase: 16,
+      containerMedium: 20,
+      hoverExtraSmall: 12,
+      hoverSmall: 14,
+      hoverBase: 16,
+      hoverLarge: 18
+    }
+  };
+  function wrapTagFrame(tagName, innerText) {
+    return {
+      type: "FRAME",
+      name: tagName,
+      layoutMode: "HORIZONTAL",
+      layoutAlign: "STRETCH",
+      primaryAxisSizingMode: "FIXED",
+      counterAxisSizingMode: "AUTO",
+      primaryAxisAlignItems: "MIN",
+      counterAxisAlignItems: "CENTER",
+      fills: [],
+      children: [
+        {
+          ...innerText,
+          name: tagName,
+          layoutGrow: 1
+        }
+      ]
+    };
+  }
   function getCardScaffold(rootName = "Card") {
     const buildCardVariant = (size, interactive) => {
       const isSmall = size === "Small";
       const isInteractive = interactive === "True";
-      const pad = isSmall ? 16 : 24;
-      const gap = isSmall ? 12 : 20;
-      const padVar = isSmall ? "spacing/medium" : "spacing/large";
+      const pad = isSmall ? MAMF_DEFAULT_PRESET.spacing.base : MAMF_DEFAULT_PRESET.spacing.semiLarge;
+      const gap = isSmall ? MAMF_DEFAULT_PRESET.spacing.small : MAMF_DEFAULT_PRESET.spacing.medium;
+      const padVar = isSmall ? "Layout/Base" : "Layout/SemiLarge";
+      const gapVar = isSmall ? "Layout/Small" : "Layout/Medium";
       return {
         type: "COMPONENT",
         name: `Size=${size}, Interactive=${interactive}`,
@@ -15742,15 +16753,15 @@ ${usageJsx}
         primaryAxisSizingMode: "AUTO",
         counterAxisSizingMode: "FIXED",
         itemSpacing: gap,
-        itemSpacingVar: padVar,
+        itemSpacingVar: gapVar,
         paddingTop: pad,
         paddingBottom: pad,
         paddingLeft: 0,
         paddingRight: 0,
         paddingTopVar: padVar,
         paddingBottomVar: padVar,
-        cornerRadius: 16,
-        cornerRadiusVar: "radius/container-base",
+        cornerRadius: MAMF_DEFAULT_PRESET.radius.containerBase,
+        cornerRadiusVar: "Radius/Container/Base",
         fills: dsRegistry.getFill("surface"),
         strokes: isInteractive ? [] : dsRegistry.getStroke("outline-lower", 1),
         strokeWeight: isInteractive ? 0 : 1,
@@ -15762,34 +16773,34 @@ ${usageJsx}
             layoutAlign: "STRETCH",
             primaryAxisSizingMode: "AUTO",
             counterAxisSizingMode: "AUTO",
-            itemSpacing: 4,
-            itemSpacingVar: "spacing/small",
+            itemSpacing: MAMF_DEFAULT_PRESET.spacing.pico,
+            itemSpacingVar: "Layout/Pico",
             paddingLeft: pad,
             paddingRight: pad,
             paddingLeftVar: padVar,
             paddingRightVar: padVar,
             fills: [],
             children: [
-              {
+              wrapTagFrame("CardTitle", {
                 type: "TEXT",
-                name: "CardTitle",
+                name: "Text",
                 fontFamily: DEFAULT_FONT_FAMILY,
-                textStyleName: "default/title/medium/bold",
+                textStyleName: "Default/Title/Medium/Bold",
                 characters: "Design System Card",
                 fontStyle: "Bold",
                 fontSize: 18,
                 fills: dsRegistry.getFill("on-surface")
-              },
-              {
+              }),
+              wrapTagFrame("CardDescription", {
                 type: "TEXT",
-                name: "CardDescription",
+                name: "Text",
                 fontFamily: DEFAULT_FONT_FAMILY,
-                textStyleName: "default/body/medium/regular",
+                textStyleName: "Default/Body/Medium/Regular",
                 characters: "Adapts to active radius, spacing, and color tokens.",
                 fontStyle: "Regular",
                 fontSize: 14,
                 fills: dsRegistry.getFill("on-surface-subtle")
-              }
+              })
             ]
           },
           {
@@ -15799,8 +16810,8 @@ ${usageJsx}
             layoutAlign: "STRETCH",
             primaryAxisSizingMode: "AUTO",
             counterAxisSizingMode: "AUTO",
-            itemSpacing: 8,
-            itemSpacingVar: "spacing/base",
+            itemSpacing: MAMF_DEFAULT_PRESET.spacing.extraSmall,
+            itemSpacingVar: "Layout/ExtraSmall",
             paddingLeft: pad,
             paddingRight: pad,
             paddingLeftVar: padVar,
@@ -15811,7 +16822,7 @@ ${usageJsx}
                 type: "TEXT",
                 name: "ContentText",
                 fontFamily: DEFAULT_FONT_FAMILY,
-                textStyleName: "default/body/medium/regular",
+                textStyleName: "Default/Body/Medium/Regular",
                 characters: "Use Card to group related content on a clean surface without gray fills.",
                 fontStyle: "Regular",
                 fontSize: 14,
@@ -15828,14 +16839,14 @@ ${usageJsx}
             counterAxisSizingMode: "AUTO",
             primaryAxisAlignItems: "MAX",
             counterAxisAlignItems: "CENTER",
-            paddingTop: 12,
-            paddingTopVar: "spacing/medium",
+            paddingTop: MAMF_DEFAULT_PRESET.spacing.small,
+            paddingTopVar: "Layout/Small",
             paddingLeft: pad,
             paddingRight: pad,
             paddingLeftVar: padVar,
             paddingRightVar: padVar,
-            itemSpacing: 8,
-            itemSpacingVar: "spacing/base",
+            itemSpacing: MAMF_DEFAULT_PRESET.spacing.extraSmall,
+            itemSpacingVar: "Layout/ExtraSmall",
             fills: [],
             strokes: dsRegistry.getStroke("outline-lowest", 1),
             strokeWeight: 1,
@@ -15854,7 +16865,7 @@ ${usageJsx}
                     type: "TEXT",
                     name: "ActionLabel",
                     fontFamily: DEFAULT_FONT_FAMILY,
-                    textStyleName: "default/body/medium/bold",
+                    textStyleName: "Default/Body/Medium/Bold",
                     characters: "Action",
                     fontStyle: "Bold",
                     fontSize: 14,
@@ -16018,9 +17029,1072 @@ ${usageJsx}
       ]
     };
   }
+  function getBadgeScaffold(rootName = "Badge") {
+    const variantTokens = {
+      Neutral: {
+        fill: "layer-lower",
+        text: "on-surface",
+        circleFill: "primary",
+        circleText: "on-primary-default"
+      },
+      Primary: {
+        fill: "primary",
+        text: "on-primary-default",
+        circleFill: "surface",
+        circleText: "primary"
+      },
+      Subtle: {
+        fill: "primary-subtle",
+        text: "primary",
+        circleFill: "primary",
+        circleText: "on-primary-default"
+      },
+      Outline: {
+        fill: "surface",
+        stroke: "outline-base",
+        text: "on-surface-subtle",
+        circleFill: "primary",
+        circleText: "on-primary-default"
+      },
+      Success: {
+        fill: "success-subtle",
+        text: "on-success-subtle",
+        circleFill: "success-default",
+        circleText: "on-success-default"
+      },
+      Action: {
+        fill: "action-subtle",
+        text: "on-action-subtle",
+        circleFill: "action-default",
+        circleText: "on-action-default"
+      },
+      Error: {
+        fill: "error-subtle",
+        text: "on-error-subtle",
+        circleFill: "error-default",
+        circleText: "on-error-default"
+      },
+      Warning: {
+        fill: "warning-subtle",
+        text: "on-warning-subtle",
+        circleFill: "warning-default",
+        circleText: "on-warning-default"
+      }
+    };
+    const sizeSpecs = {
+      Small: {
+        height: 24,
+        padX: 10,
+        padY: 2,
+        gap: 4,
+        fontSize: 11,
+        lineHeight: 16,
+        fontStyle: "SemiBold",
+        circleSize: 14,
+        glyphSize: 11
+      },
+      Medium: {
+        height: 32,
+        padX: 12,
+        padY: 4,
+        gap: 6,
+        fontSize: 13,
+        lineHeight: 18,
+        fontStyle: "SemiBold",
+        circleSize: 16,
+        glyphSize: 12
+      },
+      Large: {
+        height: 40,
+        padX: 16,
+        padY: 6,
+        gap: 8,
+        fontSize: 14,
+        lineHeight: 20,
+        fontStyle: "Medium",
+        circleSize: 20,
+        glyphSize: 14
+      }
+    };
+    const buildBadgeVariant = (variant, size, showLeadingIcon) => {
+      const tok = variantTokens[variant];
+      const spec = sizeSpecs[size];
+      const children = [];
+      if (showLeadingIcon === "True") {
+        children.push({
+          type: "FRAME",
+          name: "LeadingIcon",
+          layoutMode: "HORIZONTAL",
+          primaryAxisSizingMode: "FIXED",
+          counterAxisSizingMode: "FIXED",
+          primaryAxisAlignItems: "CENTER",
+          counterAxisAlignItems: "CENTER",
+          width: spec.circleSize,
+          height: spec.circleSize,
+          cornerRadius: 9999,
+          cornerRadiusVar: "Radius/Full",
+          fills: dsRegistry.getFill(tok.circleFill),
+          children: [
+            {
+              type: "TEXT",
+              name: "IconGlyph",
+              characters: "+",
+              fontFamily: "Palanquin Dark",
+              fontStyle: "Bold",
+              fontSize: spec.glyphSize,
+              lineHeight: spec.glyphSize,
+              fills: dsRegistry.getFill(tok.circleText)
+            }
+          ]
+        });
+      }
+      children.push({
+        type: "TEXT",
+        name: "BadgeLabel",
+        characters: String(variant).toUpperCase(),
+        fontFamily: "Palanquin Dark",
+        fontStyle: spec.fontStyle,
+        fontSize: spec.fontSize,
+        lineHeight: spec.lineHeight,
+        fills: dsRegistry.getFill(tok.text)
+      });
+      return {
+        type: "COMPONENT",
+        name: `Variant=${String(variant)}, Size=${size}, ShowLeadingIcon=${showLeadingIcon}`,
+        layoutMode: "HORIZONTAL",
+        primaryAxisSizingMode: "AUTO",
+        counterAxisSizingMode: "FIXED",
+        primaryAxisAlignItems: "CENTER",
+        counterAxisAlignItems: "CENTER",
+        height: spec.height,
+        paddingLeft: spec.padX,
+        paddingRight: spec.padX,
+        paddingTop: spec.padY,
+        paddingBottom: spec.padY,
+        itemSpacing: spec.gap,
+        cornerRadius: 9999,
+        cornerRadiusVar: "Radius/Full",
+        fills: dsRegistry.getFill(tok.fill),
+        strokes: tok.stroke ? dsRegistry.getStroke(tok.stroke, 1) : [],
+        strokeWeight: tok.stroke ? 1 : 0,
+        children
+      };
+    };
+    const allVariants = Object.keys(variantTokens);
+    const variants = [
+      ...allVariants.map((v) => buildBadgeVariant(v, "Medium", "False")),
+      ...allVariants.map((v) => buildBadgeVariant(v, "Medium", "True")),
+      buildBadgeVariant("Neutral", "Small", "False"),
+      buildBadgeVariant("Neutral", "Large", "False"),
+      buildBadgeVariant("Primary", "Small", "True"),
+      buildBadgeVariant("Primary", "Large", "True")
+    ];
+    return {
+      name: rootName,
+      description: "Matches src/components/ui/badge/Badge.tsx 1:1 (Badge -> [LeadingIcon -> IconGlyph] + BadgeLabel).",
+      variants
+    };
+  }
+  function getButtonScaffold(rootName = "Button") {
+    const spec = MAMF_BUTTON_SPEC;
+    const variants = [];
+    for (const type of spec.types) {
+      const typeStates = spec.typeSpecs[type];
+      if (!typeStates) continue;
+      for (const size of spec.sizes) {
+        const sz = spec.sizeSpecs[size];
+        if (!sz) continue;
+        for (const state of spec.states) {
+          const st = typeStates[state] || typeStates.Default;
+          const isHover = state === "Hover";
+          const radius = isHover ? sz.hoverRadius : sz.cornerRadius;
+          const radiusVar = isHover ? sz.hoverRadiusVar : sz.cornerRadiusVar;
+          variants.push({
+            type: "COMPONENT",
+            name: `Variant=${type}, Size=${size}, State=${state}`,
+            layoutMode: "HORIZONTAL",
+            primaryAxisSizingMode: "AUTO",
+            counterAxisSizingMode: "FIXED",
+            primaryAxisAlignItems: "CENTER",
+            counterAxisAlignItems: "CENTER",
+            height: sz.height,
+            itemSpacing: sz.gap,
+            itemSpacingVar: sz.gapVar,
+            paddingTop: 0,
+            paddingBottom: 0,
+            paddingLeft: sz.paddingX,
+            paddingRight: sz.paddingX,
+            paddingLeftVar: sz.paddingXVar,
+            paddingRightVar: sz.paddingXVar,
+            cornerRadius: radius,
+            cornerRadiusVar: radiusVar,
+            fills: st.fillToken && st.fillToken !== "transparent" ? dsRegistry.getFill(st.fillToken) : [],
+            strokes: st.strokeToken ? dsRegistry.getStroke(st.strokeToken, 1) : [],
+            strokeWeight: st.strokeToken ? 1 : 0,
+            children: [
+              {
+                type: "TEXT",
+                name: "ButtonLabel",
+                fontFamily: spec.fontFamily,
+                textStyleName: sz.textStyleName,
+                characters: spec.defaultLabel,
+                fontStyle: "Bold",
+                fontSize: sz.fontSize,
+                fills: dsRegistry.getFill(st.textToken)
+              }
+            ]
+          });
+        }
+      }
+    }
+    return {
+      name: rootName,
+      description: `Auto-synced at build time from ${spec.sourceFile} (${spec.types.join("/")}, ${spec.sizes.join("/")}, ${spec.states.join("/")}).`,
+      variants
+    };
+  }
+  function getAlertScaffold(rootName = "Alert") {
+    const variantSpecs = {
+      Default: {
+        fill: "surface",
+        stroke: "outline-lower",
+        icon: "on-surface",
+        title: "on-surface",
+        iconGlyph: "info",
+        titleText: "Heads up!",
+        descText: "You can compose Alert with AlertTitle, AlertDescription, and AlertAction."
+      },
+      Action: {
+        fill: "action-subtle",
+        stroke: "action-disabled",
+        icon: "action-default",
+        title: "action-default",
+        iconGlyph: "info",
+        titleText: "System update available",
+        descText: "A new token bundle is ready to sync with your Figma library."
+      },
+      Success: {
+        fill: "success-subtle",
+        stroke: "success-disabled",
+        icon: "success-default",
+        title: "success-default",
+        iconGlyph: "check_circle",
+        titleText: "Account updated successfully",
+        descText: "Your profile information has been saved and changes are reflected immediately."
+      },
+      Warning: {
+        fill: "warning-subtle",
+        stroke: "warning-light",
+        icon: "on-warning-subtle",
+        title: "on-warning-default",
+        iconGlyph: "warning",
+        titleText: "Approaching API quota",
+        descText: "You have used 85% of your monthly requests. Consider upgrading your plan."
+      },
+      Error: {
+        fill: "error-subtle",
+        stroke: "error-disabled",
+        icon: "error-default",
+        title: "error-default",
+        iconGlyph: "error",
+        titleText: "Payment failed",
+        descText: "Your payment could not be processed. Please verify your billing details and try again."
+      }
+    };
+    const buildAlertVariant = (variant, showAction) => {
+      const tok = variantSpecs[variant];
+      const children = [
+        {
+          type: "TEXT",
+          name: "Icon",
+          fontFamily: "Material Symbols Rounded",
+          textStyleName: "Icon/20/Light",
+          characters: tok.iconGlyph,
+          fontStyle: "Light",
+          fontSize: 20,
+          lineHeight: 20,
+          fills: dsRegistry.getFill(tok.icon)
+        },
+        {
+          type: "FRAME",
+          name: "AlertContent",
+          layoutMode: "VERTICAL",
+          layoutGrow: 1,
+          primaryAxisSizingMode: "AUTO",
+          counterAxisSizingMode: "FIXED",
+          itemSpacing: 4,
+          itemSpacingVar: "Layout/Pico",
+          fills: [],
+          children: [
+            wrapTagFrame("AlertTitle", {
+              type: "TEXT",
+              name: "Text",
+              fontFamily: DEFAULT_FONT_FAMILY,
+              textStyleName: "Default/Body/Large/Bold",
+              characters: tok.titleText,
+              fontStyle: "Bold",
+              fontSize: 16,
+              lineHeight: 28,
+              fills: dsRegistry.getFill(tok.title)
+            }),
+            wrapTagFrame("AlertDescription", {
+              type: "TEXT",
+              name: "Text",
+              fontFamily: DEFAULT_FONT_FAMILY,
+              textStyleName: "Default/Body/Medium/Regular",
+              characters: tok.descText,
+              fontStyle: "Regular",
+              fontSize: 14,
+              lineHeight: 26,
+              fills: dsRegistry.getFill("on-surface-subtle")
+            })
+          ]
+        }
+      ];
+      if (showAction === "True") {
+        children.push({
+          type: "FRAME",
+          name: "AlertAction",
+          layoutMode: "HORIZONTAL",
+          primaryAxisSizingMode: "AUTO",
+          counterAxisSizingMode: "AUTO",
+          primaryAxisAlignItems: "CENTER",
+          counterAxisAlignItems: "CENTER",
+          fills: [],
+          children: [
+            {
+              type: "FRAME",
+              name: "Button",
+              layoutMode: "HORIZONTAL",
+              primaryAxisSizingMode: "AUTO",
+              counterAxisSizingMode: "FIXED",
+              primaryAxisAlignItems: "CENTER",
+              counterAxisAlignItems: "CENTER",
+              height: MAMF_DEFAULT_PRESET.size.base,
+              paddingLeft: MAMF_DEFAULT_PRESET.spacing.base,
+              paddingRight: MAMF_DEFAULT_PRESET.spacing.base,
+              paddingLeftVar: "Layout/Base",
+              paddingRightVar: "Layout/Base",
+              cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+              cornerRadiusVar: "Radius/Full",
+              fills: [],
+              strokes: dsRegistry.getStroke("outline-base", 1),
+              strokeWeight: 1,
+              children: [
+                {
+                  type: "TEXT",
+                  name: "Label",
+                  fontFamily: DEFAULT_FONT_FAMILY,
+                  textStyleName: "Default/Body/Medium/Bold",
+                  characters: "Enable",
+                  fontStyle: "Bold",
+                  fontSize: 14,
+                  lineHeight: 26,
+                  fills: dsRegistry.getFill("on-surface")
+                }
+              ]
+            }
+          ]
+        });
+      }
+      return {
+        type: "COMPONENT",
+        name: `Variant=${variant}, ShowAction=${showAction}`,
+        width: 440,
+        layoutMode: "HORIZONTAL",
+        primaryAxisSizingMode: "FIXED",
+        counterAxisSizingMode: "AUTO",
+        primaryAxisAlignItems: "MIN",
+        counterAxisAlignItems: "MIN",
+        itemSpacing: 12,
+        itemSpacingVar: "Layout/Small",
+        paddingTop: 16,
+        paddingBottom: 16,
+        paddingLeft: 16,
+        paddingRight: 16,
+        paddingTopVar: "Layout/Base",
+        paddingBottomVar: "Layout/Base",
+        paddingLeftVar: "Layout/Base",
+        paddingRightVar: "Layout/Base",
+        cornerRadius: 16,
+        cornerRadiusVar: "Radius/Container/Base",
+        fills: dsRegistry.getFill(tok.fill),
+        strokes: dsRegistry.getStroke(tok.stroke, 1),
+        strokeWeight: 1,
+        children
+      };
+    };
+    const allVariants = Object.keys(variantSpecs);
+    const variants = [
+      ...allVariants.map((v) => buildAlertVariant(v, "False")),
+      ...allVariants.map((v) => buildAlertVariant(v, "True"))
+    ];
+    return {
+      name: rootName,
+      description: "Matches src/components/ui/alert/Alert.tsx 1:1 (shadcn Base Alert -> Icon + AlertContent [AlertTitle, AlertDescription] + optional AlertAction).",
+      variants
+    };
+  }
+  function getFieldScaffold(rootName = "Field") {
+    const buildFieldVariant = (orientation, state, showDescription) => {
+      const isHorizontal = orientation === "Horizontal";
+      const isError = state === "Error";
+      const isDisabled = state === "Disabled";
+      const labelFill = isError ? dsRegistry.getFill("error-default") : isDisabled ? dsRegistry.getFill("on-surface-subtle-muted") : dsRegistry.getFill("on-surface");
+      const descFill = isDisabled ? dsRegistry.getFill("on-surface-subtle-muted") : dsRegistry.getFill("on-surface-subtle");
+      const controlStroke = isError ? dsRegistry.getStroke("error-default", 1) : dsRegistry.getStroke("outline-base", 1);
+      const controlNode = isHorizontal ? {
+        type: "FRAME",
+        name: "FieldControlSlot",
+        layoutMode: "HORIZONTAL",
+        primaryAxisSizingMode: "FIXED",
+        counterAxisSizingMode: "FIXED",
+        primaryAxisAlignItems: "MAX",
+        counterAxisAlignItems: "CENTER",
+        width: 44,
+        height: 24,
+        paddingLeft: 2,
+        paddingRight: 2,
+        cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+        cornerRadiusVar: "Radius/Full",
+        fills: isDisabled ? dsRegistry.getFill("layer-low") : dsRegistry.getFill("primary"),
+        children: [
+          {
+            type: "FRAME",
+            name: "Thumb",
+            width: 20,
+            height: 20,
+            cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+            cornerRadiusVar: "Radius/Full",
+            fills: dsRegistry.getFill("surface")
+          }
+        ]
+      } : {
+        type: "FRAME",
+        name: "FieldControlSlot",
+        layoutMode: "HORIZONTAL",
+        layoutAlign: "STRETCH",
+        primaryAxisSizingMode: "FIXED",
+        counterAxisSizingMode: "FIXED",
+        counterAxisAlignItems: "CENTER",
+        height: MAMF_DEFAULT_PRESET.size.medium,
+        paddingLeft: MAMF_DEFAULT_PRESET.spacing.base,
+        paddingRight: MAMF_DEFAULT_PRESET.spacing.base,
+        paddingLeftVar: "Layout/Base",
+        paddingRightVar: "Layout/Base",
+        cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+        cornerRadiusVar: "Radius/Full",
+        fills: dsRegistry.getFill("surface"),
+        strokes: controlStroke,
+        strokeWeight: 1,
+        children: [
+          {
+            type: "TEXT",
+            name: "Placeholder",
+            fontFamily: DEFAULT_FONT_FAMILY,
+            textStyleName: "Default/Body/Medium/Regular",
+            characters: isError ? "admin" : "Jane Doe",
+            fontStyle: "Regular",
+            fontSize: 14,
+            lineHeight: 26,
+            fills: isError ? dsRegistry.getFill("on-error-subtle") : dsRegistry.getFill("on-surface-subtle-muted")
+          }
+        ]
+      };
+      if (isHorizontal) {
+        const contentChildren = [
+          wrapTagFrame("FieldLabel", {
+            type: "TEXT",
+            name: "Text",
+            fontFamily: DEFAULT_FONT_FAMILY,
+            textStyleName: "Default/Body/Medium/Bold",
+            characters: "Product updates",
+            fontStyle: "Bold",
+            fontSize: 14,
+            lineHeight: 26,
+            fills: labelFill
+          })
+        ];
+        if (showDescription === "True") {
+          contentChildren.push(
+            wrapTagFrame(isError ? "FieldError" : "FieldDescription", {
+              type: "TEXT",
+              name: "Text",
+              fontFamily: DEFAULT_FONT_FAMILY,
+              textStyleName: isError ? "Default/Label/Large/Medium" : "Default/Label/Large/Regular",
+              characters: isError ? "This setting is required before publishing." : "Receive concise weekly release summaries by email.",
+              fontStyle: isError ? "Medium" : "Regular",
+              fontSize: 12,
+              lineHeight: 22,
+              fills: isError ? dsRegistry.getFill("error-default") : descFill
+            })
+          );
+        }
+        return {
+          type: "COMPONENT",
+          name: `Orientation=${orientation}, State=${state}, ShowDescription=${showDescription}`,
+          width: 360,
+          layoutMode: "HORIZONTAL",
+          primaryAxisSizingMode: "FIXED",
+          counterAxisSizingMode: "AUTO",
+          primaryAxisAlignItems: "SPACE_BETWEEN",
+          counterAxisAlignItems: "CENTER",
+          itemSpacing: MAMF_DEFAULT_PRESET.spacing.small,
+          itemSpacingVar: "Layout/Small",
+          fills: [],
+          children: [
+            {
+              type: "FRAME",
+              name: "FieldContent",
+              layoutMode: "VERTICAL",
+              layoutGrow: 1,
+              primaryAxisSizingMode: "AUTO",
+              counterAxisSizingMode: "FIXED",
+              itemSpacing: MAMF_DEFAULT_PRESET.spacing.pico,
+              itemSpacingVar: "Layout/Pico",
+              fills: [],
+              children: contentChildren
+            },
+            controlNode
+          ]
+        };
+      }
+      const verticalChildren = [
+        wrapTagFrame("FieldLabel", {
+          type: "TEXT",
+          name: "Text",
+          fontFamily: DEFAULT_FONT_FAMILY,
+          textStyleName: "Default/Body/Medium/Bold",
+          characters: "Full name",
+          fontStyle: "Bold",
+          fontSize: 14,
+          lineHeight: 26,
+          fills: labelFill
+        }),
+        controlNode
+      ];
+      if (showDescription === "True") {
+        verticalChildren.push(
+          wrapTagFrame("FieldDescription", {
+            type: "TEXT",
+            name: "Text",
+            fontFamily: DEFAULT_FONT_FAMILY,
+            textStyleName: "Default/Label/Large/Regular",
+            characters: "Use your legal name or preferred team display name.",
+            fontStyle: "Regular",
+            fontSize: 12,
+            lineHeight: 22,
+            fills: descFill
+          })
+        );
+      }
+      if (isError) {
+        verticalChildren.push(
+          wrapTagFrame("FieldError", {
+            type: "TEXT",
+            name: "Text",
+            fontFamily: DEFAULT_FONT_FAMILY,
+            textStyleName: "Default/Label/Large/Medium",
+            characters: "Choose another username.",
+            fontStyle: "Medium",
+            fontSize: 12,
+            lineHeight: 22,
+            fills: dsRegistry.getFill("error-default")
+          })
+        );
+      }
+      return {
+        type: "COMPONENT",
+        name: `Orientation=${orientation}, State=${state}, ShowDescription=${showDescription}`,
+        width: 360,
+        layoutMode: "VERTICAL",
+        primaryAxisSizingMode: "AUTO",
+        counterAxisSizingMode: "FIXED",
+        itemSpacing: MAMF_DEFAULT_PRESET.spacing.extraSmall,
+        itemSpacingVar: "Layout/ExtraSmall",
+        fills: [],
+        children: verticalChildren
+      };
+    };
+    const variants = [
+      buildFieldVariant("Vertical", "Default", "True"),
+      buildFieldVariant("Vertical", "Default", "False"),
+      buildFieldVariant("Vertical", "Error", "True"),
+      buildFieldVariant("Vertical", "Disabled", "True"),
+      buildFieldVariant("Horizontal", "Default", "True"),
+      buildFieldVariant("Horizontal", "Default", "False"),
+      buildFieldVariant("Horizontal", "Error", "True"),
+      buildFieldVariant("Horizontal", "Disabled", "True")
+    ];
+    return {
+      name: rootName,
+      description: "Combine labels, controls, descriptions, and validation errors to compose accessible forms (shadcn/ui 1:1 Field using MAMF Default Preset: Light, Spacing Default, Size Default, Radius Full).",
+      variants
+    };
+  }
+  function getInputScaffold(rootName = "Input") {
+    const sizeSpecs = {
+      Small: {
+        height: 44,
+        heightVar: "Size/Base",
+        padX: MAMF_DEFAULT_PRESET.spacing.small,
+        padXVar: "Layout/Small",
+        radiusVar: "Radius/Small",
+        hoverRadius: 14,
+        hoverRadiusVar: "Radius/Hover/Small",
+        textStyle: "Default/Body/Medium/Medium",
+        fontStyle: "Medium",
+        fontSize: 14,
+        lineHeight: 26
+      },
+      Base: {
+        height: 48,
+        heightVar: "Size/Medium",
+        padX: MAMF_DEFAULT_PRESET.spacing.base,
+        padXVar: "Layout/Base",
+        radiusVar: "Radius/Base",
+        hoverRadius: 16,
+        hoverRadiusVar: "Radius/Hover/Base",
+        textStyle: "Default/Body/Medium/Medium",
+        fontStyle: "Medium",
+        fontSize: 14,
+        lineHeight: 26
+      },
+      Large: {
+        height: 56,
+        heightVar: "Size/ExtraLarge",
+        padX: MAMF_DEFAULT_PRESET.spacing.medium,
+        padXVar: "Layout/Medium",
+        radiusVar: "Radius/Large",
+        hoverRadius: 18,
+        hoverRadiusVar: "Radius/Hover/Large",
+        textStyle: "Default/Body/Large/Regular",
+        fontStyle: "Regular",
+        fontSize: 16,
+        lineHeight: 28
+      }
+    };
+    const buildInputVariant = (size, state) => {
+      const spec = sizeSpecs[size];
+      const isHover = state === "Hover";
+      const isFocus = state === "Focus" || state === "ErrorFocus";
+      const isError = state === "Error" || state === "ErrorFocus";
+      const isDisabled = state === "Disabled";
+      const isFilled = state === "Filled" || state === "Focus" || isError;
+      const fillToken = isDisabled ? "surface-disabled" : "surface";
+      const strokeToken = isDisabled ? "outline-lower" : isError ? "on-error-subtle" : isHover || isFocus ? "outline-high" : "outline-base";
+      const textToken = isDisabled ? "on-surface-disabled-muted" : isError ? "on-error-subtle" : isFilled ? "on-surface-subtle" : "on-surface-subtle-muted";
+      const labelText = isDisabled ? "Disabled" : isError ? "Invalid value" : state === "Focus" ? "Typing..." : state === "Filled" ? "Value" : "Placeholder";
+      const width = 280;
+      const children = [
+        {
+          type: "FRAME",
+          name: "InputContent",
+          layoutMode: "HORIZONTAL",
+          layoutGrow: 1,
+          primaryAxisSizingMode: "FIXED",
+          counterAxisSizingMode: "AUTO",
+          counterAxisAlignItems: "CENTER",
+          fills: [],
+          children: [
+            {
+              type: "TEXT",
+              name: "InputContent",
+              fontFamily: DEFAULT_FONT_FAMILY,
+              textStyleName: spec.textStyle,
+              characters: labelText,
+              fontStyle: spec.fontStyle,
+              fontSize: spec.fontSize,
+              lineHeight: spec.lineHeight,
+              fills: dsRegistry.getFill(textToken)
+            }
+          ]
+        }
+      ];
+      if (isFocus) {
+        children.push({
+          type: "FRAME",
+          name: "FocusRing",
+          layoutPositioning: "ABSOLUTE",
+          x: -4,
+          y: -4,
+          width: width + 8,
+          height: spec.height + 8,
+          cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+          cornerRadiusVar: "Radius/Full",
+          fills: [],
+          strokes: dsRegistry.getStroke(isError ? "on-error-disabled" : "on-action-disabled", 2),
+          strokeWeight: 2
+        });
+      }
+      return {
+        type: "COMPONENT",
+        name: `Size=${size}, State=${state}`,
+        width,
+        height: spec.height,
+        heightVar: spec.heightVar,
+        layoutMode: "HORIZONTAL",
+        primaryAxisSizingMode: "FIXED",
+        counterAxisSizingMode: "FIXED",
+        counterAxisAlignItems: "CENTER",
+        itemSpacing: MAMF_DEFAULT_PRESET.spacing.small,
+        itemSpacingVar: "Layout/Small",
+        paddingLeft: spec.padX,
+        paddingRight: spec.padX,
+        paddingLeftVar: spec.padXVar,
+        paddingRightVar: spec.padXVar,
+        cornerRadius: isHover ? spec.hoverRadius : MAMF_DEFAULT_PRESET.radius.pill,
+        cornerRadiusVar: isHover ? spec.hoverRadiusVar : spec.radiusVar,
+        clipsContent: !isFocus,
+        fills: dsRegistry.getFill(fillToken),
+        strokes: dsRegistry.getStroke(strokeToken, 1),
+        strokeWeight: 1,
+        children
+      };
+    };
+    const sizes = ["Small", "Base", "Large"];
+    const states = ["Default", "Hover", "Focus", "Filled", "Error", "ErrorFocus", "Disabled"];
+    const variants = [];
+    for (const size of sizes) {
+      for (const state of states) {
+        variants.push(buildInputVariant(size, state));
+      }
+    }
+    return {
+      name: rootName,
+      description: "Matches src/components/ui/input/Input.tsx 1:1 (Small 44px, Base 48px, Large 56px \xD7 Default, Hover, Focus, Filled, Error, ErrorFocus, Disabled with concentric FocusRing).",
+      variants
+    };
+  }
+  function getSwitchScaffold(rootName = "Switch") {
+    const sizeSpecs = {
+      Small: {
+        width: 40,
+        widthVar: "Constant/40",
+        height: 20,
+        heightVar: "Constant/20",
+        thumbSize: 16,
+        thumbSizeVar: "Constant/16",
+        padding: MAMF_DEFAULT_PRESET.spacing.pico,
+        paddingVar: "Layout/Pico"
+      },
+      Base: {
+        width: 44,
+        widthVar: "Size/Base",
+        height: 24,
+        heightVar: "Constant/24",
+        thumbSize: 20,
+        thumbSizeVar: "Constant/20",
+        padding: MAMF_DEFAULT_PRESET.spacing.pico,
+        paddingVar: "Layout/Pico"
+      },
+      Large: {
+        width: 48,
+        widthVar: "Size/Medium",
+        height: 28,
+        heightVar: "Constant/28",
+        thumbSize: 24,
+        thumbSizeVar: "Constant/24",
+        padding: MAMF_DEFAULT_PRESET.spacing.pico,
+        paddingVar: "Layout/Pico"
+      }
+    };
+    const buildSwitchVariant = (size, checked, state) => {
+      const spec = sizeSpecs[size];
+      const isChecked = checked === "True";
+      const isHover = state === "Hover";
+      const isFocus = state === "Focus";
+      const isDisabled = state === "Disabled";
+      const trackFillToken = isDisabled ? isChecked ? "primary-disabled" : "surface-disabled" : isChecked ? isHover ? "primary-hover" : "primary" : isHover ? "outline-base" : "outline-low";
+      const trackStroke = isDisabled && !isChecked ? dsRegistry.getStroke("outline-lower", 1) : [];
+      const thumbFillToken = isDisabled && !isChecked ? "on-surface-disabled" : "surface";
+      const children = [
+        {
+          type: "FRAME",
+          name: "SwitchThumb",
+          width: spec.thumbSize,
+          height: spec.thumbSize,
+          ...spec.thumbSizeVar ? { widthVar: spec.thumbSizeVar, heightVar: spec.thumbSizeVar } : {},
+          cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+          cornerRadiusVar: "Radius/Full",
+          fills: dsRegistry.getFill(thumbFillToken)
+        }
+      ];
+      if (isFocus) {
+        children.push({
+          type: "FRAME",
+          name: "FocusRing",
+          layoutPositioning: "ABSOLUTE",
+          x: -4,
+          y: -4,
+          width: spec.width + 8,
+          height: spec.height + 8,
+          cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+          cornerRadiusVar: "Radius/Full",
+          fills: [],
+          strokes: dsRegistry.getStroke("on-action-disabled", 2),
+          strokeWeight: 2
+        });
+      }
+      return {
+        type: "COMPONENT",
+        name: `Size=${size}, Checked=${checked}, State=${state}`,
+        width: spec.width,
+        height: spec.height,
+        ...spec.widthVar ? { widthVar: spec.widthVar } : {},
+        ...spec.heightVar ? { heightVar: spec.heightVar } : {},
+        layoutMode: "HORIZONTAL",
+        primaryAxisSizingMode: "FIXED",
+        counterAxisSizingMode: "FIXED",
+        primaryAxisAlignItems: isChecked ? "MAX" : "MIN",
+        counterAxisAlignItems: "CENTER",
+        paddingTop: spec.padding,
+        paddingRight: spec.padding,
+        paddingBottom: spec.padding,
+        paddingLeft: spec.padding,
+        paddingTopVar: spec.paddingVar,
+        paddingRightVar: spec.paddingVar,
+        paddingBottomVar: spec.paddingVar,
+        paddingLeftVar: spec.paddingVar,
+        cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+        cornerRadiusVar: "Radius/Full",
+        clipsContent: !isFocus,
+        fills: dsRegistry.getFill(trackFillToken),
+        strokes: trackStroke,
+        strokeWeight: trackStroke.length > 0 ? 1 : 0,
+        children
+      };
+    };
+    const sizes = ["Small", "Base", "Large"];
+    const checkedValues = ["False", "True"];
+    const states = ["Default", "Hover", "Focus", "Disabled"];
+    const variants = [];
+    for (const size of sizes) {
+      for (const checked of checkedValues) {
+        for (const state of states) {
+          variants.push(buildSwitchVariant(size, checked, state));
+        }
+      }
+    }
+    return {
+      name: rootName,
+      description: "The Switch component set provides a toggle control for binary on/off settings across forms, toolbars, and preference panels. Includes Small, Base, and Large sizes across Checked (False/True) and Default, Hover, Focus (with concentric FocusRing), and Disabled states.",
+      variants
+    };
+  }
+  function getAlertDialogScaffold(rootName = "AlertDialog") {
+    const buildVariant = (size, variant, showMedia) => {
+      const isSmall = size === "Small";
+      const isDestructive = variant === "Destructive";
+      const hasMedia = showMedia === "True";
+      const width = isSmall ? 360 : 480;
+      const headerChildren = [];
+      if (hasMedia) {
+        headerChildren.push({
+          type: "FRAME",
+          name: "AlertDialogMedia",
+          width: 48,
+          height: 48,
+          widthVar: "Size/Medium",
+          heightVar: "Size/Medium",
+          layoutMode: "HORIZONTAL",
+          primaryAxisSizingMode: "FIXED",
+          counterAxisSizingMode: "FIXED",
+          primaryAxisAlignItems: "CENTER",
+          counterAxisAlignItems: "CENTER",
+          cornerRadius: MAMF_DEFAULT_PRESET.radius.containerBase,
+          cornerRadiusVar: "Radius/Container/Base",
+          fills: dsRegistry.getFill(isDestructive ? "error-subtle" : "layer-low"),
+          children: [
+            {
+              type: "TEXT",
+              name: "Icon",
+              fontFamily: "Material Symbols Rounded",
+              textStyleName: "Icon/24/Light",
+              characters: isDestructive ? "delete" : "info",
+              fontStyle: "Light",
+              fontSize: 24,
+              lineHeight: 24,
+              fills: dsRegistry.getFill(isDestructive ? "error-default" : "on-surface")
+            }
+          ]
+        });
+      }
+      headerChildren.push(
+        wrapTagFrame("AlertDialogTitle", {
+          type: "TEXT",
+          name: "Text",
+          fontFamily: DEFAULT_FONT_FAMILY,
+          textStyleName: "Default/Title/Medium/Bold",
+          characters: isDestructive ? "Delete workspace?" : "Are you absolutely sure?",
+          fontStyle: "Bold",
+          fontSize: 20,
+          lineHeight: 32,
+          textAlignHorizontal: isSmall ? "CENTER" : "LEFT",
+          layoutAlign: "STRETCH",
+          fills: dsRegistry.getFill("on-surface")
+        }),
+        wrapTagFrame("AlertDialogDescription", {
+          type: "TEXT",
+          name: "Text",
+          fontFamily: DEFAULT_FONT_FAMILY,
+          textStyleName: "Default/Body/Medium/Regular",
+          characters: isDestructive ? "This action cannot be undone. This will permanently remove your data from our servers." : "This action requires confirmation before continuing with the requested change.",
+          fontStyle: "Regular",
+          fontSize: 14,
+          lineHeight: 26,
+          textAlignHorizontal: isSmall ? "CENTER" : "LEFT",
+          layoutAlign: "STRETCH",
+          fills: dsRegistry.getFill("on-surface-subtle")
+        })
+      );
+      const cancelButton = {
+        type: "FRAME",
+        name: "AlertDialogCancel",
+        height: 48,
+        heightVar: "Size/Medium",
+        layoutMode: "HORIZONTAL",
+        primaryAxisSizingMode: isSmall ? "FIXED" : "AUTO",
+        counterAxisSizingMode: "FIXED",
+        ...isSmall ? { layoutGrow: 1 } : {},
+        primaryAxisAlignItems: "CENTER",
+        counterAxisAlignItems: "CENTER",
+        paddingLeft: MAMF_DEFAULT_PRESET.spacing.medium,
+        paddingRight: MAMF_DEFAULT_PRESET.spacing.medium,
+        paddingLeftVar: "Layout/Medium",
+        paddingRightVar: "Layout/Medium",
+        cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+        cornerRadiusVar: "Radius/Base",
+        fills: [],
+        strokes: dsRegistry.getStroke("outline-base", 1),
+        strokeWeight: 1,
+        children: [
+          {
+            type: "TEXT",
+            name: "Label",
+            fontFamily: DEFAULT_FONT_FAMILY,
+            textStyleName: "Default/Body/Large/Medium",
+            characters: "Cancel",
+            fontStyle: "Medium",
+            fontSize: 16,
+            lineHeight: 28,
+            fills: dsRegistry.getFill("on-surface")
+          }
+        ]
+      };
+      const actionButton = {
+        type: "FRAME",
+        name: "AlertDialogAction",
+        height: 48,
+        heightVar: "Size/Medium",
+        layoutMode: "HORIZONTAL",
+        primaryAxisSizingMode: isSmall ? "FIXED" : "AUTO",
+        counterAxisSizingMode: "FIXED",
+        ...isSmall ? { layoutGrow: 1 } : {},
+        primaryAxisAlignItems: "CENTER",
+        counterAxisAlignItems: "CENTER",
+        paddingLeft: MAMF_DEFAULT_PRESET.spacing.medium,
+        paddingRight: MAMF_DEFAULT_PRESET.spacing.medium,
+        paddingLeftVar: "Layout/Medium",
+        paddingRightVar: "Layout/Medium",
+        cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+        cornerRadiusVar: "Radius/Base",
+        fills: dsRegistry.getFill(isDestructive ? "error-default" : "primary"),
+        children: [
+          {
+            type: "TEXT",
+            name: "Label",
+            fontFamily: DEFAULT_FONT_FAMILY,
+            textStyleName: "Default/Body/Large/Medium",
+            characters: isDestructive ? "Delete" : "Continue",
+            fontStyle: "Medium",
+            fontSize: 16,
+            lineHeight: 28,
+            fills: dsRegistry.getFill(isDestructive ? "on-error-default" : "on-primary-default")
+          }
+        ]
+      };
+      return {
+        type: "COMPONENT",
+        name: `Size=${size}, Variant=${variant}, ShowMedia=${showMedia}`,
+        width,
+        layoutMode: "VERTICAL",
+        primaryAxisSizingMode: "AUTO",
+        counterAxisSizingMode: "FIXED",
+        itemSpacing: MAMF_DEFAULT_PRESET.spacing.semiLarge,
+        itemSpacingVar: "Layout/SemiLarge",
+        paddingTop: MAMF_DEFAULT_PRESET.spacing.semiLarge,
+        paddingRight: MAMF_DEFAULT_PRESET.spacing.semiLarge,
+        paddingBottom: MAMF_DEFAULT_PRESET.spacing.semiLarge,
+        paddingLeft: MAMF_DEFAULT_PRESET.spacing.semiLarge,
+        paddingTopVar: "Layout/SemiLarge",
+        paddingRightVar: "Layout/SemiLarge",
+        paddingBottomVar: "Layout/SemiLarge",
+        paddingLeftVar: "Layout/SemiLarge",
+        cornerRadius: MAMF_DEFAULT_PRESET.radius.containerLarge,
+        cornerRadiusVar: "Radius/Container/Large",
+        fills: dsRegistry.getFill("surface"),
+        strokes: dsRegistry.getStroke("outline-lower", 1),
+        strokeWeight: 1,
+        effectStyleName: "Elevation/Bottom/Highest",
+        children: [
+          {
+            type: "FRAME",
+            name: "AlertDialogHeader",
+            layoutMode: "VERTICAL",
+            layoutAlign: "STRETCH",
+            primaryAxisSizingMode: "AUTO",
+            counterAxisSizingMode: "FIXED",
+            counterAxisAlignItems: isSmall ? "CENTER" : "MIN",
+            itemSpacing: MAMF_DEFAULT_PRESET.spacing.small,
+            itemSpacingVar: "Layout/Small",
+            fills: [],
+            children: headerChildren
+          },
+          {
+            type: "FRAME",
+            name: "AlertDialogFooter",
+            layoutMode: "HORIZONTAL",
+            layoutAlign: "STRETCH",
+            primaryAxisSizingMode: "FIXED",
+            counterAxisSizingMode: "AUTO",
+            primaryAxisAlignItems: isSmall ? "MIN" : "MAX",
+            counterAxisAlignItems: "CENTER",
+            itemSpacing: MAMF_DEFAULT_PRESET.spacing.small,
+            itemSpacingVar: "Layout/Small",
+            fills: [],
+            children: [cancelButton, actionButton]
+          }
+        ]
+      };
+    };
+    const sizes = ["Base", "Small"];
+    const variantKeys = ["Default", "Destructive"];
+    const mediaValues = ["False", "True"];
+    const variants = [];
+    for (const size of sizes) {
+      for (const variant of variantKeys) {
+        for (const showMedia of mediaValues) {
+          variants.push(buildVariant(size, variant, showMedia));
+        }
+      }
+    }
+    return {
+      name: rootName,
+      description: "The AlertDialog component set provides a modal confirmation dialog that interrupts the user for critical decisions. Includes Base (480px) and Small (360px centered) sizes, Default and Destructive variants, and optional AlertDialogMedia icon slots.",
+      variants
+    };
+  }
   var SCAFFOLDER_PRESETS = {
+    Button: () => getButtonScaffold("Button"),
     Card: () => getCardScaffold("Card"),
-    Accordion: () => getAccordionScaffold("Accordion")
+    Accordion: () => getAccordionScaffold("Accordion"),
+    Badge: () => getBadgeScaffold("Badge"),
+    Alert: () => getAlertScaffold("Alert"),
+    AlertDialog: () => getAlertDialogScaffold("AlertDialog"),
+    Field: () => getFieldScaffold("Field"),
+    Input: () => getInputScaffold("Input"),
+    Switch: () => getSwitchScaffold("Switch")
   };
 
   // src/generator/presets.ts
@@ -18047,14 +20121,17 @@ ${usageJsx}
         if (propertyHost.type === "COMPONENT_SET") {
           reorderComponentSetVariants(propertyHost);
         }
-        if ((options == null ? void 0 : options.enableSlotExtract) !== false) {
+        const hasExistingNativeSlots = variants.some(
+          (v) => findDirectSlotContainers(v).some((s) => s.type === "SLOT")
+        );
+        if ((options == null ? void 0 : options.enableSlotExtract) !== false && !hasExistingNativeSlots) {
           for (const v of variants) {
             if (v.type === "COMPONENT" || v.type === "FRAME") {
               const createdSlots = consolidateRepeatingInstancesIntoSlot(v, preloadedVars);
               slotsCreatedCount += createdSlots.length;
             }
           }
-        } else {
+        } else if (!hasExistingNativeSlots) {
           for (const v of variants) {
             if (v.type === "COMPONENT" || v.type === "FRAME") {
               unwrapRedundantSlotWrappers(v, preloadedVars);
@@ -22035,7 +24112,13 @@ ${usageJsx}
     duoouterlandscape: "Duo Outer Landscape",
     duoinnerportrait: "Duo Inner Portrait",
     duoinnerlandscape: "Duo Inner Landscape",
-    duoinnersquare: "Duo Inner Square"
+    duoinnersquare: "Duo Inner Square",
+    ipadlandscape: "iPad Landscape",
+    androidcompact: "Android Compact",
+    androidfold: "Android Fold",
+    androidfoldsquare: "Android Fold Square",
+    androidtabletlandscape: "Android Tablet Landscape",
+    compactsmall: "Compact Small"
   };
   function formatModeName(modeName) {
     if (!modeName && modeName !== 0) return "";
@@ -22131,181 +24214,19 @@ ${usageJsx}
       "duoouterlandscape",
       "duoinnerportrait",
       "duoinnerlandscape",
-      "duoinnersquare"
+      "duoinnersquare",
+      "ipadlandscape",
+      "androidcompact",
+      "androidfold",
+      "androidfoldsquare",
+      "androidtabletlandscape",
+      "compactsmall"
     ]);
     const isAppLayout = layoutCol.modes.some((m) => appModeNorms.has(normalizePathForMatch(m.name))) || vars.some(
-      (v) => v.variableCollectionId === layoutCol.id && !v.removed && ["devicetype", "display", "orientation"].includes(normalizePathForMatch(v.name))
+      (v) => v.variableCollectionId === layoutCol.id && !v.removed && ["devicetype", "display", "orientation", "layout/breakpoint", "nav/variant", "state/isduo"].includes(normalizePathForMatch(v.name))
     );
     if (isAppLayout) {
-      let displayVar = vars.find(
-        (v) => v.variableCollectionId === layoutCol.id && (v.name === "Display" || v.name === "display")
-      );
-      if (!displayVar) {
-        const legacyLayoutVar = vars.find(
-          (v) => v.variableCollectionId === layoutCol.id && (v.name === "Layout" || v.name === "layout")
-        );
-        if (legacyLayoutVar) {
-          try {
-            legacyLayoutVar.name = "Display";
-            displayVar = legacyLayoutVar;
-          } catch (e) {
-          }
-        }
-      }
-      if (!displayVar) {
-        try {
-          displayVar = figma.variables.createVariable("Display", layoutCol, "STRING");
-        } catch (e) {
-        }
-      }
-      if (displayVar) {
-        if (displayVar.name !== "Display") displayVar.name = "Display";
-        smartSetVariableMeta(displayVar, {
-          description: "Layout display type (Default, Outer, Inner).",
-          hiddenFromPublishing: false,
-          scopes: ["ALL_SCOPES"]
-        });
-        for (const mode of layoutCol.modes) {
-          const modeNorm = normalizePathForMatch(mode.name);
-          const displayVal = modeNorm === "default" ? "Default" : modeNorm.includes("inner") ? "Inner" : "Outer";
-          smartSetValueForMode(displayVar, mode.modeId, displayVal);
-        }
-      }
-      let deviceTypeVar = vars.find(
-        (v) => v.variableCollectionId === layoutCol.id && (v.name === "DeviceType" || v.name === "deviceType")
-      );
-      if (!deviceTypeVar) {
-        try {
-          deviceTypeVar = figma.variables.createVariable("DeviceType", layoutCol, "STRING");
-        } catch (e) {
-        }
-      }
-      if (deviceTypeVar) {
-        if (deviceTypeVar.name !== "DeviceType") deviceTypeVar.name = "DeviceType";
-        smartSetVariableMeta(deviceTypeVar, {
-          description: "Layout device type category (Default, Duo).",
-          hiddenFromPublishing: false,
-          scopes: ["ALL_SCOPES"]
-        });
-        for (const mode of layoutCol.modes) {
-          const modeKey = formatModeName(mode.name);
-          const deviceVal = modeKey === "Default" ? "Default" : "Duo";
-          smartSetValueForMode(deviceTypeVar, mode.modeId, deviceVal);
-        }
-      }
-      let orientationVar = vars.find(
-        (v) => v.variableCollectionId === layoutCol.id && (v.name === "Orientation" || v.name === "orientation")
-      );
-      if (!orientationVar) {
-        try {
-          orientationVar = figma.variables.createVariable("Orientation", layoutCol, "STRING");
-        } catch (e) {
-        }
-      }
-      if (orientationVar) {
-        if (orientationVar.name !== "Orientation") orientationVar.name = "Orientation";
-        smartSetVariableMeta(orientationVar, {
-          description: "Layout screen orientation (Portrait, Landscape).",
-          hiddenFromPublishing: false,
-          scopes: ["ALL_SCOPES"]
-        });
-        const screenWVar = vars.find((v) => v.variableCollectionId === layoutCol.id && normalizePathForMatch(v.name) === "maxwidth/screen");
-        const screenHVar = vars.find((v) => v.variableCollectionId === layoutCol.id && normalizePathForMatch(v.name) === "maxheight/screen");
-        const resolveFloatVal = (v, mId) => {
-          if (!v || !v.valuesByMode) return null;
-          let raw = v.valuesByMode[mId];
-          if (raw && typeof raw === "object" && raw.type === "VARIABLE_ALIAS") {
-            const aliased = vars.find((av) => av.id === raw.id);
-            if (aliased && aliased.valuesByMode) raw = Object.values(aliased.valuesByMode)[0];
-          }
-          return typeof raw === "number" ? raw : null;
-        };
-        for (const mode of layoutCol.modes) {
-          const modeNorm = normalizePathForMatch(mode.name);
-          let orientationVal = "Default";
-          if (modeNorm === "default") {
-            orientationVal = "Default";
-          } else if (modeNorm.includes("landscape") || modeNorm.includes("square")) {
-            orientationVal = "Landscape";
-          } else if (modeNorm.includes("portrait")) {
-            orientationVal = "Portrait";
-          } else {
-            const w = resolveFloatVal(screenWVar, mode.modeId);
-            const h = resolveFloatVal(screenHVar, mode.modeId);
-            orientationVal = w !== null && h !== null && w > h ? "Landscape" : "Portrait";
-          }
-          smartSetValueForMode(orientationVar, mode.modeId, orientationVal);
-        }
-      }
-      const appVisibilityDefinitions = [
-        {
-          name: "Visibility/Default",
-          aliases: ["Visibility/Default", "visibility/default", "IsDefault", "isDefault"],
-          description: "Element visibility on Default device layout.",
-          check: (deviceVal, modeNorm) => deviceVal === "Default" || modeNorm === "default"
-        },
-        {
-          name: "Visibility/Duo",
-          aliases: ["Visibility/Duo", "visibility/duo", "IsDuo", "isDuo"],
-          description: "Element visibility on Duo device layouts.",
-          check: (deviceVal, modeNorm) => deviceVal === "Duo" || modeNorm !== "default"
-        },
-        {
-          name: "Visibility/Duo Outer Portrait",
-          aliases: ["Visibility/Duo Outer Portrait", "visibility/duo outer portrait", "Visibility/DuoOuterPortrait", "visibility/duoOuterPortrait"],
-          description: "Element visibility on Duo Outer Portrait layout.",
-          check: (_deviceVal, modeNorm) => modeNorm === "duoouterportrait"
-        },
-        {
-          name: "Visibility/Duo Outer Landscape",
-          aliases: ["Visibility/Duo Outer Landscape", "visibility/duo outer landscape", "Visibility/DuoOuterLandscape", "visibility/duoOuterLandscape"],
-          description: "Element visibility on Duo Outer Landscape layout.",
-          check: (_deviceVal, modeNorm) => modeNorm === "duoouterlandscape"
-        },
-        {
-          name: "Visibility/Duo Inner Portrait",
-          aliases: ["Visibility/Duo Inner Portrait", "visibility/duo inner portrait", "Visibility/DuoInnerPortrait", "visibility/duoInnerPortrait"],
-          description: "Element visibility on Duo Inner Portrait layout.",
-          check: (_deviceVal, modeNorm) => modeNorm === "duoinnerportrait"
-        },
-        {
-          name: "Visibility/Duo Inner Landscape",
-          aliases: ["Visibility/Duo Inner Landscape", "visibility/duo inner landscape", "Visibility/DuoInnerLandscape", "visibility/duoInnerLandscape"],
-          description: "Element visibility on Duo Inner Landscape layout.",
-          check: (_deviceVal, modeNorm) => modeNorm === "duoinnerlandscape"
-        },
-        {
-          name: "Visibility/Duo Inner Square",
-          aliases: ["Visibility/Duo Inner Square", "visibility/duo inner square", "Visibility/DuoInnerSquare", "visibility/duoInnerSquare"],
-          description: "Element visibility on Duo Inner Square layout.",
-          check: (_deviceVal, modeNorm) => modeNorm === "duoinnersquare"
-        }
-      ];
-      for (const def of appVisibilityDefinitions) {
-        let visVar = vars.find(
-          (v) => v.variableCollectionId === layoutCol.id && (def.aliases.includes(v.name) || normalizePathForMatch(v.name) === normalizePathForMatch(def.name))
-        );
-        if (!visVar) {
-          try {
-            visVar = figma.variables.createVariable(def.name, layoutCol, "BOOLEAN");
-          } catch (e) {
-          }
-        }
-        if (visVar) {
-          if (visVar.name !== def.name) visVar.name = def.name;
-          smartSetVariableMeta(visVar, {
-            description: def.description,
-            hiddenFromPublishing: false,
-            scopes: ["ALL_SCOPES"]
-          });
-          for (const mode of layoutCol.modes) {
-            const modeKey = formatModeName(mode.name);
-            const modeNorm = normalizePathForMatch(mode.name);
-            const deviceVal = modeKey === "Default" ? "Default" : "Duo";
-            smartSetValueForMode(visVar, mode.modeId, def.check(deviceVal, modeNorm));
-          }
-        }
-      }
+      return;
     } else {
       let layoutVar = vars.find((v) => v.variableCollectionId === layoutCol.id && (v.name === "Layout" || v.name === "layout"));
       if (!layoutVar) {
@@ -22627,50 +24548,6 @@ ${usageJsx}
     try {
       v.name = targetName;
     } catch (e) {
-    }
-  }
-  function migrateLegacyMinMaxVariables(layoutCollection, varsSource) {
-    if (!layoutCollection || !(varsSource instanceof Map)) return;
-    const normMap = getNormLookupMap(varsSource);
-    const colId = layoutCollection.id;
-    const findInLayout = (name) => {
-      const exactKey = `${colId}:${name}`;
-      const exact = varsSource.get(exactKey);
-      if (exact && !exact.removed) return { mapKey: exactKey, variable: exact };
-      const normEntry = normMap.get(`${colId}:${normalizePathForMatch(name)}`);
-      if (normEntry && normEntry.variable && !normEntry.variable.removed) return normEntry;
-      return null;
-    };
-    if (findInLayout("MinMax/Cosmic")) return;
-    const getFirstNumericValue = (v) => {
-      const vals = Object.values((v == null ? void 0 : v.valuesByMode) || {});
-      for (const val of vals) {
-        if (typeof val === "number" && Number.isFinite(val)) return val;
-      }
-      return null;
-    };
-    const titanicEntry = findInLayout("MinMax/Titanic");
-    const titanicVal = titanicEntry ? getFirstNumericValue(titanicEntry.variable) : null;
-    if (!titanicEntry || titanicVal === null || titanicVal <= 128) return;
-    const renames = [
-      { from: "MinMax/Titanic", to: "MinMax/Cosmic", minVal: 129 },
-      { from: "MinMax/Colossal", to: "MinMax/Astronomical", minVal: 120 },
-      { from: "MinMax/Gigantic", to: "MinMax/Stellar", minVal: 104 }
-    ];
-    for (const step of renames) {
-      if (findInLayout(step.to)) continue;
-      const entry = findInLayout(step.from);
-      if (!entry) continue;
-      const val = getFirstNumericValue(entry.variable);
-      if (val === null || val < step.minVal) continue;
-      const oldNormKey = `${colId}:${normalizePathForMatch(entry.variable.name)}`;
-      const newKey = `${colId}:${step.to}`;
-      const newNormKey = `${colId}:${normalizePathForMatch(step.to)}`;
-      varsSource.delete(entry.mapKey);
-      normMap.delete(oldNormKey);
-      safeRenameInMap(entry.variable, step.to, varsSource);
-      varsSource.set(newKey, entry.variable);
-      normMap.set(newNormKey, { mapKey: newKey, variable: entry.variable });
     }
   }
   function ensureVariable(name, collection, type, varsSource, oldName) {
@@ -23129,9 +25006,9 @@ ${usageJsx}
           if (radiusBaseVar) {
             const radVal = radiusBaseVar.valuesByMode[modeId];
             if (radVal === 0) detected.radiusPreset = "none";
-            else if (radVal === 8) detected.radiusPreset = "compact";
-            else if (radVal === 12) detected.radiusPreset = "default";
-            else if (radVal === 16) detected.radiusPreset = "relaxed";
+            else if (radVal === 12) detected.radiusPreset = "compact";
+            else if (radVal === 16) detected.radiusPreset = "default";
+            else if (radVal === 20) detected.radiusPreset = "relaxed";
             else if (radVal === 9999 || radVal === 24) detected.radiusPreset = "full";
           }
           const radiusHoverVar = findLocalVarByNormName(allLocalVars, metricsCol.id, "radius/hover/base", "radius/hover");
@@ -23166,9 +25043,9 @@ ${usageJsx}
           const layoutBaseVar = findLocalVarByNormName(allLocalVars, metricsCol.id, "layout/base", "layout/regular");
           if (layoutBaseVar) {
             const gapVal = layoutBaseVar.valuesByMode[modeId];
-            if (gapVal === 8) detected.spacingPreset = "compact";
-            else if (gapVal === 12) detected.spacingPreset = "default";
-            else if (gapVal === 16) detected.spacingPreset = "relaxed";
+            if (gapVal === 12) detected.spacingPreset = "compact";
+            else if (gapVal === 16) detected.spacingPreset = "default";
+            else if (gapVal === 20) detected.spacingPreset = "relaxed";
           }
           const fontSizeBodyLargeVar = findLocalVarByNormName(allLocalVars, metricsCol.id, "fontSize/body/large");
           if (fontSizeBodyLargeVar) {
@@ -23215,11 +25092,17 @@ ${usageJsx}
           "duoouterlandscape",
           "duoinnerportrait",
           "duoinnerlandscape",
-          "duoinnersquare"
+          "duoinnersquare",
+          "ipadlandscape",
+          "androidcompact",
+          "androidfold",
+          "androidfoldsquare",
+          "androidtabletlandscape",
+          "compactsmall"
         ]);
         const hasAppMode = layoutCol.modes.some((m) => appModeNorms.has(normalizePathForMatch(m.name)));
         const hasAppVar = allLocalVars.some(
-          (v) => v.variableCollectionId === layoutCol.id && !v.removed && ["devicetype", "display", "orientation"].includes(normalizePathForMatch(v.name))
+          (v) => v.variableCollectionId === layoutCol.id && !v.removed && ["devicetype", "display", "orientation", "layout/breakpoint", "nav/variant", "state/isduo"].includes(normalizePathForMatch(v.name))
         );
         detected.projectType = hasAppMode || hasAppVar ? "app" : "web";
         const findModeByNorms = (norms) => layoutCol.modes.find((m) => norms.includes(normalizePathForMatch(m.name)));
@@ -23588,6 +25471,7 @@ ${usageJsx}
       const savedLayoutMargin2xl = await figma.clientStorage.getAsync("pluginLayoutMargin2xl");
       const savedSmPhoneModel = await figma.clientStorage.getAsync("pluginSmPhoneModel");
       const savedProjectType = await figma.clientStorage.getAsync("pluginProjectType");
+      const savedAppMode = await figma.clientStorage.getAsync("pluginAppMode");
       const savedHeadersStyles = await figma.clientStorage.getAsync("pluginHeadersStyles");
       const savedBodyStyles = await figma.clientStorage.getAsync("pluginBodyStyles");
       const savedCustomGradients = await figma.clientStorage.getAsync("pluginCustomGradients");
@@ -23681,6 +25565,7 @@ ${usageJsx}
         layoutMargin2xl: detectedTypo.layoutMargin2xl !== void 0 ? detectedTypo.layoutMargin2xl : savedLayoutMargin2xl !== void 0 ? savedLayoutMargin2xl : null,
         smPhoneModel: detectedTypo.smPhoneModel || savedSmPhoneModel || "393x852",
         projectType: detectedTypo.projectType || savedProjectType || "web",
+        appMode: savedAppMode === "flutter" ? "flutter" : "native",
         customLayoutSizes: detectedCustomLayoutSizes,
         customGradients: savedCustomGradients || [],
         customColors: detectedCustomColors,
@@ -23844,6 +25729,10 @@ ${usageJsx}
             let textDecoration = "NONE";
             if (ts.textDecoration === "UNDERLINE") textDecoration = "UNDERLINE";
             else if (ts.textDecoration === "STRIKETHROUGH") textDecoration = "STRIKETHROUGH";
+            const rawWrap = ts.textWrapStyle;
+            let textWrap = "WRAP";
+            if (rawWrap === "BALANCE") textWrap = "BALANCE";
+            else if (rawWrap === "PRETTY") textWrap = "PRETTY";
             return {
               name: ts.name,
               type: "typography",
@@ -23857,7 +25746,8 @@ ${usageJsx}
                 letterSpacing: lsVal,
                 letterSpacingUnit: lsUnit,
                 textCase,
-                textDecoration
+                textDecoration,
+                textWrap
               }
             };
           });
@@ -23980,6 +25870,1512 @@ ${usageJsx}
     }
   }
 
+  // src/ds-generator/generator/layout/appNative.ts
+  var APP_NATIVE_MODE_NAMES = [
+    "Default",
+    "Duo Outer Portrait",
+    "Duo Inner Portrait",
+    "Duo Inner Landscape",
+    "Android Compact",
+    "Android Fold Square",
+    "iPad Landscape",
+    "Android Tablet Landscape",
+    "Compact Small"
+  ];
+  var APP_NATIVE_MODE_ALIASES = {
+    Default: ["SM"],
+    "Duo Outer Portrait": ["MD"],
+    "Duo Inner Portrait": ["XL"],
+    "Duo Inner Landscape": ["2XL", "XXL"],
+    "Android Compact": [],
+    "Android Fold Square": ["Android Fold"],
+    "iPad Landscape": [],
+    "Android Tablet Landscape": [],
+    "Compact Small": []
+  };
+  var APP_NATIVE_OBSOLETE_MODES = ["duoouterlandscape", "duoinnersquare"];
+  var APP_NATIVE_ORDERED_MODE_KEYS = [
+    "sm",
+    "md",
+    "xl",
+    "xxl",
+    "androidCompact",
+    "androidFoldSquare",
+    "ipadLandscape",
+    "androidTabletLandscape",
+    "compactSmall"
+  ];
+  var APP_NATIVE_DEPRECATED_VARS = [
+    "Display",
+    "DeviceType",
+    "Orientation",
+    "Visibility/Default",
+    "Visibility/Duo",
+    "Visibility/Duo Outer Portrait",
+    "Visibility/Duo Outer Landscape",
+    "Visibility/Duo Inner Portrait",
+    "Visibility/Duo Inner Landscape",
+    "Visibility/Duo Inner Square",
+    "MaxWidth/System",
+    "MaxWidth/Content",
+    "MaxHeight/Element/Overlay",
+    "Padding/Top/From/StatusBar",
+    "Padding/Top/BrandHeader",
+    "Padding/Top/In/Toolbar",
+    "Padding/Top/In/AppBar",
+    "Padding/Leading",
+    "SafeArea/Leading",
+    "Radius/Screen/TopLeft",
+    "Radius/Screen/TopRight",
+    "Radius/Screen/BottomRight",
+    "Radius/Screen/BottomLeft",
+    "Radius/Content/TopLeft",
+    "Radius/Content/TopRight",
+    "Radius/Content/BottomRight",
+    "Radius/Content/BottomLeft",
+    "Screen/Radius/TopLeft",
+    "Screen/Radius/TopRight",
+    "Screen/Radius/BottomRight",
+    "Screen/Radius/BottomLeft",
+    "State/IsCompactHeight",
+    "State/IsIphone",
+    "State/IsDuo",
+    "State/IsFoldedInner",
+    "State/IsFoldedInnerPortrait",
+    "State/IsFoldedInnerLandscape",
+    "State/CameraPunchout",
+    "State/VerticalBar",
+    "Pane/ShowDetail",
+    "Fold/HingeGutter",
+    "Toolbar/CollapseThreshold",
+    "Toolbar/ScrolledSurface",
+    "Toolbar/InitialVariant",
+    "Toolbar/ScrolledVariant",
+    "Header/CollapseThreshold",
+    "Header/ScrolledSurface"
+  ];
+  var APP_NATIVE_EXTRA_VAR_SPECS = [
+    // A. Grid & Spacing (paired with base Columns, Gutter, Margin)
+    {
+      name: "Margin/Sheet",
+      type: "FLOAT",
+      oldName: ["margin/sheet", "Margin/Sheet"],
+      hidden: false,
+      scopes: ["GAP"],
+      description: "Horizontal margin inside bottom sheets and modal sheets."
+    },
+    {
+      name: "Fold/HingeGap",
+      type: "FLOAT",
+      oldName: ["fold/hingeGap", "Fold/HingeGap"],
+      hidden: false,
+      scopes: ["GAP"],
+      description: "Resolved horizontal gap (max of Gutter and hinge clearance) for Auto Layout."
+    },
+    // B. Viewport & Bezel (paired with base MaxWidth/Screen, MaxHeight/Screen)
+    {
+      name: "Screen/Radius/Leading",
+      type: "FLOAT",
+      oldName: ["screen/radius/leading", "Screen/Radius/Leading"],
+      hidden: false,
+      scopes: ["CORNER_RADIUS"],
+      description: "Leading (TopLeft & BottomLeft) corner radius of the root viewport screen frame."
+    },
+    {
+      name: "Screen/Radius/Trailing",
+      type: "FLOAT",
+      oldName: ["screen/radius/trailing", "Screen/Radius/Trailing"],
+      hidden: false,
+      scopes: ["CORNER_RADIUS"],
+      description: "Trailing (TopRight & BottomRight) corner radius of the root viewport screen frame."
+    },
+    {
+      name: "Device/Bezel",
+      type: "STRING",
+      oldName: ["device/bezel", "Device/Bezel"],
+      hidden: false,
+      scopes: ["ALL_SCOPES"],
+      description: "Device bezel component variant name matching the active layout mode."
+    },
+    {
+      name: "Device/General",
+      type: "STRING",
+      oldName: ["device/general", "Device/General"],
+      hidden: false,
+      scopes: ["ALL_SCOPES"],
+      description: "General device family category (Default, Duo, iPad, Android)."
+    },
+    // C. Adaptive Content Constraints (paired with base MinWidth/Element)
+    {
+      name: "Layout/Breakpoint",
+      type: "STRING",
+      oldName: ["layout/breakpoint", "Layout/Breakpoint"],
+      hidden: false,
+      scopes: ["ALL_SCOPES"],
+      description: "Adaptive breakpoint size class (Compact, Medium, Expanded)."
+    },
+    {
+      name: "Grid/CardColumns",
+      type: "FLOAT",
+      oldName: ["grid/cardColumns", "Grid/CardColumns"],
+      hidden: false,
+      scopes: [],
+      description: "Adaptive card grid column count (keeps foldables even across hinge)."
+    },
+    {
+      name: "MaxWidth/Card",
+      type: "FLOAT",
+      oldName: ["maxWidth/card", "MaxWidth/Card"],
+      hidden: false,
+      scopes: ["WIDTH_HEIGHT"],
+      description: "Single-column card ceiling per mode (hinge-safe on foldables)."
+    },
+    {
+      name: "MaxWidth/Form",
+      type: "FLOAT",
+      oldName: ["maxWidth/form", "MaxWidth/Form"],
+      hidden: false,
+      scopes: ["WIDTH_HEIGHT"],
+      description: "Upper width constraint for forms across viewports."
+    },
+    {
+      name: "MinWidth/Tile",
+      type: "FLOAT",
+      oldName: ["minWidth/tile", "MinWidth/Tile"],
+      hidden: false,
+      scopes: ["WIDTH_HEIGHT"],
+      description: "Minimum tile width for compact multi-column Auto Layout Wrap grids."
+    },
+    {
+      name: "MaxWidth/Tile",
+      type: "FLOAT",
+      oldName: ["maxWidth/tile", "MaxWidth/Tile"],
+      hidden: false,
+      scopes: ["WIDTH_HEIGHT"],
+      description: "Single-tile width ceiling for compact multi-column Auto Layout Wrap grids."
+    },
+    // D. Universal App_Shell & Panes
+    {
+      name: "Shell/ShowLeftNav",
+      type: "BOOLEAN",
+      oldName: ["shell/showLeftNav", "Shell/ShowLeftNav"],
+      hidden: false,
+      scopes: ["ALL_SCOPES"],
+      description: "Shows left-side navigation sidebar/drawer on tablet layouts."
+    },
+    {
+      name: "Shell/ShowBottomNav",
+      type: "BOOLEAN",
+      oldName: ["shell/showBottomNav", "Shell/ShowBottomNav"],
+      hidden: false,
+      scopes: ["ALL_SCOPES"],
+      description: "Shows bottom navigation bar on phones and portrait/square foldables."
+    },
+    {
+      name: "Shell/ShowRightDuoBar",
+      type: "BOOLEAN",
+      oldName: ["shell/showRightDuoBar", "Shell/ShowRightDuoBar"],
+      hidden: false,
+      scopes: ["ALL_SCOPES"],
+      description: "Shows floating right-edge vertical system bar on Duo Outer Portrait & Inner Landscape."
+    },
+    {
+      name: "Nav/Variant",
+      type: "STRING",
+      oldName: ["nav/variant", "Nav/Variant"],
+      hidden: false,
+      scopes: ["ALL_SCOPES"],
+      description: "Navigation chrome variant (BottomBar, DuoVerticalBar, iPadSidebar, M3_NavBar, M3_NavDrawer)."
+    },
+    {
+      name: "Pane/ShowSupporting",
+      type: "BOOLEAN",
+      oldName: ["pane/showSupporting", "Pane/ShowSupporting"],
+      hidden: false,
+      scopes: ["ALL_SCOPES"],
+      description: "Whether a side supporting pane is shown alongside primary content."
+    },
+    {
+      name: "Pane/ShowInlineSummary",
+      type: "BOOLEAN",
+      oldName: ["pane/showInlineSummary", "Pane/ShowInlineSummary", "pane/showStickyBar", "Pane/ShowStickyBar"],
+      hidden: false,
+      scopes: ["ALL_SCOPES"],
+      description: "Inverse of Pane/ShowSupporting \u2014 controls inline summary visibility at bottom of scroll."
+    },
+    {
+      name: "Pane/SupportingWidth",
+      type: "FLOAT",
+      oldName: ["pane/supportingWidth", "Pane/SupportingWidth"],
+      hidden: false,
+      scopes: ["WIDTH_HEIGHT"],
+      description: "Width of the side supporting pane (aligned to hinge on foldables)."
+    },
+    {
+      name: "State/IsAndroid",
+      type: "BOOLEAN",
+      oldName: ["state/isAndroid", "State/IsAndroid"],
+      hidden: false,
+      scopes: ["ALL_SCOPES"],
+      description: "True on Android Material 3 modes."
+    },
+    // E. Safe Areas, Edge Paddings & Native Toolbars
+    {
+      name: "SafeArea/Top",
+      type: "FLOAT",
+      oldName: ["safeArea/top", "SafeArea/Top"],
+      hidden: false,
+      scopes: ["GAP"],
+      description: "Top safe area inset."
+    },
+    {
+      name: "SafeArea/Bottom",
+      type: "FLOAT",
+      oldName: ["safeArea/bottom", "SafeArea/Bottom"],
+      hidden: false,
+      scopes: ["GAP"],
+      description: "Bottom safe area inset."
+    },
+    {
+      name: "SafeArea/Trailing",
+      type: "FLOAT",
+      oldName: ["safeArea/trailing", "SafeArea/Trailing"],
+      hidden: false,
+      scopes: ["GAP"],
+      description: "Trailing safe area inset (84pt Duo vertical bar)."
+    },
+    {
+      name: "Padding/Trailing",
+      type: "FLOAT",
+      oldName: ["padding/trailing", "Padding/Trailing"],
+      hidden: false,
+      scopes: ["GAP"],
+      description: "Resolved trailing horizontal edge padding (max of safe area and margin)."
+    },
+    {
+      name: "Padding/Top/NoToolbar",
+      type: "FLOAT",
+      oldName: [
+        "padding/top/noToolbar",
+        "Padding/Top/NoToolbar",
+        "padding/top/noAppBar",
+        "Padding/Top/NoAppBar",
+        "padding/top/noAppbar",
+        "Padding/Top/NoAppbar"
+      ],
+      hidden: false,
+      scopes: ["GAP"],
+      description: "Top content padding on screens without a toolbar."
+    },
+    {
+      name: "Padding/Top/From/Toolbar",
+      type: "FLOAT",
+      oldName: [
+        "padding/top/from/toolbar",
+        "Padding/Top/From/Toolbar",
+        "padding/top/from/appBar",
+        "Padding/Top/From/AppBar",
+        "padding/top/from/appbar",
+        "Padding/Top/From/Appbar",
+        "padding/top/appbar",
+        "Padding/Top/Appbar",
+        "padding/top/appBar",
+        "Padding/Top/AppBar",
+        "padding/screen/appbar",
+        "Padding/Screen/Appbar",
+        "padding/screen/appBar",
+        "Padding/Screen/AppBar"
+      ],
+      hidden: false,
+      scopes: ["GAP"],
+      description: "Top padding offset below the default scrolled toolbar."
+    },
+    {
+      name: "Padding/Top/From/ToolbarLarge",
+      type: "FLOAT",
+      oldName: ["padding/top/from/toolbarLarge", "Padding/Top/From/ToolbarLarge"],
+      hidden: false,
+      scopes: ["GAP"],
+      description: "Top padding offset below the initial large toolbar at scroll y = 0."
+    },
+    {
+      name: "Padding/Bottom/From/TabBar",
+      type: "FLOAT",
+      oldName: ["padding/bottom/from/tabBar", "Padding/Bottom/From/TabBar", "padding/bottom/from/tabbar", "Padding/Bottom/From/Tabbar"],
+      hidden: false,
+      scopes: ["GAP"],
+      description: "Bottom clearance padding for scrollable content above bottom navigation bars."
+    },
+    {
+      name: "Padding/Bottom/NoTabBar",
+      type: "FLOAT",
+      oldName: ["padding/bottom/noTabBar", "Padding/Bottom/NoTabBar", "padding/bottom/noTabbar", "Padding/Bottom/NoTabbar"],
+      hidden: false,
+      scopes: ["GAP"],
+      description: "Bottom clearance padding for flow screens without a bottom tab bar."
+    },
+    {
+      name: "Toolbar/Height/Default",
+      type: "FLOAT",
+      oldName: ["toolbar/height/default", "Toolbar/Height/Default", "header/nativeBarHeight", "Header/NativeBarHeight"],
+      hidden: false,
+      scopes: ["WIDTH_HEIGHT"],
+      description: "Height of the default scrolled toolbar."
+    },
+    {
+      name: "Toolbar/Height/Large",
+      type: "FLOAT",
+      oldName: ["toolbar/height/large", "Toolbar/Height/Large", "toolbar/height/compactLarge", "Toolbar/Height/CompactLarge"],
+      hidden: false,
+      scopes: ["WIDTH_HEIGHT"],
+      description: "Height of the initial large toolbar before scroll."
+    },
+    {
+      name: "Toolbar/Variant",
+      type: "STRING",
+      oldName: ["toolbar/variant", "Toolbar/Variant"],
+      hidden: false,
+      scopes: ["ALL_SCOPES"],
+      description: "System/TopToolbar variant selector (iPhone, Duo_NoStatus, Duo_WithStatus, iPad, Android_Phone, Android_Large)."
+    }
+  ];
+  function getAppNativeLayoutConfigs(appDefaultWidth, appDefaultHeight, appMargin) {
+    return [
+      {
+        canonicalName: "SM",
+        name: "Default",
+        oldName: "sm",
+        key: "sm",
+        platform: "Mobile",
+        display: "Default",
+        deviceType: "Default",
+        orientation: "Default",
+        range: `${appDefaultWidth} x ${appDefaultHeight}`,
+        count: 4,
+        margin: appMargin,
+        gutter: 16,
+        marginSheet: 16,
+        foldHingeGap: 16,
+        maxWidth: appDefaultWidth,
+        maxHeight: appDefaultHeight,
+        maxElementWidth: appDefaultWidth - 2 * appMargin,
+        screenRadiusLeading: 48,
+        screenRadiusTrailing: 48,
+        deviceGeneral: "Default",
+        breakpoint: "Compact",
+        cardColumns: 1,
+        maxWidthCard: 370,
+        maxWidthForm: 370,
+        minWidthTile: 140,
+        maxWidthTile: 177,
+        showLeftNav: false,
+        showBottomNav: true,
+        showRightDuoBar: false,
+        navVariant: "BottomBar",
+        showSupporting: false,
+        supportingWidth: 360,
+        isAndroid: false,
+        safeAreaTop: 62,
+        safeAreaBottom: 34,
+        safeAreaTrailing: 0,
+        paddingTrailing: 16,
+        paddingTopNoToolbar: 78,
+        paddingTopFromToolbar: 116,
+        paddingTopFromToolbarLarge: 116,
+        paddingBottomFromTabBar: 104,
+        paddingBottomNoTabBar: 34,
+        toolbarHeightDefault: 54,
+        toolbarHeightLarge: 54,
+        toolbarVariant: "iPhone"
+      },
+      {
+        canonicalName: "MD",
+        name: "Duo Outer Portrait",
+        oldName: "md",
+        key: "md",
+        platform: "Tablet",
+        display: "Outer",
+        deviceType: "Duo",
+        orientation: "Portrait",
+        range: "466 x 678",
+        count: 4,
+        margin: 20,
+        gutter: 16,
+        marginSheet: 16,
+        foldHingeGap: 16,
+        maxWidth: 466,
+        maxHeight: 678,
+        maxElementWidth: 362,
+        screenRadiusLeading: 6,
+        screenRadiusTrailing: 40,
+        deviceGeneral: "Duo",
+        breakpoint: "Compact",
+        cardColumns: 1,
+        maxWidthCard: 362,
+        maxWidthForm: 362,
+        minWidthTile: 140,
+        maxWidthTile: 173,
+        showLeftNav: false,
+        showBottomNav: false,
+        showRightDuoBar: true,
+        navVariant: "DuoVerticalBar",
+        showSupporting: false,
+        supportingWidth: 360,
+        isAndroid: false,
+        safeAreaTop: 0,
+        safeAreaBottom: 0,
+        safeAreaTrailing: 84,
+        paddingTrailing: 84,
+        paddingTopNoToolbar: 20,
+        paddingTopFromToolbar: 84,
+        paddingTopFromToolbarLarge: 84,
+        paddingBottomFromTabBar: 20,
+        paddingBottomNoTabBar: 20,
+        toolbarHeightDefault: 84,
+        toolbarHeightLarge: 84,
+        toolbarVariant: "Duo_NoStatus"
+      },
+      {
+        canonicalName: "XL",
+        name: "Duo Inner Portrait",
+        oldName: "xl",
+        key: "xl",
+        platform: "Desktop",
+        display: "Inner",
+        deviceType: "Duo",
+        orientation: "Portrait",
+        range: "669 x 951",
+        count: 8,
+        margin: 20,
+        gutter: 16,
+        marginSheet: 20,
+        foldHingeGap: 24,
+        maxWidth: 669,
+        maxHeight: 951,
+        maxElementWidth: 520,
+        screenRadiusLeading: 40,
+        screenRadiusTrailing: 40,
+        deviceGeneral: "Duo",
+        breakpoint: "Medium",
+        cardColumns: 2,
+        maxWidthCard: 520,
+        maxWidthForm: 520,
+        minWidthTile: 140,
+        maxWidthTile: 162,
+        showLeftNav: false,
+        showBottomNav: true,
+        showRightDuoBar: false,
+        navVariant: "BottomBar",
+        showSupporting: false,
+        supportingWidth: 360,
+        isAndroid: false,
+        safeAreaTop: 84,
+        safeAreaBottom: 34,
+        safeAreaTrailing: 0,
+        paddingTrailing: 20,
+        paddingTopNoToolbar: 84,
+        paddingTopFromToolbar: 84,
+        paddingTopFromToolbarLarge: 84,
+        paddingBottomFromTabBar: 104,
+        paddingBottomNoTabBar: 34,
+        toolbarHeightDefault: 84,
+        toolbarHeightLarge: 84,
+        toolbarVariant: "Duo_WithStatus"
+      },
+      {
+        canonicalName: "2XL",
+        name: "Duo Inner Landscape",
+        oldName: "2xl",
+        key: "xxl",
+        platform: "Desktop",
+        display: "Inner",
+        deviceType: "Duo",
+        orientation: "Landscape",
+        range: "951 x 669",
+        count: 12,
+        margin: 20,
+        gutter: 16,
+        marginSheet: 20,
+        foldHingeGap: 24,
+        maxWidth: 951,
+        maxHeight: 669,
+        maxElementWidth: 560,
+        screenRadiusLeading: 40,
+        screenRadiusTrailing: 40,
+        deviceGeneral: "Duo",
+        breakpoint: "Expanded",
+        cardColumns: 2,
+        maxWidthCard: 443,
+        maxWidthForm: 560,
+        minWidthTile: 180,
+        maxWidthTile: 213,
+        showLeftNav: false,
+        showBottomNav: false,
+        showRightDuoBar: true,
+        navVariant: "DuoVerticalBar",
+        showSupporting: true,
+        supportingWidth: 379,
+        isAndroid: false,
+        safeAreaTop: 0,
+        safeAreaBottom: 0,
+        safeAreaTrailing: 84,
+        paddingTrailing: 84,
+        paddingTopNoToolbar: 20,
+        paddingTopFromToolbar: 84,
+        paddingTopFromToolbarLarge: 84,
+        paddingBottomFromTabBar: 20,
+        paddingBottomNoTabBar: 20,
+        toolbarHeightDefault: 84,
+        toolbarHeightLarge: 84,
+        toolbarVariant: "Duo_NoStatus"
+      },
+      {
+        canonicalName: "ANDROID_COMPACT",
+        name: "Android Compact",
+        oldName: "androidCompact",
+        key: "androidCompact",
+        platform: "Mobile",
+        display: "Default",
+        deviceType: "Android",
+        orientation: "Portrait",
+        range: "412 x 915",
+        count: 4,
+        margin: appMargin,
+        gutter: 16,
+        marginSheet: 16,
+        foldHingeGap: 16,
+        maxWidth: 412,
+        maxHeight: 915,
+        maxElementWidth: 380,
+        screenRadiusLeading: 28,
+        screenRadiusTrailing: 28,
+        deviceGeneral: "Android",
+        breakpoint: "Compact",
+        cardColumns: 1,
+        maxWidthCard: 380,
+        maxWidthForm: 380,
+        minWidthTile: 140,
+        maxWidthTile: 182,
+        showLeftNav: false,
+        showBottomNav: true,
+        showRightDuoBar: false,
+        navVariant: "M3_NavBar",
+        showSupporting: false,
+        supportingWidth: 360,
+        isAndroid: true,
+        safeAreaTop: 56,
+        safeAreaBottom: 24,
+        safeAreaTrailing: 0,
+        paddingTrailing: 16,
+        paddingTopNoToolbar: 72,
+        paddingTopFromToolbar: 108,
+        paddingTopFromToolbarLarge: 168,
+        paddingBottomFromTabBar: 96,
+        paddingBottomNoTabBar: 24,
+        toolbarHeightDefault: 52,
+        toolbarHeightLarge: 112,
+        toolbarVariant: "Android_Phone"
+      },
+      {
+        canonicalName: "ANDROID_FOLD_SQUARE",
+        name: "Android Fold Square",
+        oldName: "Android Fold",
+        key: "androidFoldSquare",
+        platform: "Desktop",
+        display: "Inner",
+        deviceType: "AndroidFold",
+        orientation: "Landscape",
+        range: "852 x 883",
+        count: 12,
+        margin: 24,
+        gutter: 16,
+        marginSheet: 24,
+        foldHingeGap: 24,
+        maxWidth: 852,
+        maxHeight: 883,
+        maxElementWidth: 520,
+        screenRadiusLeading: 24,
+        screenRadiusTrailing: 24,
+        deviceGeneral: "Android",
+        breakpoint: "Expanded",
+        cardColumns: 2,
+        maxWidthCard: 390,
+        maxWidthForm: 520,
+        minWidthTile: 140,
+        maxWidthTile: 187,
+        showLeftNav: true,
+        showBottomNav: false,
+        showRightDuoBar: false,
+        navVariant: "M3_NavRail",
+        showSupporting: true,
+        supportingWidth: 390,
+        isAndroid: true,
+        safeAreaTop: 32,
+        safeAreaBottom: 24,
+        safeAreaTrailing: 0,
+        paddingTrailing: 24,
+        paddingTopNoToolbar: 48,
+        paddingTopFromToolbar: 96,
+        paddingTopFromToolbarLarge: 144,
+        paddingBottomFromTabBar: 24,
+        paddingBottomNoTabBar: 24,
+        toolbarHeightDefault: 64,
+        toolbarHeightLarge: 112,
+        toolbarVariant: "Android_Large"
+      },
+      {
+        canonicalName: "IPAD_LANDSCAPE",
+        name: "iPad Landscape",
+        oldName: "ipadLandscape",
+        key: "ipadLandscape",
+        platform: "Tablet",
+        display: "Default",
+        deviceType: "iPad",
+        orientation: "Landscape",
+        range: "1210 x 834",
+        count: 12,
+        margin: 24,
+        gutter: 24,
+        marginSheet: 24,
+        foldHingeGap: 24,
+        maxWidth: 1210,
+        maxHeight: 834,
+        maxElementWidth: 560,
+        screenRadiusLeading: 18,
+        screenRadiusTrailing: 18,
+        deviceGeneral: "iPad",
+        breakpoint: "Large",
+        cardColumns: 3,
+        maxWidthCard: 371,
+        maxWidthForm: 560,
+        minWidthTile: 160,
+        maxWidthTile: 170,
+        showLeftNav: false,
+        showBottomNav: false,
+        showRightDuoBar: false,
+        navVariant: "iPadTopTabBar",
+        showSupporting: true,
+        supportingWidth: 380,
+        isAndroid: false,
+        safeAreaTop: 32,
+        safeAreaBottom: 20,
+        safeAreaTrailing: 0,
+        paddingTrailing: 24,
+        paddingTopNoToolbar: 48,
+        paddingTopFromToolbar: 86,
+        paddingTopFromToolbarLarge: 86,
+        paddingBottomFromTabBar: 24,
+        paddingBottomNoTabBar: 24,
+        toolbarHeightDefault: 54,
+        toolbarHeightLarge: 54,
+        toolbarVariant: "iPad"
+      },
+      {
+        canonicalName: "ANDROID_TABLET_LANDSCAPE",
+        name: "Android Tablet Landscape",
+        oldName: "androidTabletLandscape",
+        key: "androidTabletLandscape",
+        platform: "Tablet",
+        display: "Default",
+        deviceType: "AndroidTablet",
+        orientation: "Landscape",
+        range: "1280 x 800",
+        count: 12,
+        margin: 24,
+        gutter: 24,
+        marginSheet: 24,
+        foldHingeGap: 24,
+        maxWidth: 1280,
+        maxHeight: 800,
+        maxElementWidth: 560,
+        screenRadiusLeading: 18,
+        screenRadiusTrailing: 18,
+        deviceGeneral: "Android",
+        breakpoint: "Large",
+        cardColumns: 3,
+        maxWidthCard: 368,
+        maxWidthForm: 560,
+        minWidthTile: 160,
+        maxWidthTile: 170,
+        showLeftNav: true,
+        showBottomNav: false,
+        showRightDuoBar: false,
+        navVariant: "M3_NavRail",
+        showSupporting: true,
+        supportingWidth: 380,
+        isAndroid: true,
+        safeAreaTop: 24,
+        safeAreaBottom: 24,
+        safeAreaTrailing: 0,
+        paddingTrailing: 24,
+        paddingTopNoToolbar: 40,
+        paddingTopFromToolbar: 88,
+        paddingTopFromToolbarLarge: 136,
+        paddingBottomFromTabBar: 24,
+        paddingBottomNoTabBar: 24,
+        toolbarHeightDefault: 64,
+        toolbarHeightLarge: 112,
+        toolbarVariant: "Android_Large"
+      },
+      {
+        canonicalName: "COMPACT_SMALL",
+        name: "Compact Small",
+        oldName: "compactSmall",
+        key: "compactSmall",
+        platform: "Mobile",
+        display: "Default",
+        deviceType: "Android",
+        orientation: "Portrait",
+        range: "360 x 780",
+        count: 4,
+        margin: 16,
+        gutter: 16,
+        marginSheet: 16,
+        foldHingeGap: 16,
+        maxWidth: 360,
+        maxHeight: 780,
+        maxElementWidth: 328,
+        screenRadiusLeading: 24,
+        screenRadiusTrailing: 24,
+        deviceGeneral: "Android",
+        breakpoint: "Compact",
+        cardColumns: 1,
+        maxWidthCard: 328,
+        maxWidthForm: 328,
+        minWidthTile: 140,
+        maxWidthTile: 156,
+        showLeftNav: false,
+        showBottomNav: true,
+        showRightDuoBar: false,
+        navVariant: "M3_NavBar",
+        showSupporting: false,
+        supportingWidth: 360,
+        isAndroid: true,
+        safeAreaTop: 32,
+        safeAreaBottom: 24,
+        safeAreaTrailing: 0,
+        paddingTrailing: 16,
+        paddingTopNoToolbar: 48,
+        paddingTopFromToolbar: 96,
+        paddingTopFromToolbarLarge: 144,
+        paddingBottomFromTabBar: 96,
+        paddingBottomNoTabBar: 24,
+        toolbarHeightDefault: 64,
+        toolbarHeightLarge: 112,
+        toolbarVariant: "Android_Phone"
+      }
+    ];
+  }
+  var APP_NATIVE_GRID_DESCRIPTION = "Main layout style. Responsive to Frame's layout mode (Default / Duo Outer Portrait / Duo Inner Portrait / Duo Inner Landscape / Android Compact / Android Fold Square / iPad Landscape / Android Tablet Landscape / Compact Small).";
+  function populateAppNativeLayoutModeValues(layoutVarsMap, modeId, appConf, smartSetValueForMode2) {
+    if (layoutVarsMap["Margin/Sheet"]) {
+      smartSetValueForMode2(layoutVarsMap["Margin/Sheet"], modeId, appConf.marginSheet);
+    }
+    if (layoutVarsMap["Fold/HingeGap"]) {
+      smartSetValueForMode2(layoutVarsMap["Fold/HingeGap"], modeId, appConf.foldHingeGap);
+    }
+    if (layoutVarsMap["Screen/Radius/Leading"]) {
+      smartSetValueForMode2(layoutVarsMap["Screen/Radius/Leading"], modeId, appConf.screenRadiusLeading);
+    }
+    if (layoutVarsMap["Screen/Radius/Trailing"]) {
+      smartSetValueForMode2(layoutVarsMap["Screen/Radius/Trailing"], modeId, appConf.screenRadiusTrailing);
+    }
+    if (layoutVarsMap["Device/Bezel"]) {
+      smartSetValueForMode2(layoutVarsMap["Device/Bezel"], modeId, appConf.name);
+    }
+    if (layoutVarsMap["Device/General"]) {
+      smartSetValueForMode2(layoutVarsMap["Device/General"], modeId, appConf.deviceGeneral);
+    }
+    if (layoutVarsMap["Layout/Breakpoint"]) {
+      smartSetValueForMode2(layoutVarsMap["Layout/Breakpoint"], modeId, appConf.breakpoint);
+    }
+    if (layoutVarsMap["Grid/CardColumns"]) {
+      smartSetValueForMode2(layoutVarsMap["Grid/CardColumns"], modeId, appConf.cardColumns);
+    }
+    if (layoutVarsMap["MaxWidth/Card"]) {
+      smartSetValueForMode2(layoutVarsMap["MaxWidth/Card"], modeId, appConf.maxWidthCard);
+    }
+    if (layoutVarsMap["MaxWidth/Form"]) {
+      smartSetValueForMode2(layoutVarsMap["MaxWidth/Form"], modeId, appConf.maxWidthForm);
+    }
+    if (layoutVarsMap["MinWidth/Tile"]) {
+      smartSetValueForMode2(layoutVarsMap["MinWidth/Tile"], modeId, appConf.minWidthTile);
+    }
+    if (layoutVarsMap["MaxWidth/Tile"]) {
+      smartSetValueForMode2(layoutVarsMap["MaxWidth/Tile"], modeId, appConf.maxWidthTile);
+    }
+    if (layoutVarsMap["Shell/ShowLeftNav"]) {
+      smartSetValueForMode2(layoutVarsMap["Shell/ShowLeftNav"], modeId, appConf.showLeftNav);
+    }
+    if (layoutVarsMap["Shell/ShowBottomNav"]) {
+      smartSetValueForMode2(layoutVarsMap["Shell/ShowBottomNav"], modeId, appConf.showBottomNav);
+    }
+    if (layoutVarsMap["Shell/ShowRightDuoBar"]) {
+      smartSetValueForMode2(layoutVarsMap["Shell/ShowRightDuoBar"], modeId, appConf.showRightDuoBar);
+    }
+    if (layoutVarsMap["Nav/Variant"]) {
+      smartSetValueForMode2(layoutVarsMap["Nav/Variant"], modeId, appConf.navVariant);
+    }
+    if (layoutVarsMap["Pane/ShowSupporting"]) {
+      smartSetValueForMode2(layoutVarsMap["Pane/ShowSupporting"], modeId, appConf.showSupporting);
+    }
+    if (layoutVarsMap["Pane/ShowInlineSummary"]) {
+      smartSetValueForMode2(layoutVarsMap["Pane/ShowInlineSummary"], modeId, !appConf.showSupporting);
+    }
+    if (layoutVarsMap["Pane/SupportingWidth"]) {
+      smartSetValueForMode2(layoutVarsMap["Pane/SupportingWidth"], modeId, appConf.supportingWidth);
+    }
+    if (layoutVarsMap["State/IsAndroid"]) {
+      smartSetValueForMode2(layoutVarsMap["State/IsAndroid"], modeId, appConf.isAndroid);
+    }
+    if (layoutVarsMap["SafeArea/Top"]) {
+      smartSetValueForMode2(layoutVarsMap["SafeArea/Top"], modeId, appConf.safeAreaTop);
+    }
+    if (layoutVarsMap["SafeArea/Bottom"]) {
+      smartSetValueForMode2(layoutVarsMap["SafeArea/Bottom"], modeId, appConf.safeAreaBottom);
+    }
+    if (layoutVarsMap["SafeArea/Trailing"]) {
+      smartSetValueForMode2(layoutVarsMap["SafeArea/Trailing"], modeId, appConf.safeAreaTrailing);
+    }
+    if (layoutVarsMap["Padding/Trailing"]) {
+      smartSetValueForMode2(layoutVarsMap["Padding/Trailing"], modeId, appConf.paddingTrailing);
+    }
+    if (layoutVarsMap["Padding/Top/NoToolbar"]) {
+      smartSetValueForMode2(layoutVarsMap["Padding/Top/NoToolbar"], modeId, appConf.paddingTopNoToolbar);
+    }
+    if (layoutVarsMap["Padding/Top/From/Toolbar"]) {
+      smartSetValueForMode2(layoutVarsMap["Padding/Top/From/Toolbar"], modeId, appConf.paddingTopFromToolbar);
+    }
+    if (layoutVarsMap["Padding/Top/From/ToolbarLarge"]) {
+      smartSetValueForMode2(layoutVarsMap["Padding/Top/From/ToolbarLarge"], modeId, appConf.paddingTopFromToolbarLarge);
+    }
+    if (layoutVarsMap["Padding/Bottom/From/TabBar"]) {
+      smartSetValueForMode2(layoutVarsMap["Padding/Bottom/From/TabBar"], modeId, appConf.paddingBottomFromTabBar);
+    }
+    if (layoutVarsMap["Padding/Bottom/NoTabBar"]) {
+      smartSetValueForMode2(layoutVarsMap["Padding/Bottom/NoTabBar"], modeId, appConf.paddingBottomNoTabBar);
+    }
+    if (layoutVarsMap["Toolbar/Height/Default"]) {
+      smartSetValueForMode2(layoutVarsMap["Toolbar/Height/Default"], modeId, appConf.toolbarHeightDefault);
+    }
+    if (layoutVarsMap["Toolbar/Height/Large"]) {
+      smartSetValueForMode2(layoutVarsMap["Toolbar/Height/Large"], modeId, appConf.toolbarHeightLarge);
+    }
+    if (layoutVarsMap["Toolbar/Variant"]) {
+      smartSetValueForMode2(layoutVarsMap["Toolbar/Variant"], modeId, appConf.toolbarVariant);
+    }
+  }
+
+  // src/ds-generator/generator/layout/appFlutter.ts
+  var appFlutterLayoutSchema = {
+    mode: "flutter",
+    status: "coming_soon",
+    modeNames: APP_NATIVE_MODE_NAMES,
+    modeAliases: APP_NATIVE_MODE_ALIASES,
+    obsoleteModes: APP_NATIVE_OBSOLETE_MODES,
+    orderedModeKeys: APP_NATIVE_ORDERED_MODE_KEYS,
+    deprecatedVars: APP_NATIVE_DEPRECATED_VARS,
+    extraVarSpecs: APP_NATIVE_EXTRA_VAR_SPECS,
+    gridDescription: APP_NATIVE_GRID_DESCRIPTION,
+    getLayoutConfigs: getAppNativeLayoutConfigs,
+    populateModeValues: populateAppNativeLayoutModeValues
+  };
+  var appNativeLayoutSchema = {
+    mode: "native",
+    status: "active",
+    modeNames: APP_NATIVE_MODE_NAMES,
+    modeAliases: APP_NATIVE_MODE_ALIASES,
+    obsoleteModes: APP_NATIVE_OBSOLETE_MODES,
+    orderedModeKeys: APP_NATIVE_ORDERED_MODE_KEYS,
+    deprecatedVars: APP_NATIVE_DEPRECATED_VARS,
+    extraVarSpecs: APP_NATIVE_EXTRA_VAR_SPECS,
+    gridDescription: APP_NATIVE_GRID_DESCRIPTION,
+    getLayoutConfigs: getAppNativeLayoutConfigs,
+    populateModeValues: populateAppNativeLayoutModeValues
+  };
+  function getAppLayoutSchema(appMode) {
+    return appMode === "flutter" ? appFlutterLayoutSchema : appNativeLayoutSchema;
+  }
+
+  // src/ds-generator/generator/layout/generateAppShell.ts
+  async function ensurePresentationCollection() {
+    var _a, _b, _c, _d;
+    const collections = await figma.variables.getLocalVariableCollectionsAsync();
+    let presentationCol = collections.find(
+      (c) => c.name === "Presentation" || normalizePathForMatch(c.name) === "presentation"
+    );
+    if (presentationCol) {
+      if (presentationCol.name !== "Presentation") {
+        presentationCol.name = "Presentation";
+      }
+    } else {
+      presentationCol = figma.variables.createVariableCollection("Presentation");
+    }
+    const modesMap = ensureCollectionModes(presentationCol, ["Design", "Client"]);
+    const designModeId = modesMap["Design"] || ((_a = presentationCol.modes.find((m) => normalizePathForMatch(m.name) === "design")) == null ? void 0 : _a.modeId) || ((_b = presentationCol.modes[0]) == null ? void 0 : _b.modeId);
+    const clientModeId = modesMap["Client"] || ((_c = presentationCol.modes.find((m) => normalizePathForMatch(m.name) === "client")) == null ? void 0 : _c.modeId) || ((_d = presentationCol.modes[1]) == null ? void 0 : _d.modeId);
+    const allLocalVars = await figma.variables.getLocalVariablesAsync();
+    let showBezelVar = allLocalVars.find(
+      (v) => v.variableCollectionId === presentationCol.id && !v.removed && (v.name === "Show Bezel" || normalizePathForMatch(v.name) === normalizePathForMatch("Show Bezel"))
+    );
+    if (!showBezelVar) {
+      showBezelVar = figma.variables.createVariable("Show Bezel", presentationCol, "BOOLEAN");
+    } else if (showBezelVar.name !== "Show Bezel") {
+      showBezelVar.name = "Show Bezel";
+    }
+    smartSetVariableMeta(showBezelVar, {
+      description: "Toggles hardware device bezels globally across Design (false) and Client (true) presentation modes.",
+      hiddenFromPublishing: false,
+      scopes: ["ALL_SCOPES"]
+    });
+    if (designModeId) smartSetValueForMode(showBezelVar, designModeId, false);
+    if (clientModeId) smartSetValueForMode(showBezelVar, clientModeId, true);
+    return { collection: presentationCol, showBezelVar };
+  }
+  var COLORS = {
+    amber: { r: 0.96, g: 0.62, b: 0.04 },
+    emerald: { r: 0.06, g: 0.73, b: 0.51 },
+    purple: { r: 0.66, g: 0.33, b: 0.97 },
+    indigo: { r: 0.39, g: 0.4, b: 0.95 },
+    cyan: { r: 0.02, g: 0.71, b: 0.83 },
+    rose: { r: 0.96, g: 0.25, b: 0.37 },
+    slate: { r: 0.45, g: 0.48, b: 0.55 }
+  };
+  async function loadInterFonts() {
+    const regular = { family: "Inter", style: "Regular" };
+    const medium = { family: "Inter", style: "Medium" };
+    try {
+      await figma.loadFontAsync(regular);
+    } catch (e) {
+    }
+    try {
+      await figma.loadFontAsync(medium);
+    } catch (e) {
+      return { regular, medium: regular };
+    }
+    return { regular, medium };
+  }
+  function styleComponentSetBox(set) {
+    set.layoutMode = "HORIZONTAL";
+    set.layoutWrap = "WRAP";
+    set.primaryAxisSizingMode = "AUTO";
+    set.counterAxisSizingMode = "AUTO";
+    set.itemSpacing = 24;
+    set.counterAxisSpacing = 24;
+    set.paddingTop = 20;
+    set.paddingRight = 20;
+    set.paddingBottom = 20;
+    set.paddingLeft = 20;
+    set.cornerRadius = 12;
+    set.strokes = [{ type: "SOLID", color: { r: 0.59, g: 0.28, b: 1 }, opacity: 0.45 }];
+    set.strokeWeight = 1;
+    set.dashPattern = [6, 4];
+  }
+  function createLabeledPlaceholderComponent(opts) {
+    var _a;
+    const comp = figma.createComponent();
+    comp.name = opts.name;
+    comp.layoutMode = opts.layoutMode || "HORIZONTAL";
+    comp.primaryAxisSizingMode = "FIXED";
+    comp.counterAxisSizingMode = "FIXED";
+    comp.clipsContent = opts.clipsContent !== void 0 ? opts.clipsContent : true;
+    comp.resize(opts.width, opts.height);
+    if (opts.cornerLabel) {
+      comp.primaryAxisAlignItems = "MIN";
+      comp.counterAxisAlignItems = "MAX";
+      comp.paddingLeft = 14;
+      comp.paddingBottom = 10;
+    } else {
+      comp.primaryAxisAlignItems = "CENTER";
+      comp.counterAxisAlignItems = "CENTER";
+      comp.paddingLeft = 8;
+      comp.paddingRight = 8;
+    }
+    comp.fills = opts.strokeOnly ? [] : [{ type: "SOLID", color: opts.color, opacity: 0.14 }];
+    comp.strokes = [{ type: "SOLID", color: opts.color, opacity: 0.55 }];
+    comp.strokeWeight = (_a = opts.strokeWeight) != null ? _a : 1;
+    comp.strokeAlign = "INSIDE";
+    comp.dashPattern = [4, 4];
+    const text = figma.createText();
+    text.name = "Label";
+    text.fontName = opts.font;
+    text.fontSize = opts.cornerLabel ? 10 : 11;
+    text.characters = opts.label;
+    text.textAlignHorizontal = opts.cornerLabel ? "LEFT" : "CENTER";
+    text.fills = [{ type: "SOLID", color: opts.color, opacity: opts.cornerLabel ? 0.75 : 0.95 }];
+    comp.appendChild(text);
+    return comp;
+  }
+  async function getOrCreateSystemAssets(fonts, duoScrollEdgeLightStyle) {
+    let container = figma.currentPage.children.find(
+      (n) => n.type === "FRAME" && n.name === "_App_Shell_System"
+    );
+    if (!container) {
+      container = figma.createFrame();
+      container.name = "_App_Shell_System";
+      container.layoutMode = "VERTICAL";
+      container.primaryAxisSizingMode = "AUTO";
+      container.counterAxisSizingMode = "AUTO";
+      container.itemSpacing = 32;
+      container.paddingTop = 32;
+      container.paddingRight = 32;
+      container.paddingBottom = 32;
+      container.paddingLeft = 32;
+      container.cornerRadius = 16;
+      container.fills = [{ type: "SOLID", color: { r: 0.97, g: 0.97, b: 0.98 } }];
+      container.strokes = [{ type: "SOLID", color: { r: 0.85, g: 0.86, b: 0.89 } }];
+      container.strokeWeight = 1;
+      figma.currentPage.appendChild(container);
+    }
+    const findSet = (name) => container.findOne(
+      (n) => n.type === "COMPONENT_SET" && normalizePathForMatch(n.name) === normalizePathForMatch(name)
+    );
+    const findComp = (name) => container.findOne(
+      (n) => n.type === "COMPONENT" && n.parent === container && normalizePathForMatch(n.name) === normalizePathForMatch(name)
+    );
+    let topToolbarSet = findSet("System/TopToolbar");
+    if (!topToolbarSet) {
+      const specs = [
+        { v: "iPhone", w: 402, h: 116, label: "TopToolbar \xB7 iPhone (Dynamic Island + 54pt)" },
+        { v: "Duo_NoStatus", w: 382, h: 84, label: "TopToolbar \xB7 Duo (No Top Status \xB7 84pt)" },
+        { v: "Duo_WithStatus", w: 669, h: 84, label: "TopToolbar \xB7 Duo Inner Portrait (84pt + 9:41)" },
+        { v: "iPad", w: 1210, h: 86, label: "TopToolbar \xB7 iPad (32pt Status + 54pt Floating Top Tab Bar)" },
+        { v: "Android_Phone", w: 412, h: 108, label: "TopToolbar \xB7 Android Phone (Punch-hole + M3 TopAppBar)" },
+        { v: "Android_Large", w: 852, h: 96, label: "TopToolbar \xB7 Android Large (Tablet/Fold M3 TopAppBar)" }
+      ];
+      const variants = specs.map((s) => {
+        const c = createLabeledPlaceholderComponent({
+          name: `Variant=${s.v}`,
+          width: s.w,
+          height: s.h,
+          color: COLORS.amber,
+          label: s.label,
+          font: fonts.medium,
+          layoutMode: "HORIZONTAL"
+        });
+        container.appendChild(c);
+        return c;
+      });
+      topToolbarSet = figma.combineAsVariants(variants, container);
+      topToolbarSet.name = "System/TopToolbar";
+      styleComponentSetBox(topToolbarSet);
+    }
+    let bottomNavSet = findSet("System/BottomNav");
+    if (!bottomNavSet) {
+      const specs = [
+        { v: "False", w: 402, h: 80, label: "BottomNav \xB7 iOS Tab Bar" },
+        { v: "True", w: 412, h: 80, label: "BottomNav \xB7 M3 Navigation Bar" }
+      ];
+      const variants = specs.map((s) => {
+        const c = createLabeledPlaceholderComponent({
+          name: `IsAndroid=${s.v}`,
+          width: s.w,
+          height: s.h,
+          color: COLORS.emerald,
+          label: s.label,
+          font: fonts.medium,
+          layoutMode: "HORIZONTAL"
+        });
+        container.appendChild(c);
+        return c;
+      });
+      bottomNavSet = figma.combineAsVariants(variants, container);
+      bottomNavSet.name = "System/BottomNav";
+      styleComponentSetBox(bottomNavSet);
+    }
+    let rightDuoBarSet = findSet("System/RightDuoBar");
+    if (!rightDuoBarSet) {
+      const specs = [
+        { v: "Main", label: "RightDuoBar \xB7 Main (9:41 + Vertical Tabs)" },
+        { v: "Flow", label: "RightDuoBar \xB7 Flow (9:41 + Back Only)" }
+      ];
+      const variants = [];
+      for (const s of specs) {
+        const c = createLabeledPlaceholderComponent({
+          name: `Mode=${s.v}`,
+          width: 84,
+          height: 678,
+          color: COLORS.purple,
+          label: s.label,
+          font: fonts.medium,
+          layoutMode: "VERTICAL"
+        });
+        if (duoScrollEdgeLightStyle) {
+          try {
+            if (typeof c.setFillStyleIdAsync === "function") {
+              await c.setFillStyleIdAsync(duoScrollEdgeLightStyle.id);
+            } else {
+              c.fillStyleId = duoScrollEdgeLightStyle.id;
+            }
+          } catch (e) {
+          }
+        }
+        container.appendChild(c);
+        variants.push(c);
+      }
+      rightDuoBarSet = figma.combineAsVariants(variants, container);
+      rightDuoBarSet.name = "System/RightDuoBar";
+      styleComponentSetBox(rightDuoBarSet);
+    }
+    let leftNavComp = findComp("System/LeftNav");
+    if (!leftNavComp) {
+      leftNavComp = createLabeledPlaceholderComponent({
+        name: "System/LeftNav",
+        width: 80,
+        height: 800,
+        color: COLORS.indigo,
+        label: "LeftNav \xB7 M3 Navigation Rail (80dp)",
+        font: fonts.medium,
+        layoutMode: "VERTICAL"
+      });
+      container.appendChild(leftNavComp);
+    }
+    let deviceBezelSet = findSet("System/DeviceBezel");
+    if (!deviceBezelSet) {
+      const specs = [
+        { v: "Default", w: 402, h: 874 },
+        { v: "Duo Outer Portrait", w: 466, h: 678 },
+        { v: "Duo Inner Portrait", w: 669, h: 951 },
+        { v: "Duo Inner Landscape", w: 951, h: 669 },
+        { v: "Android Compact", w: 412, h: 915 },
+        { v: "Android Fold Square", w: 852, h: 883 },
+        { v: "iPad Landscape", w: 1210, h: 834 },
+        { v: "Android Tablet Landscape", w: 1280, h: 800 },
+        { v: "Compact Small", w: 360, h: 780 }
+      ];
+      const variants = specs.map((s) => {
+        const c = createLabeledPlaceholderComponent({
+          name: `Bezel=${s.v}`,
+          width: s.w,
+          height: s.h,
+          color: COLORS.slate,
+          label: `Bezel \xB7 ${s.v}`,
+          font: fonts.regular,
+          layoutMode: "HORIZONTAL",
+          cornerLabel: true,
+          strokeOnly: true,
+          strokeWeight: 2,
+          clipsContent: false
+        });
+        container.appendChild(c);
+        return c;
+      });
+      deviceBezelSet = figma.combineAsVariants(variants, container);
+      deviceBezelSet.name = "System/DeviceBezel";
+      styleComponentSetBox(deviceBezelSet);
+    } else {
+      for (const child of deviceBezelSet.children) {
+        if (child.type === "COMPONENT") {
+          child.clipsContent = false;
+        }
+      }
+    }
+    return {
+      container,
+      topToolbarSet,
+      bottomNavSet,
+      rightDuoBarSet,
+      leftNavComp,
+      deviceBezelSet
+    };
+  }
+  function getDefaultVariant(set, matchName) {
+    if (matchName) {
+      const matched = set.children.find(
+        (c) => c.type === "COMPONENT" && c.name.toLowerCase() === matchName.toLowerCase()
+      );
+      if (matched) return matched;
+    }
+    return set.defaultVariant || set.children[0];
+  }
+  function tryBindVariantToVariable(instance, propName, variable) {
+    try {
+      const alias = figma.variables.createVariableAlias(variable);
+      instance.setProperties({ [propName]: alias });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function createContentSlot(owningComponent, parent, name, color) {
+    let slotNode = null;
+    if (typeof owningComponent.createSlot === "function") {
+      try {
+        slotNode = owningComponent.createSlot();
+      } catch (e) {
+        slotNode = null;
+      }
+    }
+    if (!slotNode && typeof figma.createSlot === "function") {
+      try {
+        slotNode = figma.createSlot();
+      } catch (e) {
+        slotNode = null;
+      }
+    }
+    if (slotNode && slotNode.type === "SLOT") {
+      slotNode.name = name;
+      try {
+        const defs = owningComponent.componentPropertyDefinitions;
+        const ref = extractSlotPropertyRef(slotNode, defs);
+        if (ref && ref.propKey && typeof owningComponent.editComponentProperty === "function") {
+          owningComponent.editComponentProperty(ref.propKey, { name });
+        }
+      } catch (e) {
+      }
+    } else {
+      if (slotNode && typeof slotNode.remove === "function") {
+        try {
+          slotNode.remove();
+        } catch (e) {
+        }
+      }
+      slotNode = figma.createFrame();
+      slotNode.name = name;
+    }
+    try {
+      if ("layoutMode" in slotNode) slotNode.layoutMode = "VERTICAL";
+      if ("fills" in slotNode) slotNode.fills = [{ type: "SOLID", color, opacity: 0.12 }];
+      if ("strokes" in slotNode) {
+        slotNode.strokes = [{ type: "SOLID", color, opacity: 0.55 }];
+        slotNode.strokeWeight = 1;
+        slotNode.strokeAlign = "INSIDE";
+        slotNode.dashPattern = [4, 4];
+      }
+    } catch (e) {
+    }
+    parent.appendChild(slotNode);
+    return slotNode;
+  }
+  async function handleGenerateAppShell(msg) {
+    if (msg && (msg.target && msg.target !== "app" || msg.appMode && msg.appMode !== "native")) {
+      return;
+    }
+    try {
+      const collections = await figma.variables.getLocalVariableCollectionsAsync();
+      const layoutCol = collections.find(
+        (c) => c.name === "Layout" || normalizePathForMatch(c.name) === "layout"
+      );
+      if (!layoutCol) {
+        figma.notify("Run DS Generator (App \u2192 Native) first to create Layout variables.", { error: true });
+        return;
+      }
+      const allLocalVars = await figma.variables.getLocalVariablesAsync();
+      const layoutVarsByNorm = /* @__PURE__ */ new Map();
+      for (const v of allLocalVars) {
+        if (v.variableCollectionId !== layoutCol.id || v.removed) continue;
+        layoutVarsByNorm.set(normalizePathForMatch(v.name), v);
+      }
+      const getVar = (name) => layoutVarsByNorm.get(normalizePathForMatch(name));
+      const requiredVars = {
+        maxWidthScreen: getVar("MaxWidth/Screen"),
+        maxHeightScreen: getVar("MaxHeight/Screen"),
+        screenRadiusLeading: getVar("Screen/Radius/Leading"),
+        screenRadiusTrailing: getVar("Screen/Radius/Trailing"),
+        foldHingeGap: getVar("Fold/HingeGap"),
+        margin: getVar("Margin"),
+        paddingTrailing: getVar("Padding/Trailing"),
+        paddingTopFromToolbar: getVar("Padding/Top/From/Toolbar"),
+        paddingBottomFromTabBar: getVar("Padding/Bottom/From/TabBar"),
+        paddingBottomNoTabBar: getVar("Padding/Bottom/NoTabBar"),
+        minWidthElement: getVar("MinWidth/Element"),
+        paneSupportingWidth: getVar("Pane/SupportingWidth"),
+        paneShowSupporting: getVar("Pane/ShowSupporting"),
+        shellShowLeftNav: getVar("Shell/ShowLeftNav"),
+        shellShowBottomNav: getVar("Shell/ShowBottomNav"),
+        shellShowRightDuoBar: getVar("Shell/ShowRightDuoBar"),
+        toolbarVariant: getVar("Toolbar/Variant"),
+        stateIsAndroid: getVar("State/IsAndroid"),
+        deviceBezel: getVar("Device/Bezel")
+      };
+      const missingKeys = Object.entries(requiredVars).filter(([, v]) => !v).map(([k]) => k);
+      if (missingKeys.length > 0) {
+        figma.notify("Run DS Generator (App \u2192 Native) first to create Layout variables.", { error: true });
+        return;
+      }
+      const vars = requiredVars;
+      const { showBezelVar } = await ensurePresentationCollection();
+      const localPaintStyles = await figma.getLocalPaintStylesAsync();
+      const duoScrollEdgeLightStyle = localPaintStyles.find(
+        (s) => s.name === "Native/ScrollEdge/DuoTrailing/Light" || normalizePathForMatch(s.name) === normalizePathForMatch("Native/ScrollEdge/DuoTrailing/Light")
+      );
+      const fonts = await loadInterFonts();
+      const system = await getOrCreateSystemAssets(fonts, duoScrollEdgeLightStyle);
+      let boundVariantCount = 0;
+      const buildShellComponent = (shellKind) => {
+        const shell = figma.createComponent();
+        shell.name = `App_Shell/${shellKind}`;
+        shell.layoutMode = "HORIZONTAL";
+        shell.primaryAxisSizingMode = "FIXED";
+        shell.counterAxisSizingMode = "FIXED";
+        shell.itemSpacing = 0;
+        shell.paddingTop = 0;
+        shell.paddingRight = 0;
+        shell.paddingBottom = 0;
+        shell.paddingLeft = 0;
+        shell.clipsContent = false;
+        shell.resize(402, 874);
+        shell.fills = [];
+        figma.currentPage.appendChild(shell);
+        shell.setBoundVariable("width", vars.maxWidthScreen);
+        shell.setBoundVariable("height", vars.maxHeightScreen);
+        const showToolbarKey = shell.addComponentProperty("Show Toolbar", "BOOLEAN", true);
+        const bindScreenViewportChrome = (node) => {
+          node.clipsContent = true;
+          node.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
+          node.setBoundVariable("topLeftRadius", vars.screenRadiusLeading);
+          node.setBoundVariable("bottomLeftRadius", vars.screenRadiusLeading);
+          node.setBoundVariable("topRightRadius", vars.screenRadiusTrailing);
+          node.setBoundVariable("bottomRightRadius", vars.screenRadiusTrailing);
+        };
+        let contentParent = shell;
+        if (shellKind === "Main") {
+          const screenViewport = figma.createFrame();
+          screenViewport.name = "Screen_Viewport";
+          screenViewport.layoutMode = "HORIZONTAL";
+          screenViewport.itemSpacing = 0;
+          screenViewport.paddingTop = 0;
+          screenViewport.paddingRight = 0;
+          screenViewport.paddingBottom = 0;
+          screenViewport.paddingLeft = 0;
+          shell.appendChild(screenViewport);
+          screenViewport.layoutSizingHorizontal = "FILL";
+          screenViewport.layoutSizingVertical = "FILL";
+          bindScreenViewportChrome(screenViewport);
+          const leftNavInst = system.leftNavComp.createInstance();
+          leftNavInst.name = "Left Nav";
+          screenViewport.appendChild(leftNavInst);
+          leftNavInst.resize(80, 874);
+          leftNavInst.layoutSizingHorizontal = "FIXED";
+          leftNavInst.layoutSizingVertical = "FILL";
+          leftNavInst.setBoundVariable("visible", vars.shellShowLeftNav);
+          contentParent = screenViewport;
+        }
+        const contentColumn = figma.createFrame();
+        contentColumn.name = "Content_Column";
+        contentColumn.layoutMode = "VERTICAL";
+        contentColumn.itemSpacing = 0;
+        contentColumn.paddingTop = 0;
+        contentColumn.paddingRight = 0;
+        contentColumn.paddingBottom = 0;
+        contentColumn.paddingLeft = 0;
+        contentColumn.clipsContent = true;
+        contentColumn.fills = [];
+        contentParent.appendChild(contentColumn);
+        contentColumn.layoutSizingHorizontal = "FILL";
+        contentColumn.layoutSizingVertical = "FILL";
+        if (shellKind === "Flow") {
+          bindScreenViewportChrome(contentColumn);
+        }
+        const workspaceArea = figma.createFrame();
+        workspaceArea.name = "Workspace_Area";
+        workspaceArea.layoutMode = "HORIZONTAL";
+        workspaceArea.layoutWrap = "NO_WRAP";
+        workspaceArea.primaryAxisAlignItems = "MIN";
+        workspaceArea.fills = [];
+        contentColumn.appendChild(workspaceArea);
+        workspaceArea.layoutSizingHorizontal = "FILL";
+        workspaceArea.layoutSizingVertical = "FILL";
+        workspaceArea.setBoundVariable("itemSpacing", vars.foldHingeGap);
+        workspaceArea.setBoundVariable("paddingLeft", vars.margin);
+        workspaceArea.setBoundVariable("paddingRight", vars.paddingTrailing);
+        workspaceArea.setBoundVariable("paddingTop", vars.paddingTopFromToolbar);
+        workspaceArea.setBoundVariable(
+          "paddingBottom",
+          shellKind === "Main" ? vars.paddingBottomFromTabBar : vars.paddingBottomNoTabBar
+        );
+        const mainContent = createContentSlot(shell, workspaceArea, "Main Content", COLORS.cyan);
+        try {
+          if ("counterAxisAlignItems" in mainContent) {
+            mainContent.counterAxisAlignItems = "CENTER";
+          }
+          mainContent.layoutSizingHorizontal = "FILL";
+          mainContent.layoutSizingVertical = "FILL";
+        } catch (e) {
+        }
+        mainContent.setBoundVariable("minWidth", vars.minWidthElement);
+        const supportingPane = createContentSlot(shell, workspaceArea, "Supporting Pane", COLORS.rose);
+        try {
+          supportingPane.layoutSizingHorizontal = "FIXED";
+          supportingPane.layoutSizingVertical = "FILL";
+        } catch (e) {
+        }
+        supportingPane.setBoundVariable("width", vars.paneSupportingWidth);
+        supportingPane.setBoundVariable("visible", vars.paneShowSupporting);
+        const contentW = Math.round(contentColumn.width) || 402;
+        const contentH = Math.round(contentColumn.height) || 874;
+        const topToolbarInst = getDefaultVariant(system.topToolbarSet, "Variant=iPhone").createInstance();
+        topToolbarInst.name = "Top Toolbar";
+        contentColumn.appendChild(topToolbarInst);
+        topToolbarInst.layoutPositioning = "ABSOLUTE";
+        topToolbarInst.resize(contentW, 116);
+        topToolbarInst.x = 0;
+        topToolbarInst.y = 0;
+        topToolbarInst.constraints = { horizontal: "STRETCH", vertical: "MIN" };
+        topToolbarInst.setBoundVariable("height", vars.paddingTopFromToolbar);
+        if (tryBindVariantToVariable(topToolbarInst, "Variant", vars.toolbarVariant)) {
+          boundVariantCount++;
+        }
+        topToolbarInst.componentPropertyReferences = { visible: showToolbarKey };
+        try {
+          topToolbarInst.isExposedInstance = true;
+        } catch (e) {
+        }
+        if (shellKind === "Main") {
+          const bottomNavInst = getDefaultVariant(system.bottomNavSet, "IsAndroid=False").createInstance();
+          bottomNavInst.name = "Bottom Nav";
+          contentColumn.appendChild(bottomNavInst);
+          bottomNavInst.layoutPositioning = "ABSOLUTE";
+          bottomNavInst.resize(contentW, 80);
+          bottomNavInst.x = 0;
+          bottomNavInst.y = contentH - 80;
+          bottomNavInst.constraints = { horizontal: "STRETCH", vertical: "MAX" };
+          if (tryBindVariantToVariable(bottomNavInst, "IsAndroid", vars.stateIsAndroid)) {
+            boundVariantCount++;
+          }
+          bottomNavInst.setBoundVariable("visible", vars.shellShowBottomNav);
+        }
+        const rightDuoVariantName = shellKind === "Main" ? "Mode=Main" : "Mode=Flow";
+        const rightDuoBarInst = getDefaultVariant(system.rightDuoBarSet, rightDuoVariantName).createInstance();
+        rightDuoBarInst.name = "Right Duo Bar";
+        contentColumn.appendChild(rightDuoBarInst);
+        rightDuoBarInst.layoutPositioning = "ABSOLUTE";
+        rightDuoBarInst.resize(84, contentH);
+        rightDuoBarInst.x = contentW - 84;
+        rightDuoBarInst.y = 0;
+        rightDuoBarInst.constraints = { horizontal: "MAX", vertical: "STRETCH" };
+        rightDuoBarInst.setBoundVariable("visible", vars.shellShowRightDuoBar);
+        const bezelInst = getDefaultVariant(system.deviceBezelSet, "Bezel=Default").createInstance();
+        bezelInst.name = "Device Bezel";
+        shell.appendChild(bezelInst);
+        bezelInst.layoutPositioning = "ABSOLUTE";
+        bezelInst.resize(402, 874);
+        bezelInst.x = 0;
+        bezelInst.y = 0;
+        bezelInst.constraints = { horizontal: "STRETCH", vertical: "STRETCH" };
+        if (tryBindVariantToVariable(bezelInst, "Bezel", vars.deviceBezel)) {
+          boundVariantCount++;
+        }
+        bezelInst.setBoundVariable("visible", showBezelVar);
+        bezelInst.locked = true;
+        return shell;
+      };
+      const mainShell = buildShellComponent("Main");
+      const flowShell = buildShellComponent("Flow");
+      mainShell.x = Math.round(system.container.x + system.container.width + 80);
+      mainShell.y = Math.round(system.container.y);
+      flowShell.x = Math.round(mainShell.x + mainShell.width + 80);
+      flowShell.y = Math.round(mainShell.y);
+      figma.currentPage.selection = [mainShell, flowShell];
+      figma.viewport.scrollAndZoomIntoView([mainShell, flowShell]);
+      figma.notify(
+        `Generated _App_Shell_System + App_Shell/Main & App_Shell/Flow (${boundVariantCount} variant-variable bindings applied).`
+      );
+    } catch (err) {
+      figma.notify("Error generating App_Shell skeleton: " + ((err == null ? void 0 : err.message) || String(err)), { error: true });
+    }
+  }
+
   // src/ds-generator/generator/createPalette.ts
   async function handleCreatePalette(msg) {
     var _a, _b, _c, _d, _e, _f, _g;
@@ -24008,6 +27404,7 @@ ${usageJsx}
       layoutMargin2xl,
       smPhoneModel,
       projectType: msgProjectType,
+      appMode: msgAppMode,
       customLayoutSizes,
       customGradients,
       customColors,
@@ -24019,6 +27416,8 @@ ${usageJsx}
     const includeMaterialIcons = msgIncludeMaterialIcons !== void 0 ? !!msgIncludeMaterialIcons : true;
     const projectType = msgProjectType === "app" ? "app" : "web";
     const isAppProject = projectType === "app";
+    const appMode = msgAppMode === "flutter" ? "flutter" : "native";
+    const appLayoutSchema = getAppLayoutSchema(appMode);
     const materialIconsFamily = msgMaterialIconsFamily || "Material Symbols Rounded";
     const materialIconsFill = msgMaterialIconsFill !== void 0 ? parseInt(msgMaterialIconsFill, 10) || 0 : 0;
     const materialIconsWeight = msgMaterialIconsWeight !== void 0 ? parseInt(msgMaterialIconsWeight, 10) || 400 : 400;
@@ -24138,6 +27537,7 @@ ${usageJsx}
       await figma.clientStorage.setAsync("pluginLayoutMargin2xl", layoutMargin2xl);
       await figma.clientStorage.setAsync("pluginSmPhoneModel", smPhoneModel || "393x852");
       await figma.clientStorage.setAsync("pluginProjectType", projectType);
+      await figma.clientStorage.setAsync("pluginAppMode", appMode);
       try {
         await figma.clientStorage.deleteAsync("pluginCustomLayoutSizes");
       } catch (e) {
@@ -24243,9 +27643,36 @@ ${usageJsx}
         loadedSecBodyMed = await safeLoadFont(secondaryBodyFont, secondaryBodyStyles.medium, loadedSecBodyReg);
         loadedSecBodyBold = await safeLoadFont(secondaryBodyFont, secondaryBodyStyles.bold, loadedSecBodyMed);
       }
-      const paletteCollectionName = "_Palettes";
       const collections = await figma.variables.getLocalVariableCollectionsAsync();
       updateExistingCollectionModes(collections);
+      const canonicalCollectionOrder = [
+        "Metrics",
+        "Schemes",
+        "Layout",
+        "Accessibility",
+        "_Palettes",
+        "_PaletteControls",
+        "_StatesControls",
+        "_ShadesControls",
+        "_SchemesControls",
+        "_BlursControls",
+        "_GlassControls",
+        "_TypographyControls",
+        "_MaterialIconsControls"
+      ];
+      for (const colName of canonicalCollectionOrder) {
+        const lowerTarget = colName.toLowerCase();
+        const bareTarget = lowerTarget.replace(/^_/, "");
+        const existing = collections.find((c) => {
+          const lower = c.name.toLowerCase();
+          return lower === lowerTarget || lower === bareTarget;
+        });
+        if (!existing) {
+          const created = figma.variables.createVariableCollection(colName);
+          collections.push(created);
+        }
+      }
+      const paletteCollectionName = "_Palettes";
       let paletteCollection = collections.find((c) => c.name === paletteCollectionName || c.name === "_palettes" || c.name === "palettes" || c.name === "Palettes");
       if (paletteCollection) {
         if (paletteCollection.name !== paletteCollectionName) paletteCollection.name = paletteCollectionName;
@@ -25375,9 +28802,9 @@ ${usageJsx}
         },
         radiusBase: {
           none: { default: 0 },
-          compact: { default: 8 },
-          default: { default: 12 },
-          relaxed: { default: 16 },
+          compact: { default: 12 },
+          default: { default: 16 },
+          relaxed: { default: 20 },
           full: { default: 9999 }
         },
         get radiusRegular() {
@@ -25392,21 +28819,21 @@ ${usageJsx}
         },
         radiusHoverExtraSmall: {
           none: { default: 0 },
-          compact: { default: 1 },
-          default: { default: 2 },
-          relaxed: { default: 4 },
-          full: { default: 8 }
-        },
-        radiusHoverSmall: {
-          none: { default: 0 },
           compact: { default: 2 },
           default: { default: 4 },
           relaxed: { default: 8 },
           full: { default: 12 }
         },
-        radiusHoverBase: {
+        radiusHoverSmall: {
           none: { default: 0 },
           compact: { default: 4 },
+          default: { default: 6 },
+          relaxed: { default: 10 },
+          full: { default: 14 }
+        },
+        radiusHoverBase: {
+          none: { default: 0 },
+          compact: { default: 6 },
           default: { default: 8 },
           relaxed: { default: 12 },
           full: { default: 16 }
@@ -25414,9 +28841,9 @@ ${usageJsx}
         radiusHoverLarge: {
           none: { default: 0 },
           compact: { default: 8 },
-          default: { default: 12 },
-          relaxed: { default: 16 },
-          full: { default: 24 }
+          default: { default: 10 },
+          relaxed: { default: 14 },
+          full: { default: 18 }
         },
         radiusContainerPico: {
           none: { default: 0 },
@@ -25569,88 +28996,93 @@ ${usageJsx}
           default: { default: 8 },
           relaxed: { default: 12 }
         },
-        layoutBase: {
+        layoutSemiSmall: {
           compact: { default: 8 },
           default: { default: 12 },
           relaxed: { default: 16 }
+        },
+        layoutBase: {
+          compact: { default: 12 },
+          default: { default: 16 },
+          relaxed: { default: 20 }
         },
         get layoutRegular() {
           return this.layoutBase;
         },
         layoutMedium: {
-          compact: { default: 12 },
-          default: { default: 16 },
-          relaxed: { default: 20 }
-        },
-        layoutSemiLarge: {
           compact: { default: 16 },
           default: { default: 20 },
           relaxed: { default: 24 }
         },
-        layoutLarge: {
+        layoutSemiLarge: {
           compact: { default: 20 },
           default: { default: 24 },
           relaxed: { default: 32 }
         },
-        layoutExtraLarge: {
+        layoutLarge: {
           compact: { default: 24 },
           default: { default: 32 },
           relaxed: { default: 40 }
         },
-        layoutHuge: {
+        layoutExtraLarge: {
           compact: { default: 32 },
           default: { default: 40 },
           relaxed: { default: 48 }
         },
-        layoutExtraHuge: {
+        layoutHuge: {
           compact: { default: 40 },
           default: { default: 48 },
           relaxed: { default: 56 }
         },
-        layoutMassive: {
+        layoutExtraHuge: {
           compact: { default: 48 },
           default: { default: 56 },
           relaxed: { default: 64 }
         },
-        layoutGigantic: {
+        layoutMassive: {
           compact: { default: 56 },
           default: { default: 64 },
           relaxed: { default: 72 }
         },
-        layoutColossal: {
+        layoutGigantic: {
           compact: { default: 64 },
           default: { default: 72 },
           relaxed: { default: 80 }
         },
-        layoutTitanic: {
+        layoutColossal: {
           compact: { default: 72 },
           default: { default: 80 },
           relaxed: { default: 88 }
         },
-        layoutMonumental: {
+        layoutTitanic: {
           compact: { default: 80 },
           default: { default: 88 },
           relaxed: { default: 96 }
         },
-        layoutGargantuan: {
+        layoutMonumental: {
           compact: { default: 88 },
           default: { default: 96 },
           relaxed: { default: 104 }
         },
-        layoutStellar: {
+        layoutGargantuan: {
           compact: { default: 96 },
           default: { default: 104 },
           relaxed: { default: 112 }
         },
-        layoutAstronomical: {
+        layoutStellar: {
           compact: { default: 104 },
           default: { default: 112 },
           relaxed: { default: 120 }
         },
-        layoutCosmic: {
+        layoutAstronomical: {
           compact: { default: 112 },
           default: { default: 120 },
           relaxed: { default: 128 }
+        },
+        layoutCosmic: {
+          compact: { default: 120 },
+          default: { default: 128 },
+          relaxed: { default: 136 }
         },
         border: {
           thin: { default: 1 },
@@ -25661,6 +29093,31 @@ ${usageJsx}
           compact: { default: 14 },
           default: { default: 14 },
           relaxed: { default: 16 }
+        },
+        sizeBase: {
+          compact: { default: 44 },
+          default: { default: 44 },
+          relaxed: { default: 48 }
+        },
+        sizeMedium: {
+          compact: { default: 44 },
+          default: { default: 48 },
+          relaxed: { default: 52 }
+        },
+        sizeLarge: {
+          compact: { default: 48 },
+          default: { default: 52 },
+          relaxed: { default: 56 }
+        },
+        sizeExtraLarge: {
+          compact: { default: 52 },
+          default: { default: 56 },
+          relaxed: { default: 64 }
+        },
+        sizeHuge: {
+          compact: { default: 56 },
+          default: { default: 64 },
+          relaxed: { default: 72 }
         }
       };
       const getFocusRadiusConfig = (config) => ({
@@ -25730,6 +29187,7 @@ ${usageJsx}
         { name: "layout/pico", scope: ["GAP"], values: presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default },
         { name: "layout/extraSmall", scope: ["GAP"], values: presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default },
         { name: "layout/small", scope: ["GAP"], values: presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default },
+        { name: "layout/semiSmall", scope: ["GAP"], values: presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default },
         { name: "layout/base", oldName: "layout/regular", scope: ["GAP"], values: presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default },
         { name: "layout/medium", scope: ["GAP"], values: presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default },
         { name: "layout/semiLarge", scope: ["GAP"], values: presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default },
@@ -25750,6 +29208,7 @@ ${usageJsx}
         { name: "layout/_negative/pico", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default) },
         { name: "layout/_negative/extraSmall", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default) },
         { name: "layout/_negative/small", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default) },
+        { name: "layout/_negative/semiSmall", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default) },
         { name: "layout/_negative/base", oldName: "layout/_negative/regular", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default) },
         { name: "layout/_negative/medium", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default) },
         { name: "layout/_negative/semiLarge", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default) },
@@ -25766,6 +29225,12 @@ ${usageJsx}
         { name: "layout/_negative/stellar", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutStellar[gapPreset] || presetConfigs.layoutStellar.default) },
         { name: "layout/_negative/astronomical", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default) },
         { name: "layout/_negative/cosmic", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default) },
+        // --- Element & Control Sizes (WIDTH_HEIGHT, WCAG-safe ergonomic scaling: Compact Base >= 44px) ---
+        { name: "size/base", scope: ["WIDTH_HEIGHT"], description: "Base interactive control size (WCAG 44px floor on Compact/Default, 48px Relaxed).", values: presetConfigs.sizeBase[gapPreset] || presetConfigs.sizeBase.default },
+        { name: "size/medium", scope: ["WIDTH_HEIGHT"], description: "Medium interactive control size (standard buttons, inputs, list rows).", values: presetConfigs.sizeMedium[gapPreset] || presetConfigs.sizeMedium.default },
+        { name: "size/large", scope: ["WIDTH_HEIGHT"], description: "Large interactive control size (prominent CTAs, large inputs).", values: presetConfigs.sizeLarge[gapPreset] || presetConfigs.sizeLarge.default },
+        { name: "size/extraLarge", scope: ["WIDTH_HEIGHT"], description: "Extra-large interactive control size (hero CTAs, large action tiles).", values: presetConfigs.sizeExtraLarge[gapPreset] || presetConfigs.sizeExtraLarge.default },
+        { name: "size/huge", oldName: "constant/64", scope: ["WIDTH_HEIGHT"], description: "Huge interactive control size (oversized hero actions, featured tiles).", values: presetConfigs.sizeHuge[gapPreset] || presetConfigs.sizeHuge.default },
         // --- Stałe pomocnicze (Constants) --- (0 is plain unbound 0 — never generate constant/none or constant/0)
         { name: "constant/full", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 9999 } },
         { name: "constant/1", oldName: "constant/one", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 1 } },
@@ -25775,8 +29240,12 @@ ${usageJsx}
         { name: "constant/6", oldName: "constant/six", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 6 } },
         { name: "constant/8", oldName: "constant/eight", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 8 } },
         { name: "constant/16", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 16 } },
+        { name: "constant/20", oldName: "size/nano", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 20 } },
         { name: "constant/24", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 24 } },
-        { name: "constant/32", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 32 } }
+        { name: "constant/28", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 28 } },
+        { name: "constant/32", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 32 } },
+        { name: "constant/36", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 36 } },
+        { name: "constant/40", oldName: "size/small", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 40 } }
       ];
       let constantNoneVar = null;
       let constantOneVar = null;
@@ -25796,6 +29265,48 @@ ${usageJsx}
         });
         if (mModeIds.default) smartSetValueForMode(semVar, mModeIds.default, item.values.default);
         trackVariable(metricsCol.id, pascalName);
+      }
+      const deprecatedSizeToConstant = {
+        "Size/Pico": "Constant/16",
+        "Size/Nano": "Constant/20",
+        "Size/Micro": "Constant/24",
+        "Size/ExtraSmall": "Constant/32",
+        "Size/Small": "Constant/40"
+      };
+      const metricsVarsSnapshot = (await figma.variables.getLocalVariablesAsync()).filter(
+        (v) => v.variableCollectionId === metricsCol.id && !v.removed
+      );
+      const idRedirectMap = /* @__PURE__ */ new Map();
+      for (const [oldSizeName, targetConstName] of Object.entries(deprecatedSizeToConstant)) {
+        const oldVar = metricsVarsSnapshot.find((v) => v.name === oldSizeName);
+        const targetVar = metricsVarsByName.get(targetConstName);
+        if (oldVar && targetVar && oldVar.id !== targetVar.id) {
+          idRedirectMap.set(oldVar.id, targetVar);
+        }
+      }
+      if (idRedirectMap.size > 0) {
+        try {
+          await figma.loadAllPagesAsync();
+          for (const page of figma.root.children) {
+            const boundNodes = page.findAll((n) => n && n.boundVariables && typeof n.setBoundVariable === "function");
+            for (const node of boundNodes) {
+              const bv = node.boundVariables;
+              for (const [field, binding] of Object.entries(bv)) {
+                if (binding && typeof binding === "object" && !Array.isArray(binding) && binding.id) {
+                  const replacement = idRedirectMap.get(binding.id);
+                  if (replacement) {
+                    try {
+                      node.setBoundVariable(field, replacement);
+                    } catch (_e2) {
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } catch (migrateErr) {
+          console.warn("Size->Constant binding migration warning:", migrateErr);
+        }
       }
       const accessibilityColName = "Accessibility";
       let accessibilityCol = collections.find((c) => c.name === accessibilityColName || c.name === "accessibility" || normalizePathForMatch(c.name) === "accessibility");
@@ -26079,6 +29590,41 @@ ${usageJsx}
           }
         }
       }
+      if (isAppProject && appMode === "native") {
+        const duoScrollEdgeDesc = "iPhone Duo trailing vertical bar (84pt) Scroll Edge Effect \u2014 horizontal 0%\u219290% fade for carousels passing under the status bar. Pair with Progressive Background Blur (0 \u2192 16).";
+        const duoScrollEdgeDefs = [
+          { name: "Native/ScrollEdge/DuoTrailing/Light", rgb: { r: 1, g: 1, b: 1 } },
+          { name: "Native/ScrollEdge/DuoTrailing/Dark", rgb: { r: 0, g: 0, b: 0 } }
+        ];
+        for (const def of duoScrollEdgeDefs) {
+          const targetNorm = normalizePathForMatch(def.name);
+          let paintStyle = localPaintStyles.find(
+            (s) => s.name === def.name || normalizePathForMatch(s.name) === targetNorm
+          );
+          if (!paintStyle) {
+            paintStyle = figma.createPaintStyle();
+            paintStyle.name = def.name;
+            localPaintStyles.push(paintStyle);
+          } else if (paintStyle.name !== def.name) {
+            paintStyle.name = def.name;
+          }
+          if (paintStyle.description !== duoScrollEdgeDesc) {
+            paintStyle.description = duoScrollEdgeDesc;
+          }
+          const newPaints = [{
+            type: "GRADIENT_LINEAR",
+            gradientTransform: [[1, 0, 0], [0, 1, 0]],
+            gradientStops: [
+              { position: 0, color: { r: def.rgb.r, g: def.rgb.g, b: def.rgb.b, a: 0 } },
+              { position: 0.65, color: { r: def.rgb.r, g: def.rgb.g, b: def.rgb.b, a: 0.9 } },
+              { position: 1, color: { r: def.rgb.r, g: def.rgb.g, b: def.rgb.b, a: 0.9 } }
+            ]
+          }];
+          if (!arePaintsEqual(paintStyle.paints, newPaints)) {
+            paintStyle.paints = newPaints;
+          }
+        }
+      }
       const elevationLevels = [
         { level: "lowest", colorVar: "elevationLowest", oldLevel: "shadowLowest", layers: [{ y: 1, blur: 4 }, { y: 2, blur: 8 }, { y: 4, blur: 12 }, { y: 8, blur: 16 }] },
         { level: "lower", colorVar: "elevationLowest", oldLevel: "shadowLower", layers: [{ y: 2, blur: 6 }, { y: 3, blur: 10 }, { y: 6, blur: 14 }, { y: 10, blur: 18 }] },
@@ -26228,14 +29774,14 @@ ${usageJsx}
       const glassControlsModeId = glassControlsModesMap["Default"] || glassControlsModesMap["default"];
       const glassControlsMap = /* @__PURE__ */ new Map();
       const glassLevels = [
-        { name: "lowest", frost: 8, ref: "px10", depth: "px5", disp: "px10", splay: "none", lightAngle: "minusPx45", lightOpacity: "px80", oldNames: ["glassLowest"] },
-        { name: "lower", frost: 9, ref: "px15", depth: "px8", disp: "px15", splay: "hairline", lightAngle: "minusPx45", lightOpacity: "px80", oldNames: ["glassLower"] },
-        { name: "low", frost: 10, ref: "px20", depth: "px10", disp: "px20", splay: "hairline", lightAngle: "minusPx45", lightOpacity: "px80", oldNames: ["glassLow"] },
-        { name: "base", frost: 12, ref: "px40", depth: "px20", disp: "px30", splay: "px2", lightAngle: "minusPx45", lightOpacity: "px80", oldNames: ["glassBase"] },
-        { name: "high", frost: 14, ref: "px60", depth: "px30", disp: "px40", splay: "px3", lightAngle: "minusPx45", lightOpacity: "px80", oldNames: ["glassHigh"] },
-        { name: "higher", frost: 16, ref: "px80", depth: "px40", disp: "px50", splay: "px4", lightAngle: "minusPx45", lightOpacity: "px80", oldNames: ["glassHigher"] },
-        { name: "highest", frost: 18, ref: "px100", depth: "px50", disp: "px60", splay: "px5", lightAngle: "minusPx45", lightOpacity: "px80", oldNames: ["glassHighest"] },
-        { name: "max", frost: 24, ref: "px120", depth: "px60", disp: "px80", splay: "px8", lightAngle: "minusPx45", lightOpacity: "px80", oldNames: ["glassMax"] }
+        { name: "lowest", frost: 8, ref: "px10", depth: "px5", disp: "px10", splay: "none", lightAngle: "minusPx45", lightOpacity: "px40", oldNames: ["glassLowest"] },
+        { name: "lower", frost: 9, ref: "px15", depth: "px8", disp: "px15", splay: "hairline", lightAngle: "minusPx45", lightOpacity: "px40", oldNames: ["glassLower"] },
+        { name: "low", frost: 10, ref: "px20", depth: "px10", disp: "px20", splay: "hairline", lightAngle: "minusPx45", lightOpacity: "px40", oldNames: ["glassLow"] },
+        { name: "base", frost: 12, ref: "px40", depth: "px20", disp: "px30", splay: "px2", lightAngle: "minusPx45", lightOpacity: "px40", oldNames: ["glassBase"] },
+        { name: "high", frost: 14, ref: "px60", depth: "px30", disp: "px40", splay: "px3", lightAngle: "minusPx45", lightOpacity: "px40", oldNames: ["glassHigh"] },
+        { name: "higher", frost: 16, ref: "px80", depth: "px40", disp: "px50", splay: "px4", lightAngle: "minusPx45", lightOpacity: "px40", oldNames: ["glassHigher"] },
+        { name: "highest", frost: 18, ref: "px100", depth: "px50", disp: "px60", splay: "px5", lightAngle: "minusPx45", lightOpacity: "px40", oldNames: ["glassHighest"] },
+        { name: "max", frost: 24, ref: "px120", depth: "px60", disp: "px80", splay: "px8", lightAngle: "minusPx45", lightOpacity: "px40", oldNames: ["glassMax"] }
       ];
       for (const glass of glassLevels) {
         const groupName = toPascalCase3(glass.name);
@@ -26318,8 +29864,10 @@ ${usageJsx}
       const blurTypes = [
         { prefix: "Blurs/Layer", rawPrefix: "blurs/layer", type: "LAYER_BLUR", isProgressive: false, isReverse: false },
         { prefix: "Blurs/Background", rawPrefix: "blurs/background", type: "BACKGROUND_BLUR", isProgressive: false, isReverse: false },
-        { prefix: "Blurs/Progressive", rawPrefix: "blurs/progressive", type: "BACKGROUND_BLUR", isProgressive: true, isReverse: false },
-        { prefix: "Blurs/Progressive/Reverse", rawPrefix: "blurs/progressive/reverse", type: "BACKGROUND_BLUR", isProgressive: true, isReverse: true }
+        { prefix: "Blurs/Progressive", rawPrefix: "blurs/progressive", type: "BACKGROUND_BLUR", isProgressive: true, isReverse: false, direction: "vertical" },
+        { prefix: "Blurs/Progressive/Reverse", rawPrefix: "blurs/progressive/reverse", type: "BACKGROUND_BLUR", isProgressive: true, isReverse: true, direction: "vertical" },
+        { prefix: "Blurs/Progressive/Left", rawPrefix: "blurs/progressive/left", type: "BACKGROUND_BLUR", isProgressive: true, isReverse: false, direction: "left" },
+        { prefix: "Blurs/Progressive/Right", rawPrefix: "blurs/progressive/right", type: "BACKGROUND_BLUR", isProgressive: true, isReverse: false, direction: "right" }
       ];
       for (const bType of blurTypes) {
         for (const conf of blurLevels) {
@@ -26328,7 +29876,7 @@ ${usageJsx}
           const styleName = `${bType.prefix}/${cleanLevel}`;
           const targetNorm = normalizePathForMatch(styleName);
           let effectStyle = localEffectStyles.find(
-            (s) => s.name === styleName || normalizePathForMatch(s.name) === targetNorm || normalizePathForMatch(s.name) === normalizePathForMatch(`${bType.rawPrefix}/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`${bType.rawPrefix}/${conf.level}`) || bType.isProgressive && !bType.isReverse && (normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/background/progressive/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/backgroundprogressive/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressive/background/${rawCleanLevel}`)) || bType.isProgressive && bType.isReverse && (normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressive/reverse/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressivereverse/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressive reverse/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/reverseprogressive/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/reverse/progressive/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/background/progressive/reverse/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/background/progressivereverse/${rawCleanLevel}`))
+            (s) => s.name === styleName || normalizePathForMatch(s.name) === targetNorm || normalizePathForMatch(s.name) === normalizePathForMatch(`${bType.rawPrefix}/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`${bType.rawPrefix}/${conf.level}`) || bType.isProgressive && !bType.isReverse && bType.direction === "vertical" && (normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/background/progressive/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/backgroundprogressive/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressive/background/${rawCleanLevel}`)) || bType.isProgressive && bType.isReverse && bType.direction === "vertical" && (normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressive/reverse/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressivereverse/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressive reverse/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/reverseprogressive/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/reverse/progressive/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/background/progressive/reverse/${rawCleanLevel}`) || normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/background/progressivereverse/${rawCleanLevel}`))
           );
           if (!effectStyle) {
             effectStyle = figma.createEffectStyle();
@@ -26337,7 +29885,7 @@ ${usageJsx}
           } else {
             effectStyle.name = styleName;
           }
-          const blurDesc = bType.isProgressive ? bType.isReverse ? `Semantic progressive reverse background blur effect style: ${styleName} (${conf.blurValue}px to 0px)` : `Semantic progressive background blur effect style: ${styleName} (0px to ${conf.blurValue}px)` : `Semantic generic blur effect style: ${styleName}`;
+          const blurDesc = bType.isProgressive ? bType.direction === "left" ? `Semantic progressive horizontal background blur effect style: ${styleName} (0px right to ${conf.blurValue}px left)` : bType.direction === "right" ? `Semantic progressive horizontal background blur effect style: ${styleName} (0px left to ${conf.blurValue}px right)` : bType.isReverse ? `Semantic progressive reverse background blur effect style: ${styleName} (${conf.blurValue}px to 0px)` : `Semantic progressive background blur effect style: ${styleName} (0px to ${conf.blurValue}px)` : `Semantic generic blur effect style: ${styleName}`;
           if (effectStyle.description !== blurDesc) effectStyle.description = blurDesc;
           const varAliasId = blurControlsMap.get(cleanLevel) || blurControlsMap.get(conf.level);
           const baseEffect = {
@@ -26346,8 +29894,16 @@ ${usageJsx}
           };
           if (bType.isProgressive) {
             baseEffect.blurType = "PROGRESSIVE";
-            baseEffect.startOffset = { x: 0, y: 0 };
-            baseEffect.endOffset = { x: 0, y: 1 };
+            if (bType.direction === "left") {
+              baseEffect.startOffset = { x: 1, y: 0.5 };
+              baseEffect.endOffset = { x: 0, y: 0.5 };
+            } else if (bType.direction === "right") {
+              baseEffect.startOffset = { x: 0, y: 0.5 };
+              baseEffect.endOffset = { x: 1, y: 0.5 };
+            } else {
+              baseEffect.startOffset = { x: 0, y: 0 };
+              baseEffect.endOffset = { x: 0, y: 1 };
+            }
             if (bType.isReverse) {
               baseEffect.startRadius = conf.blurValue;
               baseEffect.radius = 0;
@@ -27036,15 +30592,20 @@ ${usageJsx}
       } else {
         layoutCollection = figma.variables.createVariableCollection(layoutColName);
       }
-      const targetLayoutModeNames = isAppProject ? ["Default", "Duo Outer Portrait", "Duo Outer Landscape", "Duo Inner Portrait", "Duo Inner Landscape", "Duo Inner Square"] : ["SM", "MD", "LG", "XL", "2XL"];
-      const layoutModeAliases = isAppProject ? {
-        Default: ["SM"],
-        "Duo Outer Portrait": ["MD"],
-        "Duo Outer Landscape": ["LG"],
-        "Duo Inner Portrait": ["XL"],
-        "Duo Inner Landscape": ["2XL", "XXL"],
-        "Duo Inner Square": []
-      } : {
+      if (isAppProject) {
+        const obsoleteAppModes = new Set(appLayoutSchema.obsoleteModes);
+        for (const mode of [...layoutCollection.modes || []]) {
+          if (layoutCollection.modes.length <= 1) break;
+          if (obsoleteAppModes.has(normalizePathForMatch(mode.name))) {
+            try {
+              layoutCollection.removeMode(mode.modeId);
+            } catch (e) {
+            }
+          }
+        }
+      }
+      const targetLayoutModeNames = isAppProject ? appLayoutSchema.modeNames : ["SM", "MD", "LG", "XL", "2XL"];
+      const layoutModeAliases = isAppProject ? appLayoutSchema.modeAliases : {
         SM: ["Default"],
         MD: ["Duo Outer Portrait"],
         LG: ["Duo Outer Landscape"],
@@ -27069,14 +30630,9 @@ ${usageJsx}
       const smContentWidth = smWidth - 2 * smMargin;
       const smOrientation = smWidth > smHeight ? "Landscape" : "Portrait";
       const appMargin = 16;
-      const layoutConfigs = isAppProject ? [
-        { canonicalName: "SQUARE", name: "Duo Inner Square", oldName: "square", key: "square", platform: "Desktop", display: "Inner", deviceType: "Duo", orientation: "Landscape", range: "951 x 951", count: 12, margin: appMargin, gutter: 16, maxWidth: 951, maxHeight: 951, systemWidth: 867, contentWidth: 867, maxElementWidth: 560, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
-        { canonicalName: "2XL", name: "Duo Inner Landscape", oldName: "2xl", key: "xxl", platform: "Desktop", display: "Inner", deviceType: "Duo", orientation: "Landscape", range: "951 x 669", count: 12, margin: appMargin, gutter: 16, maxWidth: 951, maxHeight: 669, systemWidth: 867, contentWidth: 867, maxElementWidth: 560, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
-        { canonicalName: "XL", name: "Duo Inner Portrait", oldName: "xl", key: "xl", platform: "Desktop", display: "Inner", deviceType: "Duo", orientation: "Portrait", range: "669 x 951", count: 8, margin: appMargin, gutter: 16, maxWidth: 669, maxHeight: 951, systemWidth: 541, contentWidth: 585, maxElementWidth: 480, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
-        { canonicalName: "LG", name: "Duo Outer Landscape", oldName: "lg", key: "lg", platform: "Desktop", display: "Outer", deviceType: "Duo", orientation: "Landscape", range: "678 x 466", count: 8, margin: appMargin, gutter: 16, maxWidth: 678, maxHeight: 466, systemWidth: 550, contentWidth: 594, maxElementWidth: 480, screenRadius: { topLeft: 0, topRight: 0, bottomRight: 32, bottomLeft: 32 } },
-        { canonicalName: "MD", name: "Duo Outer Portrait", oldName: "md", key: "md", platform: "Tablet", display: "Outer", deviceType: "Duo", orientation: "Portrait", range: "466 x 678", count: 4, margin: appMargin, gutter: 16, maxWidth: 466, maxHeight: 678, systemWidth: 382, contentWidth: 382, maxElementWidth: 466 - 2 * appMargin, screenRadius: { topLeft: 0, topRight: 32, bottomRight: 32, bottomLeft: 0 } },
-        { canonicalName: "SM", name: "Default", oldName: "sm", key: "sm", platform: "Mobile", display: "Default", deviceType: "Default", orientation: "Default", range: `${smWidth} x ${smHeight}`, count: 4, margin: appMargin, gutter: 16, maxWidth: smWidth, maxHeight: smHeight, systemWidth: smWidth, contentWidth: smWidth, maxElementWidth: smContentWidth, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } }
-      ] : [
+      const appDefaultWidth = isAppProject && (!smPhoneModel || !String(smPhoneModel).includes("x")) ? 402 : smWidth;
+      const appDefaultHeight = isAppProject && (!smPhoneModel || !String(smPhoneModel).includes("x")) ? 874 : smHeight;
+      const layoutConfigs = isAppProject ? appLayoutSchema.getLayoutConfigs(appDefaultWidth, appDefaultHeight, appMargin) : [
         { canonicalName: "2XL", name: "2XL", oldName: "2xl", key: "xxl", platform: "Desktop", display: "2XL", deviceType: "Duo", orientation: "Landscape", range: ">= 1920", count: 16, margin: m_2xl, gutter: 16, maxWidth: 1920, maxHeight: 1080, maxElementWidth: 640 },
         { canonicalName: "XL", name: "XL", oldName: "xl", key: "xl", platform: "Desktop", display: "XL", deviceType: "Duo", orientation: "Landscape", range: "1536 - 1919", count: 16, margin: m_xl, gutter: 16, maxWidth: 1536, maxHeight: 960, maxElementWidth: 640 },
         { canonicalName: "LG", name: "LG", oldName: "lg", key: "lg", platform: "Desktop", display: "LG", deviceType: "Duo", orientation: "Landscape", range: "801 - 1535", count: 12, margin: m_lg, gutter: 16, maxWidth: 1366, maxHeight: 768, maxElementWidth: 560 },
@@ -27190,18 +30746,7 @@ ${usageJsx}
         }
       ];
       const layoutVarsMap = {};
-      const layoutTypeAndVisibilitySpecs = isAppProject ? [
-        { name: "Display", type: "STRING", oldName: ["display", "Display", "layout", "Layout"], hidden: false, scopes: ["ALL_SCOPES"], description: "Layout display type (Default, Outer, Inner)." },
-        { name: "DeviceType", type: "STRING", oldName: ["deviceType", "DeviceType", "platform", "Platform", "platfform", "Platfform"], hidden: false, scopes: ["ALL_SCOPES"], description: "Layout device type category (Default, Duo)." },
-        { name: "Orientation", type: "STRING", oldName: ["orientation", "Orientation"], hidden: false, scopes: ["ALL_SCOPES"], description: "Layout screen orientation (Portrait, Landscape)." },
-        { name: "Visibility/Default", type: "BOOLEAN", oldName: ["visibility/default", "Visibility/Default", "isDefault", "IsDefault"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Default device layout." },
-        { name: "Visibility/Duo", type: "BOOLEAN", oldName: ["visibility/duo", "Visibility/Duo", "isDuo", "IsDuo"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo device layouts." },
-        { name: "Visibility/Duo Outer Portrait", type: "BOOLEAN", oldName: ["visibility/duoOuterPortrait", "Visibility/DuoOuterPortrait", "visibility/duo outer portrait", "Visibility/Duo Outer Portrait"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo Outer Portrait layout." },
-        { name: "Visibility/Duo Outer Landscape", type: "BOOLEAN", oldName: ["visibility/duoOuterLandscape", "Visibility/DuoOuterLandscape", "visibility/duo outer landscape", "Visibility/Duo Outer Landscape"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo Outer Landscape layout." },
-        { name: "Visibility/Duo Inner Portrait", type: "BOOLEAN", oldName: ["visibility/duoInnerPortrait", "Visibility/DuoInnerPortrait", "visibility/duo inner portrait", "Visibility/Duo Inner Portrait"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo Inner Portrait layout." },
-        { name: "Visibility/Duo Inner Landscape", type: "BOOLEAN", oldName: ["visibility/duoInnerLandscape", "Visibility/DuoInnerLandscape", "visibility/duo inner landscape", "Visibility/Duo Inner Landscape"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo Inner Landscape layout." },
-        { name: "Visibility/Duo Inner Square", type: "BOOLEAN", oldName: ["visibility/duoInnerSquare", "Visibility/DuoInnerSquare", "visibility/duo inner square", "Visibility/Duo Inner Square"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Duo Inner Square layout." }
-      ] : [
+      const layoutTypeAndVisibilitySpecs = isAppProject ? [] : [
         { name: "Layout", type: "STRING", oldName: ["layout", "Layout", "display", "Display"], hidden: false, scopes: ["ALL_SCOPES"], description: "Layout mode name identifier." },
         { name: "Platform", type: "STRING", oldName: ["platform", "Platform", "platfform", "Platfform", "deviceType", "DeviceType"], hidden: false, scopes: ["ALL_SCOPES"], description: "Layout platform category (Mobile, Tablet, Desktop)." },
         { name: "Visibility/Mobile", type: "BOOLEAN", oldName: ["visibility/mobile", "Visibility/Mobile", "isMobile", "IsMobile", "mobile", "Mobile", "Visible/Mobile", "visible/mobile"], hidden: false, scopes: ["ALL_SCOPES"], description: "Element visibility on Mobile layout." },
@@ -27211,61 +30756,48 @@ ${usageJsx}
       const varSpecs = [
         ...layoutTypeAndVisibilitySpecs,
         { name: "Columns", type: "FLOAT", oldName: ["columns", "Columns"], hidden: true, scopes: [] },
-        { name: "Gutter", oldName: ["gutter", "Gutter"], hidden: true, scopes: [] },
+        { name: "Gutter", oldName: ["gutter", "Gutter"], hidden: !isAppProject, scopes: isAppProject ? ["GAP"] : [] },
         { name: "Margin", oldName: ["margin", "Margin"], hidden: false, scopes: ["GAP"] },
         { name: "MaxWidth/Screen", oldName: ["maxWidth/screen", "MaxWidth/Screen"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
         { name: "MaxHeight/Screen", oldName: ["maxHeight/screen", "MaxHeight/Screen"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        ...isAppProject ? [{ name: "MaxWidth/System", oldName: ["maxWidth/system", "MaxWidth/System"], hidden: false, scopes: ["WIDTH_HEIGHT"] }] : [],
-        { name: "MaxWidth/Content", oldName: ["maxWidth/content", "MaxWidth/Content"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
+        ...!isAppProject ? [{ name: "MaxWidth/Content", oldName: ["maxWidth/content", "MaxWidth/Content"], hidden: false, scopes: ["WIDTH_HEIGHT"] }] : [],
         { name: "MinWidth/Element", oldName: ["minWidth/element", "MinWidth/Element"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
         ...!isAppProject ? [{ name: "MaxWidth/Element", oldName: ["maxWidth/element", "MaxWidth/Element"], hidden: false, scopes: ["WIDTH_HEIGHT"] }] : [],
         ...customLayoutSizeSpecs,
-        ...isAppProject ? [
-          { name: "Radius/Screen/TopLeft", type: "FLOAT", oldName: ["radius/screen/topLeft", "Radius/Screen/TopLeft"], hidden: false, scopes: ["CORNER_RADIUS"], description: "Top-left corner radius of the screen frame." },
-          { name: "Radius/Screen/TopRight", type: "FLOAT", oldName: ["radius/screen/topRight", "Radius/Screen/TopRight"], hidden: false, scopes: ["CORNER_RADIUS"], description: "Top-right corner radius of the screen frame." },
-          { name: "Radius/Screen/BottomRight", type: "FLOAT", oldName: ["radius/screen/bottomRight", "Radius/Screen/BottomRight"], hidden: false, scopes: ["CORNER_RADIUS"], description: "Bottom-right corner radius of the screen frame." },
-          { name: "Radius/Screen/BottomLeft", type: "FLOAT", oldName: ["radius/screen/bottomLeft", "Radius/Screen/BottomLeft"], hidden: false, scopes: ["CORNER_RADIUS"], description: "Bottom-left corner radius of the screen frame." },
-          { name: "Radius/Content/TopLeft", type: "FLOAT", oldName: ["radius/content/topLeft", "Radius/Content/TopLeft"], hidden: false, scopes: ["CORNER_RADIUS"], description: "Top-left corner radius of the content frame." },
-          { name: "Radius/Content/TopRight", type: "FLOAT", oldName: ["radius/content/topRight", "Radius/Content/TopRight"], hidden: false, scopes: ["CORNER_RADIUS"], description: "Top-right corner radius of the content frame." },
-          { name: "Radius/Content/BottomRight", type: "FLOAT", oldName: ["radius/content/bottomRight", "Radius/Content/BottomRight"], hidden: false, scopes: ["CORNER_RADIUS"], description: "Bottom-right corner radius of the content frame." },
-          { name: "Radius/Content/BottomLeft", type: "FLOAT", oldName: ["radius/content/bottomLeft", "Radius/Content/BottomLeft"], hidden: false, scopes: ["CORNER_RADIUS"], description: "Bottom-left corner radius of the content frame." },
-          { name: "Padding/Top/From/StatusBar", type: "FLOAT", oldName: ["padding/top/from/statusBar", "Padding/Top/From/StatusBar", "padding/top/statusBar", "Padding/Top/StatusBar", "padding/screen/statusBar", "Padding/Screen/StatusBar"], hidden: false, scopes: ["GAP"], description: "Top padding offset from the status bar." },
-          { name: "Padding/Top/From/Appbar", type: "FLOAT", oldName: ["padding/top/from/appbar", "Padding/Top/From/Appbar", "padding/top/from/appBar", "Padding/Top/From/AppBar", "padding/top/appbar", "Padding/Top/Appbar", "padding/top/appBar", "Padding/Top/AppBar", "padding/screen/appbar", "Padding/Screen/Appbar", "padding/screen/appBar", "Padding/Screen/AppBar"], hidden: false, scopes: ["GAP"], description: "Top padding offset from the app bar." },
-          { name: "Padding/Top/In/AppBar", type: "FLOAT", oldName: ["padding/top/in/appBar", "Padding/Top/In/AppBar", "padding/top/in/appbar", "Padding/Top/In/Appbar"], hidden: false, scopes: ["GAP"], description: "Top padding inside the app bar." },
-          { name: "Padding/Bottom/In/AppBar", type: "FLOAT", oldName: ["padding/bottom/in/appBar", "Padding/Bottom/In/AppBar", "padding/bottom/in/appbar", "Padding/Bottom/In/Appbar"], hidden: false, scopes: ["GAP"], description: "Bottom padding inside the app bar." },
-          { name: "Padding/Bottom/In/TabBar", type: "FLOAT", oldName: ["padding/bottom/in/tabBar", "Padding/Bottom/In/TabBar", "padding/bottom/in/tabbar", "Padding/Bottom/In/Tabbar"], hidden: false, scopes: ["GAP"], description: "Bottom padding inside the tab bar." },
-          { name: "Padding/Right/From/VerticalBar", type: "FLOAT", oldName: ["padding/right/from/verticalBar", "Padding/Right/From/VerticalBar", "padding/right/verticalBar", "Padding/Right/VerticalBar"], hidden: false, scopes: ["GAP"], description: "Right screen padding offset from the vertical bar." },
-          { name: "Padding/Right/In/TabBar", type: "FLOAT", oldName: ["padding/right/in/tabBar", "Padding/Right/In/TabBar", "padding/right/in/tabbar", "Padding/Right/In/Tabbar"], hidden: false, scopes: ["GAP"], description: "Right padding inside the tab bar." },
-          { name: "MinHeight/Screen/AppBar", type: "FLOAT", oldName: ["minHeight/screen/appBar", "MinHeight/Screen/AppBar", "minHeight/screen/screen/appBar", "MinHeight/Screen/Screen/AppBar"], hidden: false, scopes: ["WIDTH_HEIGHT"], description: "Minimum height for the screen app bar." },
-          { name: "MaxHeight/Element/Overlay", type: "FLOAT", oldName: ["maxHeight/element/overlay", "MaxHeight/Element/Overlay"], hidden: false, scopes: ["WIDTH_HEIGHT"], description: "Maximum height for the element overlay." }
-        ] : responsiveGapDefs.map((def) => ({
-          name: def.name,
-          type: "FLOAT",
-          oldName: def.oldName,
-          hidden: false,
-          scopes: ["GAP"],
-          description: def.description
-        })),
-        { name: "MinMax/ExtraSmall", oldName: ["min-max/extraSmall", "MinMax/ExtraSmall", "minMax/extraSmall"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Small", oldName: ["min-max/small", "MinMax/Small", "minMax/small"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Base", oldName: ["min-max/base", "min-max/regular", "MinMax/Base", "minMax/base"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Medium", oldName: ["min-max/medium", "MinMax/Medium", "minMax/medium"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/SemiLarge", oldName: ["min-max/semiLarge", "MinMax/SemiLarge", "minMax/semiLarge"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Large", oldName: ["min-max/large", "MinMax/Large", "minMax/large"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/ExtraLarge", oldName: ["min-max/extraLarge", "MinMax/ExtraLarge", "minMax/extraLarge"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Huge", oldName: ["min-max/huge", "MinMax/Huge", "minMax/huge"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/ExtraHuge", oldName: ["min-max/extraHuge", "MinMax/ExtraHuge", "minMax/extraHuge", "min-max/semiExtraHuge", "MinMax/SemiExtraHuge", "min-max/semi-extra-huge"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Massive", oldName: ["min-max/massive", "MinMax/Massive", "minMax/massive"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Gigantic", oldName: ["min-max/gigantic", "MinMax/Gigantic", "minMax/gigantic"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Colossal", oldName: ["min-max/colossal", "MinMax/Colossal", "minMax/colossal"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Titanic", oldName: ["min-max/titanic", "MinMax/Titanic", "minMax/titanic"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Monumental", oldName: ["min-max/monumental", "MinMax/Monumental", "minMax/monumental"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Gargantuan", oldName: ["min-max/gargantuan", "MinMax/Gargantuan", "minMax/gargantuan"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Stellar", oldName: ["min-max/stellar", "MinMax/Stellar", "minMax/stellar"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Astronomical", oldName: ["min-max/astronomical", "MinMax/Astronomical", "minMax/astronomical"], hidden: false, scopes: ["WIDTH_HEIGHT"] },
-        { name: "MinMax/Cosmic", oldName: ["min-max/cosmic", "MinMax/Cosmic", "minMax/cosmic"], hidden: false, scopes: ["WIDTH_HEIGHT"] }
+        ...isAppProject ? appLayoutSchema.extraVarSpecs : [
+          ...responsiveGapDefs.map((def) => ({
+            name: def.name,
+            type: "FLOAT",
+            oldName: def.oldName,
+            hidden: false,
+            scopes: ["GAP"],
+            description: def.description
+          }))
+        ]
       ];
-      migrateLegacyMinMaxVariables(layoutCollection, varLookupMap);
+      if (isAppProject) {
+        const deprecatedAppLayoutVars = new Set(appLayoutSchema.deprecatedVars.map(normalizePathForMatch));
+        for (const existingVar of allLocalVars) {
+          if (existingVar.variableCollectionId !== layoutCollection.id || existingVar.removed) continue;
+          if (deprecatedAppLayoutVars.has(normalizePathForMatch(existingVar.name))) {
+            try {
+              existingVar.remove();
+            } catch (e) {
+            }
+          }
+        }
+      } else {
+        for (const existingVar of allLocalVars) {
+          if (existingVar.variableCollectionId !== layoutCollection.id || existingVar.removed) continue;
+          const normName = normalizePathForMatch(existingVar.name);
+          if (normName.startsWith("minmax/") || normName.startsWith("min-max/")) {
+            try {
+              existingVar.remove();
+            } catch (e) {
+            }
+          }
+        }
+      }
       for (const spec of varSpecs) {
         const oldVar = allLocalVars.find((iv) => (iv.name === spec.name || spec.oldName && (Array.isArray(spec.oldName) ? spec.oldName.includes(iv.name) : iv.name === spec.oldName) || normalizePathForMatch(iv.name) === normalizePathForMatch(spec.name)) && iv.variableCollectionId !== layoutCollection.id);
         const oldId = oldVar ? oldVar.id : null;
@@ -27299,38 +30831,7 @@ ${usageJsx}
       for (const conf of layoutConfigs) {
         const modeId = layoutModesMap[conf.name] || layoutModesMap[conf.oldName];
         if (!modeId) continue;
-        if (isAppProject) {
-          if (layoutVarsMap["Display"]) {
-            smartSetValueForMode(layoutVarsMap["Display"], modeId, conf.display);
-          }
-          if (layoutVarsMap["DeviceType"]) {
-            smartSetValueForMode(layoutVarsMap["DeviceType"], modeId, conf.deviceType);
-          }
-          if (layoutVarsMap["Orientation"]) {
-            smartSetValueForMode(layoutVarsMap["Orientation"], modeId, conf.orientation);
-          }
-          if (layoutVarsMap["Visibility/Default"]) {
-            smartSetValueForMode(layoutVarsMap["Visibility/Default"], modeId, conf.deviceType === "Default");
-          }
-          if (layoutVarsMap["Visibility/Duo"]) {
-            smartSetValueForMode(layoutVarsMap["Visibility/Duo"], modeId, conf.deviceType === "Duo");
-          }
-          if (layoutVarsMap["Visibility/Duo Outer Portrait"]) {
-            smartSetValueForMode(layoutVarsMap["Visibility/Duo Outer Portrait"], modeId, conf.name === "Duo Outer Portrait");
-          }
-          if (layoutVarsMap["Visibility/Duo Outer Landscape"]) {
-            smartSetValueForMode(layoutVarsMap["Visibility/Duo Outer Landscape"], modeId, conf.name === "Duo Outer Landscape");
-          }
-          if (layoutVarsMap["Visibility/Duo Inner Portrait"]) {
-            smartSetValueForMode(layoutVarsMap["Visibility/Duo Inner Portrait"], modeId, conf.name === "Duo Inner Portrait");
-          }
-          if (layoutVarsMap["Visibility/Duo Inner Landscape"]) {
-            smartSetValueForMode(layoutVarsMap["Visibility/Duo Inner Landscape"], modeId, conf.name === "Duo Inner Landscape");
-          }
-          if (layoutVarsMap["Visibility/Duo Inner Square"]) {
-            smartSetValueForMode(layoutVarsMap["Visibility/Duo Inner Square"], modeId, conf.name === "Duo Inner Square");
-          }
-        } else {
+        if (!isAppProject) {
           if (layoutVarsMap["Layout"]) {
             smartSetValueForMode(layoutVarsMap["Layout"], modeId, conf.name);
           }
@@ -27360,21 +30861,19 @@ ${usageJsx}
         smartSetValueForMode(layoutVarsMap["MaxWidth/Screen"], modeId, effectiveMaxWidth);
         const effectiveMaxHeight = getOverriddenSize("MaxHeight/Screen", conf.key, conf.maxHeight);
         smartSetValueForMode(layoutVarsMap["MaxHeight/Screen"], modeId, effectiveMaxHeight);
-        if (isAppProject && layoutVarsMap["MaxWidth/System"]) {
-          const defaultSystemWidth = conf.systemWidth !== void 0 ? conf.systemWidth : effectiveMaxWidth;
-          const effectiveSystemWidth = getOverriddenSize("MaxWidth/System", conf.key, defaultSystemWidth);
-          smartSetValueForMode(layoutVarsMap["MaxWidth/System"], modeId, effectiveSystemWidth);
-        }
-        const defaultContentWidth = isAppProject && conf.contentWidth !== void 0 ? conf.contentWidth : effectiveMaxWidth - 2 * conf.margin;
+        const defaultContentWidth = effectiveMaxWidth - 2 * conf.margin;
         const effectiveContentWidth = getOverriddenSize("MaxWidth/Content", conf.key, defaultContentWidth);
-        smartSetValueForMode(layoutVarsMap["MaxWidth/Content"], modeId, effectiveContentWidth);
-        const effectiveMinElementWidth = getOverriddenSize("MinWidth/Element", conf.key, 328);
+        if (!isAppProject && layoutVarsMap["MaxWidth/Content"]) {
+          smartSetValueForMode(layoutVarsMap["MaxWidth/Content"], modeId, effectiveContentWidth);
+        }
+        const defaultMinElementWidth = isAppProject && appMode === "native" ? 300 : 328;
+        const effectiveMinElementWidth = getOverriddenSize("MinWidth/Element", conf.key, defaultMinElementWidth);
         smartSetValueForMode(layoutVarsMap["MinWidth/Element"], modeId, effectiveMinElementWidth);
         if (!isAppProject && layoutVarsMap["MaxWidth/Element"]) {
           const effectiveMaxElementWidth = getOverriddenSize("MaxWidth/Element", conf.key, conf.maxElementWidth);
           smartSetValueForMode(layoutVarsMap["MaxWidth/Element"], modeId, effectiveMaxElementWidth);
         }
-        const orderedModeKeys = isAppProject ? ["sm", "md", "lg", "xl", "xxl", "square"] : ["sm", "md", "lg", "xl", "xxl"];
+        const orderedModeKeys = isAppProject ? appLayoutSchema.orderedModeKeys : ["sm", "md", "lg", "xl", "xxl"];
         const resolveCustomModeVal = (entry, key) => {
           const direct = entry.rawValues[key];
           if (typeof direct === "number") return { value: direct, isAuto: false };
@@ -27400,49 +30899,8 @@ ${usageJsx}
             smartSetValueForMode(targetVar, modeId, finalVal);
           }
         }
-        smartSetValueForMode(layoutVarsMap["MinMax/ExtraSmall"], modeId, 16);
-        smartSetValueForMode(layoutVarsMap["MinMax/Small"], modeId, 20);
-        smartSetValueForMode(layoutVarsMap["MinMax/Base"], modeId, 24);
-        smartSetValueForMode(layoutVarsMap["MinMax/Medium"], modeId, 32);
-        smartSetValueForMode(layoutVarsMap["MinMax/SemiLarge"], modeId, 36);
-        smartSetValueForMode(layoutVarsMap["MinMax/Large"], modeId, 40);
-        smartSetValueForMode(layoutVarsMap["MinMax/ExtraLarge"], modeId, 44);
-        smartSetValueForMode(layoutVarsMap["MinMax/Huge"], modeId, 48);
-        smartSetValueForMode(layoutVarsMap["MinMax/ExtraHuge"], modeId, 56);
-        smartSetValueForMode(layoutVarsMap["MinMax/Massive"], modeId, 64);
-        smartSetValueForMode(layoutVarsMap["MinMax/Gigantic"], modeId, 72);
-        smartSetValueForMode(layoutVarsMap["MinMax/Colossal"], modeId, 80);
-        smartSetValueForMode(layoutVarsMap["MinMax/Titanic"], modeId, 88);
-        smartSetValueForMode(layoutVarsMap["MinMax/Monumental"], modeId, 96);
-        smartSetValueForMode(layoutVarsMap["MinMax/Gargantuan"], modeId, 104);
-        smartSetValueForMode(layoutVarsMap["MinMax/Stellar"], modeId, 112);
-        smartSetValueForMode(layoutVarsMap["MinMax/Astronomical"], modeId, 120);
-        smartSetValueForMode(layoutVarsMap["MinMax/Cosmic"], modeId, 128);
         if (isAppProject) {
-          const sr = conf.screenRadius;
-          if (sr) {
-            smartSetValueForMode(layoutVarsMap["Radius/Screen/TopLeft"], modeId, sr.topLeft);
-            smartSetValueForMode(layoutVarsMap["Radius/Screen/TopRight"], modeId, sr.topRight);
-            smartSetValueForMode(layoutVarsMap["Radius/Screen/BottomRight"], modeId, sr.bottomRight);
-            smartSetValueForMode(layoutVarsMap["Radius/Screen/BottomLeft"], modeId, sr.bottomLeft);
-            const isOuterLandscape = conf.canonicalName === "LG";
-            const isInnerPortrait = conf.canonicalName === "XL";
-            const isInnerLandscapeOrSquare = conf.canonicalName === "2XL" || conf.canonicalName === "SQUARE";
-            smartSetValueForMode(layoutVarsMap["Radius/Content/TopLeft"], modeId, isOuterLandscape ? 0 : sr.topLeft);
-            smartSetValueForMode(layoutVarsMap["Radius/Content/TopRight"], modeId, isOuterLandscape || isInnerLandscapeOrSquare ? 0 : sr.topRight);
-            smartSetValueForMode(layoutVarsMap["Radius/Content/BottomRight"], modeId, isOuterLandscape || isInnerPortrait || isInnerLandscapeOrSquare ? 0 : sr.bottomRight);
-            smartSetValueForMode(layoutVarsMap["Radius/Content/BottomLeft"], modeId, isOuterLandscape ? 32 : sr.bottomLeft);
-          }
-          const isDefaultMode = conf.canonicalName === "SM";
-          smartSetValueForMode(layoutVarsMap["Padding/Top/From/StatusBar"], modeId, isDefaultMode ? 62 : 0);
-          smartSetValueForMode(layoutVarsMap["Padding/Top/From/Appbar"], modeId, isDefaultMode ? 126 : 84);
-          smartSetValueForMode(layoutVarsMap["Padding/Top/In/AppBar"], modeId, isDefaultMode ? 16 : 24);
-          smartSetValueForMode(layoutVarsMap["Padding/Bottom/In/AppBar"], modeId, isDefaultMode ? 16 : 12);
-          smartSetValueForMode(layoutVarsMap["Padding/Bottom/In/TabBar"], modeId, conf.canonicalName === "LG" ? 80 : 32);
-          smartSetValueForMode(layoutVarsMap["Padding/Right/From/VerticalBar"], modeId, isDefaultMode ? 16 : 0);
-          smartSetValueForMode(layoutVarsMap["Padding/Right/In/TabBar"], modeId, isDefaultMode ? 0 : 10);
-          smartSetValueForMode(layoutVarsMap["MinHeight/Screen/AppBar"], modeId, isDefaultMode ? 56 : 84);
-          smartSetValueForMode(layoutVarsMap["MaxHeight/Element/Overlay"], modeId, isDefaultMode ? 126 : 84);
+          appLayoutSchema.populateModeValues(layoutVarsMap, modeId, conf, smartSetValueForMode);
         } else {
           const modeKey = conf.canonicalName;
           for (const def of responsiveGapDefs) {
@@ -27469,7 +30927,7 @@ ${usageJsx}
         mainGridStyle = figma.createGridStyle();
         mainGridStyle.name = mainStyleName;
       }
-      mainGridStyle.description = isAppProject ? "Main layout style. Responsive to Frame's layout mode (Default / Duo Outer Portrait / Duo Outer Landscape / Duo Inner Portrait / Duo Inner Landscape / Duo Inner Square)." : "Main layout style. Responsive to Frame's layout mode (sm/md/lg/xl/2xl).";
+      mainGridStyle.description = isAppProject ? appLayoutSchema.gridDescription : "Main layout style. Responsive to Frame's layout mode (sm/md/lg/xl/2xl).";
       const xlConf = layoutConfigs.find((c) => c.key === "xl") || layoutConfigs[0];
       let layoutGrid = {
         pattern: "COLUMNS",
@@ -27484,6 +30942,10 @@ ${usageJsx}
       layoutGrid = figma.variables.setBoundVariableForLayoutGrid(layoutGrid, "offset", layoutVarsMap["Margin"]);
       layoutGrid = figma.variables.setBoundVariableForLayoutGrid(layoutGrid, "gutterSize", layoutVarsMap["Gutter"]);
       mainGridStyle.layoutGrids = [layoutGrid];
+      if (isAppProject && appMode === "native") {
+        const { collection: presentationCol } = await ensurePresentationCollection();
+        trackVariable(presentationCol.id, "Show Bezel");
+      }
       await yieldToUi();
       const finalCollections = await figma.variables.getLocalVariableCollectionsAsync();
       const hideCount = { vars: 0, cols: 0, deleted: 0 };
@@ -27633,6 +31095,7 @@ ${usageJsx}
     if (raw === "utilities") return "utilities";
     if (raw === "mockup") return "mockup";
     if (raw === "audit") return "audit";
+    if (raw === "builder") return "builder";
     return "master";
   }
   async function launchPluginMode(mode) {
@@ -27874,6 +31337,11 @@ ${usageJsx}
         const aiDescriptionTargets2 = collectDescriptionTargets(allSets);
         if (moveToComponentsPage) {
           await moveSelectedToComponentsPage();
+        }
+        for (const s of allSets) {
+          if (s && !s.removed && s.type === "COMPONENT_SET") {
+            await ensureComponentSetInContainer(s);
+          }
         }
         await sendSelectionToUI();
         await sendSmartSwapSelectionToUI();
@@ -28491,9 +31959,13 @@ ${usageJsx}
           }
         }
       }
-      const aiDescriptionTargets = collectDescriptionTargets(
-        masterNodesToTransfer.length > 0 ? masterNodesToTransfer : validRoots
-      );
+      const finalRootsForContainer = masterNodesToTransfer.length > 0 ? masterNodesToTransfer : validRoots;
+      for (const rootNode of finalRootsForContainer) {
+        if (rootNode && !rootNode.removed && rootNode.type === "COMPONENT_SET") {
+          await ensureComponentSetInContainer(rootNode);
+        }
+      }
+      const aiDescriptionTargets = collectDescriptionTargets(finalRootsForContainer);
       figma.notify(`Master Setup complete! Purged excluded: ${deletedProps.join(", ") || "0"}`);
       await sendSelectionToUI();
       await sendSmartSwapSelectionToUI();
@@ -28528,6 +32000,38 @@ ${usageJsx}
       isVectorizerDrawerOpen = !!msg.vectorizerOpen;
       isShaderSeedsDrawerOpen = !!msg.shaderSeedsOpen;
       return;
+    } else if (msg.type === "pick-color-from-selection") {
+      const sel = figma.currentPage.selection;
+      if (!sel || sel.length === 0) {
+        figma.notify("Select a layer with a fill color on the canvas, then click Eyedropper.");
+        return;
+      }
+      const extractSolidColor = (node) => {
+        var _a2, _b2;
+        const toHex = (r, g, b) => "#" + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, "0")).join("").toUpperCase();
+        if ("fills" in node && Array.isArray(node.fills)) {
+          const solid = node.fills.find((p) => p.type === "SOLID" && p.visible !== false);
+          if (solid) return { hex: toHex(solid.color.r, solid.color.g, solid.color.b), opacity: (_a2 = solid.opacity) != null ? _a2 : 1 };
+        }
+        if ("strokes" in node && Array.isArray(node.strokes)) {
+          const solid = node.strokes.find((p) => p.type === "SOLID" && p.visible !== false);
+          if (solid) return { hex: toHex(solid.color.r, solid.color.g, solid.color.b), opacity: (_b2 = solid.opacity) != null ? _b2 : 1 };
+        }
+        if ("children" in node) {
+          for (const child of node.children) {
+            const found = extractSolidColor(child);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+      const picked = extractSolidColor(sel[0]);
+      if (picked) {
+        figma.ui.postMessage({ type: "picked-color-from-selection", hex: picked.hex, opacity: picked.opacity });
+      } else {
+        figma.notify("Selected layer has no visible solid fill or stroke.");
+      }
+      return;
     } else if (msg.type === "switch-plugin-mode") {
       const targetMode = normalizePluginTabMode(msg.mode);
       await launchPluginMode(targetMode);
@@ -28559,6 +32063,9 @@ ${usageJsx}
     } else if (msg.type === "create-palette") {
       await handleCreatePalette(msg);
       return;
+    } else if (msg.type === "generate-app-shell") {
+      await handleGenerateAppShell(msg);
+      return;
     }
     if (msg.type === "set-tokens") {
       if (msg.tokens) {
@@ -28577,6 +32084,14 @@ ${usageJsx}
         detachUnmatchedForeign: true,
         notify: true
       });
+      await runAuditTokens(scope);
+      return;
+    } else if (msg.type === "audit-detach-missing") {
+      const scope = msg.scope === "page" ? "page" : "selection";
+      const isDirectSelectionOnly = msg.includeNested === false;
+      const detachScope = isDirectSelectionOnly ? "selection" : scope;
+      const includeNested = isDirectSelectionOnly ? false : true;
+      await detachAllMissingVariables(detachScope, includeNested);
       await runAuditTokens(scope);
       return;
     } else if (msg.type === "run-master-setup") {
@@ -28659,6 +32174,8 @@ ${usageJsx}
       await handleGenerateComponent(msg.schema, msg.force);
     } else if (msg.type === "generate-preset") {
       await handleGeneratePreset(msg.presetName, msg.force);
+    } else if (msg.type === "generate-component-container") {
+      await generateComponentContainer(msg.name);
     } else if (msg.type === "open-sync-components-modal") {
       try {
         const selection = figma.currentPage.selection;
@@ -29010,6 +32527,9 @@ ${usageJsx}
               console.warn("Could not set documentationLink on:", target.name, linkErr);
             }
           }
+          if (target.type === "COMPONENT_SET" || target.type === "COMPONENT") {
+            await syncContainerHeaderFromSet(target);
+          }
           updatedCount++;
         } catch (err) {
           console.warn("Could not set description on:", target.name, err);
@@ -29063,6 +32583,7 @@ ${usageJsx}
                   console.warn("Could not set documentationLinks on batch comp:", e);
                 }
               }
+              await syncContainerHeaderFromSet(comp);
               savedCount++;
             }
           } catch (err) {
@@ -30151,7 +33672,7 @@ ${usageJsx}
     } else {
       try {
         const savedMode = await figma.clientStorage.getAsync("last_active_plugin_mode");
-        if (savedMode === "generator" || savedMode === "utilities" || savedMode === "master" || savedMode === "components") {
+        if (savedMode === "generator" || savedMode === "utilities" || savedMode === "master" || savedMode === "components" || savedMode === "mockup" || savedMode === "audit" || savedMode === "builder") {
           initialMode = normalizePluginTabMode(savedMode);
         }
       } catch (e) {

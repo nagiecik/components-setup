@@ -39,7 +39,9 @@
       "https://accounts.google.com",
       "https://oauth2.googleapis.com",
       "https://aistudio.google.com",
-      "https://api.groq.com"
+      "https://api.groq.com",
+      "https://fonts.googleapis.com",
+      "https://fonts.gstatic.com"
     ],
     "devAllowedDomains": [
       "http://localhost:3050",

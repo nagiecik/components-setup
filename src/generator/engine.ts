@@ -2883,6 +2883,7 @@ export async function buildFigmaNode(
 
     if (def.layoutMode && def.layoutMode !== 'NONE') {
       frame.layoutMode = def.layoutMode;
+      frame.strokesIncludedInLayout = false;
       if (def.primaryAxisSizingMode) frame.primaryAxisSizingMode = def.primaryAxisSizingMode;
       if (def.counterAxisSizingMode) frame.counterAxisSizingMode = def.counterAxisSizingMode;
       if (def.primaryAxisAlignItems) frame.primaryAxisAlignItems = def.primaryAxisAlignItems;
@@ -2946,6 +2947,10 @@ export async function buildFigmaNode(
 
     if (engine) {
       await engine.bindNodeVariables(frame, def);
+    }
+
+    if (frame.layoutMode !== 'NONE') {
+      frame.strokesIncludedInLayout = false;
     }
 
     node = frame;

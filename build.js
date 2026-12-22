@@ -2,6 +2,8 @@ const esbuild = require('esbuild');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { syncMamfButtonSpec } = require('./scripts/syncMamfButtonSpec');
+const { syncMamfUiSystem } = require('./scripts/syncMamfUiSystem');
 
 const isWatch = process.argv.includes('--watch');
 
@@ -42,6 +44,8 @@ const options = {
 if (isWatch) {
   esbuild.context(options).then(ctx => {
     try {
+      syncMamfButtonSpec();
+      syncMamfUiSystem();
       validateUiHtmlScripts();
     } catch (_) {}
     ctx.watch();
@@ -52,6 +56,8 @@ if (isWatch) {
   });
 } else {
   try {
+    syncMamfButtonSpec();
+    syncMamfUiSystem();
     validateUiHtmlScripts();
   } catch (_) {
     process.exit(1);

@@ -128,9 +128,9 @@ export async function detectTypographyFromDocument(): Promise<Record<string, any
         if (radiusBaseVar) {
           const radVal = radiusBaseVar.valuesByMode[modeId];
           if (radVal === 0) detected.radiusPreset = 'none';
-          else if (radVal === 8) detected.radiusPreset = 'compact';
-          else if (radVal === 12) detected.radiusPreset = 'default';
-          else if (radVal === 16) detected.radiusPreset = 'relaxed';
+          else if (radVal === 12) detected.radiusPreset = 'compact';
+          else if (radVal === 16) detected.radiusPreset = 'default';
+          else if (radVal === 20) detected.radiusPreset = 'relaxed';
           else if (radVal === 9999 || radVal === 24) detected.radiusPreset = 'full';
         }
 
@@ -169,9 +169,9 @@ export async function detectTypographyFromDocument(): Promise<Record<string, any
         const layoutBaseVar = findLocalVarByNormName(allLocalVars, metricsCol.id, "layout/base", "layout/regular");
         if (layoutBaseVar) {
           const gapVal = layoutBaseVar.valuesByMode[modeId];
-          if (gapVal === 8) detected.spacingPreset = 'compact';
-          else if (gapVal === 12) detected.spacingPreset = 'default';
-          else if (gapVal === 16) detected.spacingPreset = 'relaxed';
+          if (gapVal === 12) detected.spacingPreset = 'compact';
+          else if (gapVal === 16) detected.spacingPreset = 'default';
+          else if (gapVal === 20) detected.spacingPreset = 'relaxed';
         }
 
         // baseFontSize based on fontSize/body/large
@@ -226,14 +226,20 @@ export async function detectTypographyFromDocument(): Promise<Record<string, any
         'duoouterlandscape',
         'duoinnerportrait',
         'duoinnerlandscape',
-        'duoinnersquare'
+        'duoinnersquare',
+        'ipadlandscape',
+        'androidcompact',
+        'androidfold',
+        'androidfoldsquare',
+        'androidtabletlandscape',
+        'compactsmall'
       ]);
       const hasAppMode = layoutCol.modes.some(m => appModeNorms.has(normalizePathForMatch(m.name)));
       const hasAppVar = allLocalVars.some(
         v =>
           v.variableCollectionId === layoutCol.id &&
           !(v as any).removed &&
-          ['devicetype', 'display', 'orientation'].includes(normalizePathForMatch(v.name))
+          ['devicetype', 'display', 'orientation', 'layout/breakpoint', 'nav/variant', 'state/isduo'].includes(normalizePathForMatch(v.name))
       );
       detected.projectType = (hasAppMode || hasAppVar) ? 'app' : 'web';
 

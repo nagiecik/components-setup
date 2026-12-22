@@ -253,9 +253,22 @@ export function cleanRebuildComponentProperties(
 
         // Optional text visibility control (Show<TextName>) - strictly disabled by default in full auto,
         // unless already bound on the component or explicitly enabled!
+        // If the TEXT node is the sole child of a semantic wrapper FRAME (e.g. JSX tag frame <AlertTitle>),
+        // bind the visibility boolean to the wrapper FRAME so hiding it collapses the frame cleanly without leaving an empty gap.
+        const semanticTextWrapper =
+          textNode.parent &&
+          textNode.parent.type === 'FRAME' &&
+          textNode.parent !== variant &&
+          textNode.parent.children.length === 1
+            ? (textNode.parent as FrameNode)
+            : null;
+        const visibilityTargetNode: SceneNode = semanticTextWrapper || textNode;
+
         const hasExistingTextVisibilityBinding = Boolean(
-          textNode.componentPropertyReferences &&
-          (textNode.componentPropertyReferences as any).visible
+          (visibilityTargetNode.componentPropertyReferences &&
+            (visibilityTargetNode.componentPropertyReferences as any).visible) ||
+          (textNode.componentPropertyReferences &&
+            (textNode.componentPropertyReferences as any).visible)
         );
         const allowTextVisibility = options?.enableTextVisibility === true ||
           hasExistingTextVisibilityBinding ||
@@ -271,19 +284,19 @@ export function cleanRebuildComponentProperties(
               name: textBoolPropName,
               group: 3,
               type: 'BOOLEAN',
-              defaultValue: textNode.visible !== false,
-              representativeNode: textNode,
+              defaultValue: visibilityTargetNode.visible !== false,
+              representativeNode: visibilityTargetNode,
               bindings: []
             });
           }
 
           const textBoolDef = defsByGroup.group3.get(textBoolPropName)!;
           if (variant === primaryVariant) {
-            textBoolDef.representativeNode = textNode;
-            textBoolDef.defaultValue = textNode.visible !== false;
+            textBoolDef.representativeNode = visibilityTargetNode;
+            textBoolDef.defaultValue = visibilityTargetNode.visible !== false;
           }
-          if (!textBoolDef.bindings.some(b => b.node === textNode && b.refType === 'visible')) {
-            textBoolDef.bindings.push({ node: textNode, refType: 'visible' });
+          if (!textBoolDef.bindings.some(b => b.node === visibilityTargetNode && b.refType === 'visible')) {
+            textBoolDef.bindings.push({ node: visibilityTargetNode, refType: 'visible' });
           }
         }
       }
@@ -442,19 +455,25 @@ export function cleanRebuildComponentProperties(
     }
   }
 
-  if (options?.enableSlotExtract !== false) {
-    for (const variant of variants) {
-      const vSlots = findDirectSlotContainers(variant);
-      for (const sf of vSlots) {
-        sanitizeSlotFrame(sf, sf.parent);
-      }
-      if (vSlots.length === 1) {
-        vSlots[0].name = 'Slot';
-      } else if (vSlots.length > 1) {
-        vSlots.sort((a, b) => compareVisualSortScore(a, b, variant));
-        vSlots.forEach((s, idx) => {
-          s.name = idx === 0 ? 'Slot' : `Slot ${idx + 1}`;
-        });
+  const hasExistingNativeSlotsInHost = variants.some(v =>
+    findDirectSlotContainers(v).some(s => (s as any).type === 'SLOT')
+  );
+
+  if (options?.enableSlotExtract !== false || hasExistingNativeSlotsInHost) {
+    if (options?.enableSlotExtract !== false && !hasExistingNativeSlotsInHost) {
+      for (const variant of variants) {
+        const vSlots = findDirectSlotContainers(variant);
+        for (const sf of vSlots) {
+          sanitizeSlotFrame(sf, sf.parent);
+        }
+        if (vSlots.length === 1) {
+          vSlots[0].name = 'Slot';
+        } else if (vSlots.length > 1) {
+          vSlots.sort((a, b) => compareVisualSortScore(a, b, variant));
+          vSlots.forEach((s, idx) => {
+            s.name = idx === 0 ? 'Slot' : `Slot ${idx + 1}`;
+          });
+        }
       }
     }
 
@@ -466,11 +485,19 @@ export function cleanRebuildComponentProperties(
 
       const slotNameIndex = new Map<string, number>();
       for (const slotFrame of slots) {
-        sanitizeSlotFrame(slotFrame, slotFrame.parent);
-        const rawName = slotFrame.name.trim();
+        if (!hasExistingNativeSlotsInHost) {
+          sanitizeSlotFrame(slotFrame, slotFrame.parent);
+        }
+        const existingSlotRef = extractSlotPropertyRef(slotFrame, oldDefs);
+        const existingPropBase = existingSlotRef ? existingSlotRef.propKey.split('#')[0].trim() : '';
+        const rawName = (existingPropBase || slotFrame.name || '').trim();
         const baseSlotName = rawName || 'Slot';
         let propName = baseSlotName;
-        const countMatching = slots.filter(s => s.name.trim().toLowerCase() === baseSlotName.toLowerCase()).length;
+        const countMatching = slots.filter(s => {
+          const sRef = extractSlotPropertyRef(s, oldDefs);
+          const sName = (sRef ? sRef.propKey.split('#')[0].trim() : s.name || '').trim() || 'Slot';
+          return sName.toLowerCase() === baseSlotName.toLowerCase();
+        }).length;
         if (countMatching > 1) {
           const idx = (slotNameIndex.get(baseSlotName) || 0) + 1;
           slotNameIndex.set(baseSlotName, idx);
@@ -495,7 +522,7 @@ export function cleanRebuildComponentProperties(
           slotDef.bindings.push({ node: slotFrame, refType: 'slot' });
         }
 
-        if (options?.enableBoolean !== false) {
+        if (options?.enableSlotExtract !== false && !hasExistingNativeSlotsInHost && options?.enableBoolean !== false) {
           const slotBoolPropName = propName.startsWith('Show')
             ? propName
             : `Show${propName.charAt(0).toUpperCase() + propName.slice(1)}`;
@@ -771,12 +798,12 @@ export function cleanRebuildComponentProperties(
     keptExistingKeysInOrder.every((k, idx) => k === plannedExistingSequence[idx]);
   const canReconcileInPlace = isExistingRelativeOrderMatching && !hasNewOpBeforeExisting;
 
-  // PASS 2: Delete obsolete/duplicate properties (or all non-VARIANT properties when reordering is required
-  // because Figma's addComponentProperty always appends to the bottom and has no reorder API).
+  // PASS 2: Delete obsolete/duplicate properties (or non-VARIANT / non-SLOT properties when reordering is required).
+  // Never delete existing native SLOT properties because deleting a SLOT property breaks/reverts SlotNodes!
   if (!canReconcileInPlace) {
     for (const key of Object.keys(oldDefs)) {
       const d = oldDefs[key];
-      if (!d || d.type === 'VARIANT') continue;
+      if (!d || d.type === 'VARIANT' || (d.type as string) === 'SLOT') continue;
       detachReferencesToKey(key);
       try {
         propertyHost.deleteComponentProperty(key);
@@ -812,9 +839,17 @@ export function cleanRebuildComponentProperties(
     let newKey: string | null = null;
     let wasReusedExistingKey = false;
     const fallbackTextDefault = getDefaultTextPropertyValue(finalPropName);
+    const isIconTextLayer =
+      def.type === 'TEXT' &&
+      (finalPropName.trim().toLowerCase() === 'icon' ||
+        def.bindings.some(
+          (b) => b.node && (b.node as any).type === 'TEXT' && ((b.node as any).name || '').trim().toLowerCase() === 'icon'
+        ));
     const targetTextValue =
       def.type === 'TEXT'
-        ? (String(def.defaultValue || '').trim() ? String(def.defaultValue) : fallbackTextDefault)
+        ? (isIconTextLayer
+            ? 'help'
+            : (String(def.defaultValue || '').trim() ? String(def.defaultValue) : fallbackTextDefault))
         : finalPropName;
 
     try {
@@ -831,7 +866,7 @@ export function cleanRebuildComponentProperties(
         }
         if (def.type === 'TEXT' && propertyHost.editComponentProperty) {
           const curDef = safeGetComponentPropertyDefinitions(propertyHost)[newKey];
-          if (curDef && !String(curDef.defaultValue || '').trim()) {
+          if (curDef && (isIconTextLayer ? String(curDef.defaultValue || '') !== 'help' : !String(curDef.defaultValue || '').trim())) {
             try {
               propertyHost.editComponentProperty(newKey, { defaultValue: targetTextValue });
             } catch (_) {}

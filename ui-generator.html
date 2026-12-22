@@ -2,6 +2,9 @@
 <html>
 
 <head>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&display=swap" rel="stylesheet">
   <style>
     /* --- GŁÓWNY STYL (FIGMA UI3 / RAYCAST DARK) --- */
     * {
@@ -9,7 +12,7 @@
     }
 
     body {
-      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: 'Google Sans Flex', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       height: 100vh;
       display: flex;
       flex-direction: column;
@@ -41,6 +44,19 @@
       padding: 3px;
       width: 100%;
       box-sizing: border-box;
+    }
+
+    .mode-switcher-segmented.mode-switcher-grid-3x2 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+    }
+
+    .mode-switcher-segmented.mode-switcher-grid-3x2 .mode-switcher-btn {
+      padding: 6px 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .mode-switcher-btn {
@@ -1597,12 +1613,223 @@
       background: #0082e6;
     }
   </style>
+  <style id="mamf-ds-ui">
+    /* AUTO-SYNCED from mamf-any-frontend (design-system.css + Button.tsx + transitions.ts) on npm run build */
+    :root {
+      --ds-color-primary: #F04248;
+      --ds-color-primary-hover: #F04248;
+      --ds-color-primary-dark: #C0353A;
+      --ds-color-primary-disabled: #90282B;
+      --ds-color-on-primary-default: #300D0E;
+      --ds-color-on-primary-disabled: #F3686D;
+      --ds-color-surface: #181B1D;
+      --ds-color-surface-subtle: #3C454A;
+      --ds-color-surface-popout: #3C454A;
+      --ds-color-surface-disabled: #30373B;
+      --ds-color-on-surface: #E4E7E9;
+      --ds-color-on-surface-disabled: #606E76;
+      --ds-color-layer-lower: #181B1D;
+      --ds-color-layer-low: #3C454A;
+      --ds-color-layer-base: #3C454A;
+      --ds-color-layer-higher: #30373B;
+      --ds-color-outline-low: #485258;
+      --ds-color-outline-base: #606E76;
+      --ds-color-outline-high: #6C7B84;
+      --ds-color-error-default: #EA958A;
+      --ds-color-error-hover: #EA958A;
+      --ds-color-error-dark: #BB776E;
+      --ds-color-error-disabled: #8C5953;
+      --ds-color-on-error-default: #462D29;
+      --ds-color-on-error-disabled: #EEAAA1;
+      --ds-hover-bezier: cubic-bezier(0.25, 1, 0.5, 1);
+      --ds-hover-duration: 700ms;
+      --ds-radius-pill: 9999px;
+      --ds-radius-hover-xs: 8px;
+      --ds-radius-hover-sm: 12px;
+      --ds-radius-hover-base: 16px;
+    }
+
+    .ds-btn {
+      display: inline-flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: inherit;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      border-radius: var(--ds-radius-pill);
+      cursor: pointer;
+      outline: none;
+      text-decoration: none;
+      box-sizing: border-box;
+      transition: all var(--ds-hover-duration) var(--ds-hover-bezier);
+    }
+    .ds-btn:focus-visible {
+      outline: 2px solid var(--ds-color-primary);
+      outline-offset: 2px;
+    }
+    .ds-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+    .ds-btn:disabled {
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    /* Compact plugin-scale + DS sizes with Shape Morph on hover */
+    .ds-btn--xs {
+      height: 28px;
+      padding: 0 12px;
+      font-size: 11px;
+      gap: 6px;
+    }
+    .ds-btn--xs:hover:not(:disabled) {
+      border-radius: var(--ds-radius-hover-xs);
+    }
+    .ds-btn--sm {
+      height: 36px;
+      padding: 0 16px;
+      font-size: 12px;
+      gap: 8px;
+    }
+    .ds-btn--sm:hover:not(:disabled) {
+      border-radius: var(--ds-radius-hover-sm);
+    }
+    .ds-btn--base {
+      height: 44px;
+      padding: 0 20px;
+      font-size: 13px;
+      gap: 8px;
+    }
+    .ds-btn--base:hover:not(:disabled) {
+      border-radius: var(--ds-radius-hover-base);
+    }
+    .ds-btn--lg {
+      height: 52px;
+      padding: 0 28px;
+      font-size: 14px;
+      gap: 10px;
+    }
+    .ds-btn--lg:hover:not(:disabled) {
+      border-radius: var(--ds-radius-hover-base);
+    }
+    .ds-btn--full {
+      width: 100%;
+    }
+
+    .ds-btn--default {
+      background: var(--ds-color-primary);
+      color: var(--ds-color-on-primary-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--default:hover:not(:disabled) {
+      background: var(--ds-color-primary);
+      color: var(--ds-color-on-primary-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--default:active:not(:disabled) {
+      background: var(--ds-color-primary-dark);
+      color: var(--ds-color-on-primary-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--default:disabled {
+      background: var(--ds-color-primary-disabled);
+      color: var(--ds-color-on-primary-disabled);
+      border: 1px solid transparent;
+    }
+
+    .ds-btn--secondary {
+      background: var(--ds-color-surface-subtle);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--secondary:hover:not(:disabled) {
+      background: var(--ds-color-surface-subtle);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--secondary:active:not(:disabled) {
+      background: var(--ds-color-layer-higher);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--secondary:disabled {
+      background: var(--ds-color-surface-subtle);
+      color: var(--ds-color-on-surface-disabled);
+      border: 1px solid transparent;
+    }
+
+    .ds-btn--outline {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface);
+      border: 1px solid var(--ds-color-outline-base);
+    }
+    .ds-btn--outline:hover:not(:disabled) {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface);
+      border: 1px solid var(--ds-color-outline-base);
+    }
+    .ds-btn--outline:active:not(:disabled) {
+      background: var(--ds-color-layer-lower);
+      color: var(--ds-color-on-surface);
+      border: 1px solid var(--ds-color-outline-base);
+    }
+    .ds-btn--outline:disabled {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface-disabled);
+      border: 1px solid var(--ds-color-outline-lower);
+    }
+
+    .ds-btn--ghost {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--ghost:hover:not(:disabled) {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--ghost:active:not(:disabled) {
+      background: var(--ds-color-layer-base);
+      color: var(--ds-color-on-surface);
+      border: 1px solid transparent;
+    }
+    .ds-btn--ghost:disabled {
+      background: var(--ds-color-transparent);
+      color: var(--ds-color-on-surface-disabled);
+      border: 1px solid transparent;
+    }
+
+    .ds-btn--destructive {
+      background: var(--ds-color-error-default);
+      color: var(--ds-color-on-error-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--destructive:hover:not(:disabled) {
+      background: var(--ds-color-error-default);
+      color: var(--ds-color-on-error-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--destructive:active:not(:disabled) {
+      background: var(--ds-color-error-dark);
+      color: var(--ds-color-on-error-default);
+      border: 1px solid transparent;
+    }
+    .ds-btn--destructive:disabled {
+      background: var(--ds-color-error-disabled);
+      color: var(--ds-color-on-error-disabled);
+      border: 1px solid transparent;
+    }
+  </style>
 </head>
 
 <body>
-  <!-- Sticky Top Bar (5-tab switcher) -->
+  <!-- Sticky Top Bar (6-tab 3x2 grid switcher) -->
   <div class="launcher-top-bar">
-    <div class="mode-switcher-segmented">
+    <div class="mode-switcher-segmented mode-switcher-grid-3x2">
       <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'master' } }, '*')">
         Master Setup
       </button>
@@ -1617,6 +1844,9 @@
       </button>
       <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'audit' } }, '*')">
         Quality Audit
+      </button>
+      <button type="button" class="mode-switcher-btn" onclick="parent.postMessage({ pluginMessage: { type: 'switch-plugin-mode', mode: 'builder' } }, '*')">
+        Component Builder
       </button>
     </div>
     <div class="launcher-brand-row">
@@ -1661,6 +1891,24 @@
               <button type="button" class="segmented-btn" data-value="app">App</button>
             </div>
             <input type="hidden" id="project-type" value="web" />
+          </div>
+          <div id="app-mode-row" class="ds-param-header" style="display: none; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-subtle, rgba(255,255,255,0.08));">
+            <div class="ds-param-meta" style="min-width: 0;">
+              <span class="ds-param-title">App Implementation</span>
+              <span class="ds-param-desc" id="app-mode-desc">Native iOS/iPhone Duo &amp; Android Material 3 Toolbar schema (9 modes)</span>
+            </div>
+            <div class="segmented-control" id="app-mode-segmented" style="width: 210px; flex-shrink: 0;">
+              <button type="button" class="segmented-btn active" data-value="native">Native</button>
+              <button type="button" class="segmented-btn" data-value="flutter" title="Custom (Flutter) — Coming soon">Custom (Flutter)</button>
+            </div>
+            <input type="hidden" id="app-mode" value="native" />
+          </div>
+          <div id="app-native-shell-row" class="ds-param-header" style="display: none; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-subtle, rgba(255,255,255,0.08));">
+            <div class="ds-param-meta" style="min-width: 0;">
+              <span class="ds-param-title">App_Shell Skeleton</span>
+              <span class="ds-param-desc">Generates System Component Sets + App_Shell / Main &amp; App_Shell / Flow</span>
+            </div>
+            <button type="button" id="generate-app-shell-btn" class="ds-btn ds-btn--secondary ds-btn--xs" style="flex-shrink: 0;">Generate App_Shell Skeleton</button>
           </div>
         </div>
       </div>
@@ -2045,11 +2293,11 @@
     </button>
 
     <div class="footer-actions-grid">
-      <button id="create" class="cta-generate-btn">
+      <button id="create" class="ds-btn ds-btn--default ds-btn--sm ds-btn--full">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
         Generate System
       </button>
-      <button type="button" id="export-vars-btn" class="secondary-export-btn">
+      <button type="button" id="export-vars-btn" class="ds-btn ds-btn--outline ds-btn--sm ds-btn--full">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         Export Variables
       </button>
@@ -2337,7 +2585,7 @@
 
       <!-- Sliders Row (Eyedropper + Hue & Alpha Sliders) -->
       <div class="picker-sliders-row">
-        <button type="button" class="picker-eyedropper-btn" id="picker-eyedropper-btn" title="Pick color from screen">
+        <button type="button" class="picker-eyedropper-btn" id="picker-eyedropper-btn" title="Pick color from selected Figma layer (or screen)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M19 11l-8-8-8.5 8.5a2.12 2.12 0 0 0 0 3l2.5 2.5a2.12 2.12 0 0 0 3 0L16.5 8.5"/>
             <path d="M5 19l-3 3"/>
@@ -2364,19 +2612,19 @@
         <!-- Format Dropdown Trigger -->
         <div class="picker-format-dropdown-wrap">
           <button type="button" class="picker-format-btn" id="picker-format-btn">
-            <span id="picker-format-label">HSL</span>
+            <span id="picker-format-label">Hex</span>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </button>
           
           <!-- Dropdown Options Popup Menu -->
           <div class="picker-format-menu" id="picker-format-menu">
-            <div class="format-option" data-format="hex">Hex</div>
+            <div class="format-option active" data-format="hex">
+              <span class="check-icon">✓</span>
+              <span>Hex</span>
+            </div>
             <div class="format-option" data-format="rgb">RGB</div>
             <div class="format-option" data-format="css">CSS</div>
-            <div class="format-option active" data-format="hsl">
-              <span class="check-icon">✓</span>
-              <span>HSL</span>
-            </div>
+            <div class="format-option" data-format="hsl">HSL</div>
             <div class="format-option" data-format="hsb">HSB</div>
           </div>
         </div>
@@ -3051,7 +3299,7 @@
     // MODERN FIGMA COLOR PICKER SYSTEM
     // ==========================================
     let pickerColor = { h: 208, s: 0.07, v: 0.42, a: 1 };
-    let pickerFormat = 'hsl'; // 'hex' | 'rgb' | 'css' | 'hsl' | 'hsb'
+    let pickerFormat = 'hex'; // 'hex' | 'rgb' | 'css' | 'hsl' | 'hsb'
     let isDraggingSatVal = false;
     let isDraggingHue = false;
     let isDraggingAlpha = false;
@@ -3076,19 +3324,23 @@
     const pickerPreviewSwatch = document.getElementById("picker-preview-swatch");
     const pickerPreviewHex = document.getElementById("picker-preview-hex");
 
-    if (window.EyeDropper) {
+    if (pickerEyedropperBtn) {
       pickerEyedropperBtn.style.display = 'flex';
       pickerEyedropperBtn.onclick = async () => {
-        try {
-          const dropper = new EyeDropper();
-          const result = await dropper.open();
-          if (result && result.sRGBHex) {
-            setColorFromHex(result.sRGBHex, pickerColor.a);
+        if (window.EyeDropper) {
+          try {
+            const dropper = new EyeDropper();
+            const result = await dropper.open();
+            if (result && result.sRGBHex) {
+              setColorFromHex(result.sRGBHex, pickerColor.a);
+              return;
+            }
+          } catch (err) {
+            // Fall back to picking from selected Figma layer when sandbox blocks EyeDropper
           }
-        } catch (err) {}
+        }
+        parent.postMessage({ pluginMessage: { type: 'pick-color-from-selection' } }, '*');
       };
-    } else {
-      pickerEyedropperBtn.style.display = 'none';
     }
 
     function hsvToRgb(h, s, v) {
@@ -3631,15 +3883,33 @@
       });
     }
 
+    function updateAppModeUI() {
+      const isApp = document.getElementById("project-type")?.value === "app";
+      const appMode = document.getElementById("app-mode")?.value === "flutter" ? "flutter" : "native";
+      const appModeDesc = document.getElementById("app-mode-desc");
+      if (appModeDesc) {
+        appModeDesc.textContent = appMode === "flutter"
+          ? "Coming soon — uses Native layout schema until Flutter tokens are finalized"
+          : "Native iOS/iPhone Duo & Android Material 3 Toolbar schema (9 modes)";
+      }
+      const appNativeShellRow = document.getElementById("app-native-shell-row");
+      if (appNativeShellRow) {
+        appNativeShellRow.style.display = (isApp && appMode === "native") ? "flex" : "none";
+      }
+    }
+
     function updateProjectTypeUI(isUserToggle) {
       const val = document.getElementById("project-type")?.value === "app" ? "app" : "web";
       const isApp = val === "app";
       const descEl = document.getElementById("project-type-desc");
       if (descEl) {
         descEl.textContent = isApp
-          ? "Modes: Default, Duo Outer/Inner • Display, DeviceType, Orientation"
+          ? "9 adaptive mobile/foldable/tablet modes • Native Toolbar & SafeArea tokens"
           : "Layout modes: SM, MD, LG, XL, 2XL • Platform (Mobile, Tablet, Desktop)";
       }
+      const appModeRow = document.getElementById("app-mode-row");
+      if (appModeRow) appModeRow.style.display = isApp ? "flex" : "none";
+      updateAppModeUI();
       const phoneTitle = document.getElementById("sm-phone-model-title");
       const phoneDesc = document.getElementById("sm-phone-model-desc");
       if (phoneTitle) phoneTitle.textContent = isApp ? "Layout Default (Mobile Phone)" : "Layout SM (Mobile Phone)";
@@ -3653,7 +3923,7 @@
       if (marginsInputsWrap) marginsInputsWrap.style.display = isApp ? "none" : "";
       if (marginsHint) {
         marginsHint.textContent = isApp
-          ? "App mode uses a fixed 16px margin across all layout modes."
+          ? "App mode uses adaptive per-device margins (16 / 20 / 24) across all 9 modes."
           : "Breakpoint margins: enter custom values for LG and 2XL or leave empty to compute proportionally from XL.";
       }
       if (typeof renderAllCustomLayoutSizes === "function") {
@@ -3662,6 +3932,25 @@
     }
 
     initSegmentedControl("project-type-segmented", "project-type", () => updateProjectTypeUI(true));
+    initSegmentedControl("app-mode-segmented", "app-mode", () => updateAppModeUI());
+    const generateAppShellBtn = document.getElementById("generate-app-shell-btn");
+    if (generateAppShellBtn) {
+      generateAppShellBtn.addEventListener("click", () => {
+        const projectType = document.getElementById("project-type")?.value === "app" ? "app" : "web";
+        const appMode = document.getElementById("app-mode")?.value === "flutter" ? "flutter" : "native";
+        if (projectType !== "app" || appMode !== "native") return;
+        parent.postMessage(
+          {
+            pluginMessage: {
+              type: "generate-app-shell",
+              target: "app",
+              appMode: "native"
+            }
+          },
+          "*"
+        );
+      });
+    }
     initSegmentedControl("material-icons-family-segmented", "material-icons-family");
     initSegmentedControl("material-icons-fill-segmented", "material-icons-fill");
 
@@ -3769,6 +4058,7 @@
       const materialIconsWeight = document.getElementById("material-icons-weight") ? (parseInt(document.getElementById("material-icons-weight").value, 10) || 400) : 400;
       const smPhoneModel = document.getElementById("sm-phone-model") ? document.getElementById("sm-phone-model").value : "393x852";
       const projectType = document.getElementById("project-type")?.value === "app" ? "app" : "web";
+      const appMode = document.getElementById("app-mode")?.value === "flutter" ? "flutter" : "native";
 
       const includeSecondaryFont = document.getElementById("include-secondary-font")
         ? document.getElementById("include-secondary-font").checked
@@ -3816,6 +4106,7 @@
             layoutMargin2xl,
             smPhoneModel,
             projectType,
+            appMode,
             customLayoutSizes: customLayoutSizesPayload,
             customColors: customColorsPayload,
             customGradients: customGradientsPayload,
@@ -4082,6 +4373,11 @@
       const msg = event.data.pluginMessage;
       if (!msg) return;
 
+      if (msg.type === "picked-color-from-selection" && msg.hex) {
+        setColorFromHex(msg.hex, typeof msg.opacity === 'number' ? msg.opacity : pickerColor.a);
+        return;
+      }
+
       if (msg.type === "export-variables-result") {
         const isAutoSync = Boolean(msg.autoSync);
 
@@ -4243,7 +4539,9 @@
         }
 
         const loadedProjectType = msg.projectType === "app" ? "app" : "web";
+        const loadedAppMode = msg.appMode === "flutter" ? "flutter" : "native";
         setSegmentedValue("project-type-segmented", "project-type", loadedProjectType);
+        setSegmentedValue("app-mode-segmented", "app-mode", loadedAppMode);
         updateProjectTypeUI();
 
         if (msg.customLayoutSizes && Array.isArray(msg.customLayoutSizes)) {

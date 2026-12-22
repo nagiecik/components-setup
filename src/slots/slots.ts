@@ -691,9 +691,10 @@ export function consolidateRepeatingInstancesIntoSlot(
     const existingSlots = ((parent as any).children || []).filter(
       (c: SceneNode) => isSlotContainer(c) && (c.type === 'FRAME' || (c as any).type === 'SLOT')
     ) as FrameNode[];
+    const hasExistingNativeSlot = existingSlots.some((s: any) => s.type === 'SLOT');
 
     // Only treat loose sibling instances as needing unpack if they belong to the SAME component family
-    // as instances already inside an existing slot (ignore unrelated siblings like ProgressIndicator/Bar!)
+    // as instances already inside an existing non-native slot frame; NEVER unpack or overwrite native SlotNodes!
     const slotInstanceFamilies = new Set<string>();
     for (const s of existingSlots) {
       if ('children' in s && Array.isArray(s.children)) {
@@ -704,7 +705,7 @@ export function consolidateRepeatingInstancesIntoSlot(
         }
       }
     }
-    const hasLooseMatchingInstances = ((parent as any).children || []).some(
+    const hasLooseMatchingInstances = !hasExistingNativeSlot && ((parent as any).children || []).some(
       (c: SceneNode) =>
         c.type === 'INSTANCE' &&
         !isSlotContainer(c) &&
@@ -715,7 +716,15 @@ export function consolidateRepeatingInstancesIntoSlot(
     let preservedSlotSpacing: number | null = null;
 
     if (existingSlots.length > 0) {
-      if (hasLooseMatchingInstances) {
+      if (hasExistingNativeSlot) {
+        // Author already configured native SlotNode(s) on this variant — preserve them completely untouched!
+        for (const s of existingSlots) {
+          if ((s as any).type === 'SLOT' && !slotFrames.includes(s)) {
+            slotFrames.push(s);
+          }
+        }
+        continue;
+      } else if (hasLooseMatchingInstances) {
         // Unpack incomplete slot containers so loose matching sibling instances can be regrouped cleanly
         for (const oldSlot of existingSlots) {
           if (!preservedSlotLayoutMode && 'layoutMode' in oldSlot && (oldSlot.layoutMode === 'HORIZONTAL' || oldSlot.layoutMode === 'VERTICAL')) {

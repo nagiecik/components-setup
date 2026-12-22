@@ -10,7 +10,6 @@ import {
   findLocalVarByNormName,
   migrateFallbackColorVariables,
   migrateHighlightVariables,
-  migrateLegacyMinMaxVariables,
   updateExistingCollectionModes
 } from '../variables/variableHelpers';
 import {
@@ -24,6 +23,11 @@ import {
   capitalize,
   normalizePathForMatch
 } from '../utils/strings';
+import {
+  getAppLayoutSchema,
+  type AppImplementationMode
+} from './layout/appFlutter';
+import { ensurePresentationCollection } from './layout/generateAppShell';
 import {
   hexToRgb,
   rgbToHex,
@@ -70,6 +74,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       layoutMargin2xl,
       smPhoneModel,
       projectType: msgProjectType,
+      appMode: msgAppMode,
       customLayoutSizes,
       customGradients,
       customColors,
@@ -81,6 +86,8 @@ export async function handleCreatePalette(msg: any): Promise<void> {
     const includeMaterialIcons = msgIncludeMaterialIcons !== undefined ? !!msgIncludeMaterialIcons : true;
     const projectType: 'web' | 'app' = msgProjectType === 'app' ? 'app' : 'web';
     const isAppProject = projectType === 'app';
+    const appMode: AppImplementationMode = msgAppMode === 'flutter' ? 'flutter' : 'native';
+    const appLayoutSchema = getAppLayoutSchema(appMode);
     const materialIconsFamily = msgMaterialIconsFamily || "Material Symbols Rounded";
     const materialIconsFill = msgMaterialIconsFill !== undefined ? (parseInt(msgMaterialIconsFill, 10) || 0) : 0;
     const materialIconsWeight = msgMaterialIconsWeight !== undefined ? (parseInt(msgMaterialIconsWeight, 10) || 400) : 400;
@@ -201,6 +208,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       await figma.clientStorage.setAsync('pluginLayoutMargin2xl', layoutMargin2xl);
       await figma.clientStorage.setAsync('pluginSmPhoneModel', smPhoneModel || '393x852');
       await figma.clientStorage.setAsync('pluginProjectType', projectType);
+      await figma.clientStorage.setAsync('pluginAppMode', appMode);
       // Do not persist custom layout sizes globally across files; remove any legacy entry.
       try {
         await figma.clientStorage.deleteAsync('pluginCustomLayoutSizes');
@@ -325,11 +333,43 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       }
 
       // ==========================================
+      // KROK 0: Pre-create variable collections in canonical order (for clean new Figma files)
+      // ==========================================
+      const collections = await figma.variables.getLocalVariableCollectionsAsync();
+      updateExistingCollectionModes(collections);
+
+      const canonicalCollectionOrder = [
+        'Metrics',
+        'Schemes',
+        'Layout',
+        'Accessibility',
+        '_Palettes',
+        '_PaletteControls',
+        '_StatesControls',
+        '_ShadesControls',
+        '_SchemesControls',
+        '_BlursControls',
+        '_GlassControls',
+        '_TypographyControls',
+        '_MaterialIconsControls',
+      ];
+      for (const colName of canonicalCollectionOrder) {
+        const lowerTarget = colName.toLowerCase();
+        const bareTarget = lowerTarget.replace(/^_/, '');
+        const existing = collections.find((c) => {
+          const lower = c.name.toLowerCase();
+          return lower === lowerTarget || lower === bareTarget;
+        });
+        if (!existing) {
+          const created = figma.variables.createVariableCollection(colName);
+          collections.push(created);
+        }
+      }
+
+      // ==========================================
       // KROK 1: Generowanie _Palettes (Primitives + Shades)
       // ==========================================
       const paletteCollectionName = "_Palettes";
-      const collections = await figma.variables.getLocalVariableCollectionsAsync();
-      updateExistingCollectionModes(collections);
 
       let paletteCollection = collections.find(c => c.name === paletteCollectionName || c.name === "_palettes" || c.name === "palettes" || c.name === "Palettes");
       if (paletteCollection) {
@@ -1603,9 +1643,9 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         },
         radiusBase: {
           none: { default: 0 },
-          compact: { default: 8 },
-          default: { default: 12 },
-          relaxed: { default: 16 },
+          compact: { default: 12 },
+          default: { default: 16 },
+          relaxed: { default: 20 },
           full: { default: 9999 }
         },
         get radiusRegular() { return this.radiusBase; },
@@ -1618,21 +1658,21 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         },
         radiusHoverExtraSmall: {
           none: { default: 0 },
-          compact: { default: 1 },
-          default: { default: 2 },
-          relaxed: { default: 4 },
-          full: { default: 8 }
-        },
-        radiusHoverSmall: {
-          none: { default: 0 },
           compact: { default: 2 },
           default: { default: 4 },
           relaxed: { default: 8 },
           full: { default: 12 }
         },
-        radiusHoverBase: {
+        radiusHoverSmall: {
           none: { default: 0 },
           compact: { default: 4 },
+          default: { default: 6 },
+          relaxed: { default: 10 },
+          full: { default: 14 }
+        },
+        radiusHoverBase: {
+          none: { default: 0 },
+          compact: { default: 6 },
           default: { default: 8 },
           relaxed: { default: 12 },
           full: { default: 16 }
@@ -1640,9 +1680,9 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         radiusHoverLarge: {
           none: { default: 0 },
           compact: { default: 8 },
-          default: { default: 12 },
-          relaxed: { default: 16 },
-          full: { default: 24 }
+          default: { default: 10 },
+          relaxed: { default: 14 },
+          full: { default: 18 }
         },
         radiusContainerPico: {
           none: { default: 0 },
@@ -1793,86 +1833,91 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           default: { default: 8 },
           relaxed: { default: 12 }
         },
-        layoutBase: {
+        layoutSemiSmall: {
           compact: { default: 8 },
           default: { default: 12 },
           relaxed: { default: 16 }
         },
-        get layoutRegular() { return this.layoutBase; },
-        layoutMedium: {
+        layoutBase: {
           compact: { default: 12 },
           default: { default: 16 },
           relaxed: { default: 20 }
         },
-        layoutSemiLarge: {
+        get layoutRegular() { return this.layoutBase; },
+        layoutMedium: {
           compact: { default: 16 },
           default: { default: 20 },
           relaxed: { default: 24 }
         },
-        layoutLarge: {
+        layoutSemiLarge: {
           compact: { default: 20 },
           default: { default: 24 },
           relaxed: { default: 32 }
         },
-        layoutExtraLarge: {
+        layoutLarge: {
           compact: { default: 24 },
           default: { default: 32 },
           relaxed: { default: 40 }
         },
-        layoutHuge: {
+        layoutExtraLarge: {
           compact: { default: 32 },
           default: { default: 40 },
           relaxed: { default: 48 }
         },
-        layoutExtraHuge: {
+        layoutHuge: {
           compact: { default: 40 },
           default: { default: 48 },
           relaxed: { default: 56 }
         },
-        layoutMassive: {
+        layoutExtraHuge: {
           compact: { default: 48 },
           default: { default: 56 },
           relaxed: { default: 64 }
         },
-        layoutGigantic: {
+        layoutMassive: {
           compact: { default: 56 },
           default: { default: 64 },
           relaxed: { default: 72 }
         },
-        layoutColossal: {
+        layoutGigantic: {
           compact: { default: 64 },
           default: { default: 72 },
           relaxed: { default: 80 }
         },
-        layoutTitanic: {
+        layoutColossal: {
           compact: { default: 72 },
           default: { default: 80 },
           relaxed: { default: 88 }
         },
-        layoutMonumental: {
+        layoutTitanic: {
           compact: { default: 80 },
           default: { default: 88 },
           relaxed: { default: 96 }
         },
-        layoutGargantuan: {
+        layoutMonumental: {
           compact: { default: 88 },
           default: { default: 96 },
           relaxed: { default: 104 }
         },
-        layoutStellar: {
+        layoutGargantuan: {
           compact: { default: 96 },
           default: { default: 104 },
           relaxed: { default: 112 }
         },
-        layoutAstronomical: {
+        layoutStellar: {
           compact: { default: 104 },
           default: { default: 112 },
           relaxed: { default: 120 }
         },
-        layoutCosmic: {
+        layoutAstronomical: {
           compact: { default: 112 },
           default: { default: 120 },
           relaxed: { default: 128 }
+        },
+        layoutCosmic: {
+          compact: { default: 120 },
+          default: { default: 128 },
+          relaxed: { default: 136 }
         },
         border: {
           thin: { default: 1 },
@@ -1883,6 +1928,31 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           compact: { default: 14 },
           default: { default: 14 },
           relaxed: { default: 16 }
+        },
+        sizeBase: {
+          compact: { default: 44 },
+          default: { default: 44 },
+          relaxed: { default: 48 }
+        },
+        sizeMedium: {
+          compact: { default: 44 },
+          default: { default: 48 },
+          relaxed: { default: 52 }
+        },
+        sizeLarge: {
+          compact: { default: 48 },
+          default: { default: 52 },
+          relaxed: { default: 56 }
+        },
+        sizeExtraLarge: {
+          compact: { default: 52 },
+          default: { default: 56 },
+          relaxed: { default: 64 }
+        },
+        sizeHuge: {
+          compact: { default: 56 },
+          default: { default: 64 },
+          relaxed: { default: 72 }
         }
       };
 
@@ -1968,6 +2038,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'layout/pico', scope: ['GAP'], values: presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default },
         { name: 'layout/extraSmall', scope: ['GAP'], values: presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default },
         { name: 'layout/small', scope: ['GAP'], values: presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default },
+        { name: 'layout/semiSmall', scope: ['GAP'], values: presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default },
         { name: 'layout/base', oldName: 'layout/regular', scope: ['GAP'], values: presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default },
         { name: 'layout/medium', scope: ['GAP'], values: presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default },
         { name: 'layout/semiLarge', scope: ['GAP'], values: presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default },
@@ -1989,6 +2060,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'layout/_negative/pico', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default) },
         { name: 'layout/_negative/extraSmall', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default) },
         { name: 'layout/_negative/small', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default) },
+        { name: 'layout/_negative/semiSmall', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default) },
         { name: 'layout/_negative/base', oldName: 'layout/_negative/regular', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default) },
         { name: 'layout/_negative/medium', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default) },
         { name: 'layout/_negative/semiLarge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default) },
@@ -2006,6 +2078,13 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'layout/_negative/astronomical', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default) },
         { name: 'layout/_negative/cosmic', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default) },
 
+        // --- Element & Control Sizes (WIDTH_HEIGHT, WCAG-safe ergonomic scaling: Compact Base >= 44px) ---
+        { name: 'size/base', scope: ['WIDTH_HEIGHT'], description: 'Base interactive control size (WCAG 44px floor on Compact/Default, 48px Relaxed).', values: presetConfigs.sizeBase[gapPreset] || presetConfigs.sizeBase.default },
+        { name: 'size/medium', scope: ['WIDTH_HEIGHT'], description: 'Medium interactive control size (standard buttons, inputs, list rows).', values: presetConfigs.sizeMedium[gapPreset] || presetConfigs.sizeMedium.default },
+        { name: 'size/large', scope: ['WIDTH_HEIGHT'], description: 'Large interactive control size (prominent CTAs, large inputs).', values: presetConfigs.sizeLarge[gapPreset] || presetConfigs.sizeLarge.default },
+        { name: 'size/extraLarge', scope: ['WIDTH_HEIGHT'], description: 'Extra-large interactive control size (hero CTAs, large action tiles).', values: presetConfigs.sizeExtraLarge[gapPreset] || presetConfigs.sizeExtraLarge.default },
+        { name: 'size/huge', oldName: 'constant/64', scope: ['WIDTH_HEIGHT'], description: 'Huge interactive control size (oversized hero actions, featured tiles).', values: presetConfigs.sizeHuge[gapPreset] || presetConfigs.sizeHuge.default },
+
         // --- Stałe pomocnicze (Constants) --- (0 is plain unbound 0 — never generate constant/none or constant/0)
         { name: 'constant/full', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 9999 } },
         { name: 'constant/1', oldName: 'constant/one', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 1 } },
@@ -2015,8 +2094,12 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'constant/6', oldName: 'constant/six', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 6 } },
         { name: 'constant/8', oldName: 'constant/eight', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 8 } },
         { name: 'constant/16', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 16 } },
+        { name: 'constant/20', oldName: 'size/nano', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 20 } },
         { name: 'constant/24', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 24 } },
-        { name: 'constant/32', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 32 } }
+        { name: 'constant/28', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 28 } },
+        { name: 'constant/32', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 32 } },
+        { name: 'constant/36', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 36 } },
+        { name: 'constant/40', oldName: 'size/small', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 40 } }
       ];
 
       let constantNoneVar = null;
@@ -2041,6 +2124,51 @@ export async function handleCreatePalette(msg: any): Promise<void> {
 
         if (mModeIds.default) smartSetValueForMode(semVar, mModeIds.default, item.values.default);
         trackVariable(metricsCol.id, pascalName);
+      }
+
+      // Preserve existing bindings when migrating deprecated Size/* variables into existing Constant/* variables
+      const deprecatedSizeToConstant: Record<string, string> = {
+        'Size/Pico': 'Constant/16',
+        'Size/Nano': 'Constant/20',
+        'Size/Micro': 'Constant/24',
+        'Size/ExtraSmall': 'Constant/32',
+        'Size/Small': 'Constant/40',
+      };
+      const metricsVarsSnapshot = (await figma.variables.getLocalVariablesAsync()).filter(
+        (v) => v.variableCollectionId === metricsCol.id && !(v as any).removed
+      );
+      const idRedirectMap = new Map<string, Variable>();
+      for (const [oldSizeName, targetConstName] of Object.entries(deprecatedSizeToConstant)) {
+        const oldVar = metricsVarsSnapshot.find((v) => v.name === oldSizeName);
+        const targetVar = metricsVarsByName.get(targetConstName);
+        if (oldVar && targetVar && oldVar.id !== targetVar.id) {
+          idRedirectMap.set(oldVar.id, targetVar);
+        }
+      }
+      if (idRedirectMap.size > 0) {
+        try {
+          await figma.loadAllPagesAsync();
+          for (const page of figma.root.children) {
+            const boundNodes = page.findAll((n: any) => n && n.boundVariables && typeof n.setBoundVariable === 'function');
+            for (const node of boundNodes) {
+              const bv = (node as any).boundVariables as Record<string, any>;
+              for (const [field, binding] of Object.entries(bv)) {
+                if (binding && typeof binding === 'object' && !Array.isArray(binding) && binding.id) {
+                  const replacement = idRedirectMap.get(binding.id);
+                  if (replacement) {
+                    try {
+                      (node as any).setBoundVariable(field, replacement);
+                    } catch (_e) {
+                      // Ignore unsupported field rebind
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } catch (migrateErr) {
+          console.warn('Size->Constant binding migration warning:', migrateErr);
+        }
       }
 
       // ==========================================
@@ -2382,6 +2510,48 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         }
       }
 
+      // Native iPhone Duo Scroll Edge Gradient Paint Styles (App -> Native only)
+      if (isAppProject && appMode === 'native') {
+        const duoScrollEdgeDesc =
+          'iPhone Duo trailing vertical bar (84pt) Scroll Edge Effect — horizontal 0%→90% fade for carousels passing under the status bar. Pair with Progressive Background Blur (0 → 16).';
+        const duoScrollEdgeDefs: Array<{ name: string; rgb: { r: number; g: number; b: number } }> = [
+          { name: 'Native/ScrollEdge/DuoTrailing/Light', rgb: { r: 1, g: 1, b: 1 } },
+          { name: 'Native/ScrollEdge/DuoTrailing/Dark', rgb: { r: 0, g: 0, b: 0 } }
+        ];
+
+        for (const def of duoScrollEdgeDefs) {
+          const targetNorm = normalizePathForMatch(def.name);
+          let paintStyle = localPaintStyles.find(
+            s => s.name === def.name || normalizePathForMatch(s.name) === targetNorm
+          );
+          if (!paintStyle) {
+            paintStyle = figma.createPaintStyle();
+            paintStyle.name = def.name;
+            localPaintStyles.push(paintStyle);
+          } else if (paintStyle.name !== def.name) {
+            paintStyle.name = def.name;
+          }
+
+          if (paintStyle.description !== duoScrollEdgeDesc) {
+            paintStyle.description = duoScrollEdgeDesc;
+          }
+
+          const newPaints = [{
+            type: 'GRADIENT_LINEAR',
+            gradientTransform: [[1, 0, 0], [0, 1, 0]] as Transform,
+            gradientStops: [
+              { position: 0, color: { r: def.rgb.r, g: def.rgb.g, b: def.rgb.b, a: 0 } },
+              { position: 0.65, color: { r: def.rgb.r, g: def.rgb.g, b: def.rgb.b, a: 0.9 } },
+              { position: 1, color: { r: def.rgb.r, g: def.rgb.g, b: def.rgb.b, a: 0.9 } }
+            ]
+          }];
+
+          if (!arePaintsEqual(paintStyle.paints, newPaints)) {
+            paintStyle.paints = newPaints as unknown as readonly Paint[];
+          }
+        }
+      }
+
       // ==========================================
       // KROK 9: Generowanie Stylów Cieni (EFFECT STYLES)
       // ==========================================
@@ -2574,14 +2744,14 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       const glassControlsMap = new Map();
 
       const glassLevels = [
-        { name: 'lowest', frost: 8, ref: 'px10', depth: 'px5', disp: 'px10', splay: 'none', lightAngle: 'minusPx45', lightOpacity: 'px80', oldNames: ['glassLowest'] },
-        { name: 'lower', frost: 9, ref: 'px15', depth: 'px8', disp: 'px15', splay: 'hairline', lightAngle: 'minusPx45', lightOpacity: 'px80', oldNames: ['glassLower'] },
-        { name: 'low', frost: 10, ref: 'px20', depth: 'px10', disp: 'px20', splay: 'hairline', lightAngle: 'minusPx45', lightOpacity: 'px80', oldNames: ['glassLow'] },
-        { name: 'base', frost: 12, ref: 'px40', depth: 'px20', disp: 'px30', splay: 'px2', lightAngle: 'minusPx45', lightOpacity: 'px80', oldNames: ['glassBase'] },
-        { name: 'high', frost: 14, ref: 'px60', depth: 'px30', disp: 'px40', splay: 'px3', lightAngle: 'minusPx45', lightOpacity: 'px80', oldNames: ['glassHigh'] },
-        { name: 'higher', frost: 16, ref: 'px80', depth: 'px40', disp: 'px50', splay: 'px4', lightAngle: 'minusPx45', lightOpacity: 'px80', oldNames: ['glassHigher'] },
-        { name: 'highest', frost: 18, ref: 'px100', depth: 'px50', disp: 'px60', splay: 'px5', lightAngle: 'minusPx45', lightOpacity: 'px80', oldNames: ['glassHighest'] },
-        { name: 'max', frost: 24, ref: 'px120', depth: 'px60', disp: 'px80', splay: 'px8', lightAngle: 'minusPx45', lightOpacity: 'px80', oldNames: ['glassMax'] }
+        { name: 'lowest', frost: 8, ref: 'px10', depth: 'px5', disp: 'px10', splay: 'none', lightAngle: 'minusPx45', lightOpacity: 'px40', oldNames: ['glassLowest'] },
+        { name: 'lower', frost: 9, ref: 'px15', depth: 'px8', disp: 'px15', splay: 'hairline', lightAngle: 'minusPx45', lightOpacity: 'px40', oldNames: ['glassLower'] },
+        { name: 'low', frost: 10, ref: 'px20', depth: 'px10', disp: 'px20', splay: 'hairline', lightAngle: 'minusPx45', lightOpacity: 'px40', oldNames: ['glassLow'] },
+        { name: 'base', frost: 12, ref: 'px40', depth: 'px20', disp: 'px30', splay: 'px2', lightAngle: 'minusPx45', lightOpacity: 'px40', oldNames: ['glassBase'] },
+        { name: 'high', frost: 14, ref: 'px60', depth: 'px30', disp: 'px40', splay: 'px3', lightAngle: 'minusPx45', lightOpacity: 'px40', oldNames: ['glassHigh'] },
+        { name: 'higher', frost: 16, ref: 'px80', depth: 'px40', disp: 'px50', splay: 'px4', lightAngle: 'minusPx45', lightOpacity: 'px40', oldNames: ['glassHigher'] },
+        { name: 'highest', frost: 18, ref: 'px100', depth: 'px50', disp: 'px60', splay: 'px5', lightAngle: 'minusPx45', lightOpacity: 'px40', oldNames: ['glassHighest'] },
+        { name: 'max', frost: 24, ref: 'px120', depth: 'px60', disp: 'px80', splay: 'px8', lightAngle: 'minusPx45', lightOpacity: 'px40', oldNames: ['glassMax'] }
       ];
 
       for (const glass of glassLevels) {
@@ -2674,11 +2844,20 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       // ==========================================
       // KROK 10: Generowanie Stylów Blur & Glass (EFFECT STYLES)
       // ==========================================
-      const blurTypes = [
+      const blurTypes: Array<{
+        prefix: string;
+        rawPrefix: string;
+        type: 'LAYER_BLUR' | 'BACKGROUND_BLUR';
+        isProgressive: boolean;
+        isReverse: boolean;
+        direction?: 'vertical' | 'left' | 'right';
+      }> = [
         { prefix: 'Blurs/Layer', rawPrefix: 'blurs/layer', type: 'LAYER_BLUR', isProgressive: false, isReverse: false },
         { prefix: 'Blurs/Background', rawPrefix: 'blurs/background', type: 'BACKGROUND_BLUR', isProgressive: false, isReverse: false },
-        { prefix: 'Blurs/Progressive', rawPrefix: 'blurs/progressive', type: 'BACKGROUND_BLUR', isProgressive: true, isReverse: false },
-        { prefix: 'Blurs/Progressive/Reverse', rawPrefix: 'blurs/progressive/reverse', type: 'BACKGROUND_BLUR', isProgressive: true, isReverse: true }
+        { prefix: 'Blurs/Progressive', rawPrefix: 'blurs/progressive', type: 'BACKGROUND_BLUR', isProgressive: true, isReverse: false, direction: 'vertical' },
+        { prefix: 'Blurs/Progressive/Reverse', rawPrefix: 'blurs/progressive/reverse', type: 'BACKGROUND_BLUR', isProgressive: true, isReverse: true, direction: 'vertical' },
+        { prefix: 'Blurs/Progressive/Left', rawPrefix: 'blurs/progressive/left', type: 'BACKGROUND_BLUR', isProgressive: true, isReverse: false, direction: 'left' },
+        { prefix: 'Blurs/Progressive/Right', rawPrefix: 'blurs/progressive/right', type: 'BACKGROUND_BLUR', isProgressive: true, isReverse: false, direction: 'right' }
       ];
 
       for (const bType of blurTypes) {
@@ -2693,12 +2872,12 @@ export async function handleCreatePalette(msg: any): Promise<void> {
             normalizePathForMatch(s.name) === targetNorm ||
             normalizePathForMatch(s.name) === normalizePathForMatch(`${bType.rawPrefix}/${rawCleanLevel}`) ||
             normalizePathForMatch(s.name) === normalizePathForMatch(`${bType.rawPrefix}/${conf.level}`) ||
-            (bType.isProgressive && !bType.isReverse && (
+            (bType.isProgressive && !bType.isReverse && bType.direction === 'vertical' && (
               normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/background/progressive/${rawCleanLevel}`) ||
               normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/backgroundprogressive/${rawCleanLevel}`) ||
               normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressive/background/${rawCleanLevel}`)
             )) ||
-            (bType.isProgressive && bType.isReverse && (
+            (bType.isProgressive && bType.isReverse && bType.direction === 'vertical' && (
               normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressive/reverse/${rawCleanLevel}`) ||
               normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressivereverse/${rawCleanLevel}`) ||
               normalizePathForMatch(s.name) === normalizePathForMatch(`blurs/progressive reverse/${rawCleanLevel}`) ||
@@ -2716,9 +2895,13 @@ export async function handleCreatePalette(msg: any): Promise<void> {
             effectStyle.name = styleName;
           }
           const blurDesc = bType.isProgressive
-            ? (bType.isReverse
-                ? `Semantic progressive reverse background blur effect style: ${styleName} (${conf.blurValue}px to 0px)`
-                : `Semantic progressive background blur effect style: ${styleName} (0px to ${conf.blurValue}px)`)
+            ? (bType.direction === 'left'
+                ? `Semantic progressive horizontal background blur effect style: ${styleName} (0px right to ${conf.blurValue}px left)`
+                : bType.direction === 'right'
+                  ? `Semantic progressive horizontal background blur effect style: ${styleName} (0px left to ${conf.blurValue}px right)`
+                  : bType.isReverse
+                    ? `Semantic progressive reverse background blur effect style: ${styleName} (${conf.blurValue}px to 0px)`
+                    : `Semantic progressive background blur effect style: ${styleName} (0px to ${conf.blurValue}px)`)
             : `Semantic generic blur effect style: ${styleName}`;
           if (effectStyle.description !== blurDesc) effectStyle.description = blurDesc;
 
@@ -2730,8 +2913,16 @@ export async function handleCreatePalette(msg: any): Promise<void> {
 
           if (bType.isProgressive) {
             baseEffect.blurType = 'PROGRESSIVE';
-            baseEffect.startOffset = { x: 0, y: 0 };
-            baseEffect.endOffset = { x: 0, y: 1 };
+            if (bType.direction === 'left') {
+              baseEffect.startOffset = { x: 1, y: 0.5 };
+              baseEffect.endOffset = { x: 0, y: 0.5 };
+            } else if (bType.direction === 'right') {
+              baseEffect.startOffset = { x: 0, y: 0.5 };
+              baseEffect.endOffset = { x: 1, y: 0.5 };
+            } else {
+              baseEffect.startOffset = { x: 0, y: 0 };
+              baseEffect.endOffset = { x: 0, y: 1 };
+            }
 
             if (bType.isReverse) {
               baseEffect.startRadius = conf.blurValue;
@@ -3482,18 +3673,24 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         layoutCollection = figma.variables.createVariableCollection(layoutColName);
       }
 
+      if (isAppProject) {
+        // Remove obsolete app modes before syncing so ensureCollectionModes doesn't repurpose them
+        const obsoleteAppModes = new Set(appLayoutSchema.obsoleteModes);
+        for (const mode of [...(layoutCollection.modes || [])]) {
+          if (layoutCollection.modes.length <= 1) break;
+          if (obsoleteAppModes.has(normalizePathForMatch(mode.name))) {
+            try {
+              layoutCollection.removeMode(mode.modeId);
+            } catch (e) {}
+          }
+        }
+      }
+
       const targetLayoutModeNames = isAppProject
-        ? ['Default', 'Duo Outer Portrait', 'Duo Outer Landscape', 'Duo Inner Portrait', 'Duo Inner Landscape', 'Duo Inner Square']
+        ? appLayoutSchema.modeNames
         : ['SM', 'MD', 'LG', 'XL', '2XL'];
       const layoutModeAliases: Record<string, string[]> = isAppProject
-        ? {
-            Default: ['SM'],
-            'Duo Outer Portrait': ['MD'],
-            'Duo Outer Landscape': ['LG'],
-            'Duo Inner Portrait': ['XL'],
-            'Duo Inner Landscape': ['2XL', 'XXL'],
-            'Duo Inner Square': []
-          }
+        ? appLayoutSchema.modeAliases
         : {
             SM: ['Default'],
             MD: ['Duo Outer Portrait'],
@@ -3525,15 +3722,10 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       const smOrientation = smWidth > smHeight ? 'Landscape' : 'Portrait';
 
       const appMargin = 16;
+      const appDefaultWidth = isAppProject && (!smPhoneModel || !String(smPhoneModel).includes('x')) ? 402 : smWidth;
+      const appDefaultHeight = isAppProject && (!smPhoneModel || !String(smPhoneModel).includes('x')) ? 874 : smHeight;
       const layoutConfigs = isAppProject
-        ? [
-            { canonicalName: 'SQUARE' as const, name: 'Duo Inner Square', oldName: 'square', key: 'square' as const, platform: 'Desktop', display: 'Inner', deviceType: 'Duo', orientation: 'Landscape', range: '951 x 951', count: 12, margin: appMargin, gutter: 16, maxWidth: 951, maxHeight: 951, systemWidth: 867, contentWidth: 867, maxElementWidth: 560, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
-            { canonicalName: '2XL' as const, name: 'Duo Inner Landscape', oldName: '2xl', key: 'xxl' as const, platform: 'Desktop', display: 'Inner', deviceType: 'Duo', orientation: 'Landscape', range: '951 x 669', count: 12, margin: appMargin, gutter: 16, maxWidth: 951, maxHeight: 669, systemWidth: 867, contentWidth: 867, maxElementWidth: 560, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
-            { canonicalName: 'XL' as const, name: 'Duo Inner Portrait', oldName: 'xl', key: 'xl' as const, platform: 'Desktop', display: 'Inner', deviceType: 'Duo', orientation: 'Portrait', range: '669 x 951', count: 8, margin: appMargin, gutter: 16, maxWidth: 669, maxHeight: 951, systemWidth: 541, contentWidth: 585, maxElementWidth: 480, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } },
-            { canonicalName: 'LG' as const, name: 'Duo Outer Landscape', oldName: 'lg', key: 'lg' as const, platform: 'Desktop', display: 'Outer', deviceType: 'Duo', orientation: 'Landscape', range: '678 x 466', count: 8, margin: appMargin, gutter: 16, maxWidth: 678, maxHeight: 466, systemWidth: 550, contentWidth: 594, maxElementWidth: 480, screenRadius: { topLeft: 0, topRight: 0, bottomRight: 32, bottomLeft: 32 } },
-            { canonicalName: 'MD' as const, name: 'Duo Outer Portrait', oldName: 'md', key: 'md' as const, platform: 'Tablet', display: 'Outer', deviceType: 'Duo', orientation: 'Portrait', range: '466 x 678', count: 4, margin: appMargin, gutter: 16, maxWidth: 466, maxHeight: 678, systemWidth: 382, contentWidth: 382, maxElementWidth: 466 - 2 * appMargin, screenRadius: { topLeft: 0, topRight: 32, bottomRight: 32, bottomLeft: 0 } },
-            { canonicalName: 'SM' as const, name: 'Default', oldName: 'sm', key: 'sm' as const, platform: 'Mobile', display: 'Default', deviceType: 'Default', orientation: 'Default', range: `${smWidth} x ${smHeight}`, count: 4, margin: appMargin, gutter: 16, maxWidth: smWidth, maxHeight: smHeight, systemWidth: smWidth, contentWidth: smWidth, maxElementWidth: smContentWidth, screenRadius: { topLeft: 32, topRight: 32, bottomRight: 32, bottomLeft: 32 } }
-          ]
+        ? appLayoutSchema.getLayoutConfigs(appDefaultWidth, appDefaultHeight, appMargin)
         : [
             { canonicalName: '2XL' as const, name: '2XL', oldName: '2xl', key: 'xxl' as const, platform: 'Desktop', display: '2XL', deviceType: 'Duo', orientation: 'Landscape', range: '>= 1920', count: 16, margin: m_2xl, gutter: 16, maxWidth: 1920, maxHeight: 1080, maxElementWidth: 640 },
             { canonicalName: 'XL' as const, name: 'XL', oldName: 'xl', key: 'xl' as const, platform: 'Desktop', display: 'XL', deviceType: 'Duo', orientation: 'Landscape', range: '1536 - 1919', count: 16, margin: m_xl, gutter: 16, maxWidth: 1536, maxHeight: 960, maxElementWidth: 640 },
@@ -3543,7 +3735,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           ];
 
       // Parse user-defined custom MaxWidth / MinWidth / MaxHeight / MinHeight rules from Advanced Options
-      type CustomSizeModeKey = 'sm' | 'md' | 'lg' | 'xl' | 'xxl' | 'square';
+      type CustomSizeModeKey = 'sm' | 'md' | 'lg' | 'xl' | 'xxl' | 'square' | 'ipadLandscape' | 'androidCompact' | 'androidFoldSquare' | 'androidTabletLandscape' | 'compactSmall';
       interface NormalizedCustomLayoutSize {
         varName: string;
         group: 'MaxWidth' | 'MinWidth' | 'MaxHeight' | 'MinHeight';
@@ -3681,18 +3873,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       // Create/Update layout variables with specific scopes and visibility
       const layoutVarsMap = {};
       const layoutTypeAndVisibilitySpecs: LayoutVarSpec[] = isAppProject
-        ? [
-            { name: 'Display', type: 'STRING', oldName: ['display', 'Display', 'layout', 'Layout'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout display type (Default, Outer, Inner).' },
-            { name: 'DeviceType', type: 'STRING', oldName: ['deviceType', 'DeviceType', 'platform', 'Platform', 'platfform', 'Platfform'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout device type category (Default, Duo).' },
-            { name: 'Orientation', type: 'STRING', oldName: ['orientation', 'Orientation'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout screen orientation (Portrait, Landscape).' },
-            { name: 'Visibility/Default', type: 'BOOLEAN', oldName: ['visibility/default', 'Visibility/Default', 'isDefault', 'IsDefault'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Default device layout.' },
-            { name: 'Visibility/Duo', type: 'BOOLEAN', oldName: ['visibility/duo', 'Visibility/Duo', 'isDuo', 'IsDuo'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo device layouts.' },
-            { name: 'Visibility/Duo Outer Portrait', type: 'BOOLEAN', oldName: ['visibility/duoOuterPortrait', 'Visibility/DuoOuterPortrait', 'visibility/duo outer portrait', 'Visibility/Duo Outer Portrait'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Outer Portrait layout.' },
-            { name: 'Visibility/Duo Outer Landscape', type: 'BOOLEAN', oldName: ['visibility/duoOuterLandscape', 'Visibility/DuoOuterLandscape', 'visibility/duo outer landscape', 'Visibility/Duo Outer Landscape'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Outer Landscape layout.' },
-            { name: 'Visibility/Duo Inner Portrait', type: 'BOOLEAN', oldName: ['visibility/duoInnerPortrait', 'Visibility/DuoInnerPortrait', 'visibility/duo inner portrait', 'Visibility/Duo Inner Portrait'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Inner Portrait layout.' },
-            { name: 'Visibility/Duo Inner Landscape', type: 'BOOLEAN', oldName: ['visibility/duoInnerLandscape', 'Visibility/DuoInnerLandscape', 'visibility/duo inner landscape', 'Visibility/Duo Inner Landscape'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Inner Landscape layout.' },
-            { name: 'Visibility/Duo Inner Square', type: 'BOOLEAN', oldName: ['visibility/duoInnerSquare', 'Visibility/DuoInnerSquare', 'visibility/duo inner square', 'Visibility/Duo Inner Square'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Element visibility on Duo Inner Square layout.' }
-          ]
+        ? []
         : [
             { name: 'Layout', type: 'STRING', oldName: ['layout', 'Layout', 'display', 'Display'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout mode name identifier.' },
             { name: 'Platform', type: 'STRING', oldName: ['platform', 'Platform', 'platfform', 'Platfform', 'deviceType', 'DeviceType'], hidden: false, scopes: ['ALL_SCOPES'], description: 'Layout platform category (Mobile, Tablet, Desktop).' },
@@ -3703,65 +3884,52 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       const varSpecs: LayoutVarSpec[] = [
         ...layoutTypeAndVisibilitySpecs,
         { name: 'Columns', type: 'FLOAT', oldName: ['columns', 'Columns'], hidden: true, scopes: [] },
-        { name: 'Gutter', oldName: ['gutter', 'Gutter'], hidden: true, scopes: [] },
+        { name: 'Gutter', oldName: ['gutter', 'Gutter'], hidden: !isAppProject, scopes: isAppProject ? (['GAP'] as VariableScope[]) : [] },
         { name: 'Margin', oldName: ['margin', 'Margin'], hidden: false, scopes: ['GAP'] },
         { name: 'MaxWidth/Screen', oldName: ['maxWidth/screen', 'MaxWidth/Screen'], hidden: false, scopes: ['WIDTH_HEIGHT']},
         { name: 'MaxHeight/Screen', oldName: ['maxHeight/screen', 'MaxHeight/Screen'], hidden: false, scopes: ['WIDTH_HEIGHT']},
-        ...(isAppProject ? [{ name: 'MaxWidth/System', oldName: ['maxWidth/system', 'MaxWidth/System'], hidden: false, scopes: ['WIDTH_HEIGHT'] as VariableScope[] }] : []),
-        { name: 'MaxWidth/Content', oldName: ['maxWidth/content', 'MaxWidth/Content'], hidden: false, scopes: ['WIDTH_HEIGHT']},
+        ...(!isAppProject ? [{ name: 'MaxWidth/Content', oldName: ['maxWidth/content', 'MaxWidth/Content'], hidden: false, scopes: ['WIDTH_HEIGHT'] as VariableScope[] }] : []),
         { name: 'MinWidth/Element', oldName: ['minWidth/element', 'MinWidth/Element'], hidden: false, scopes: ['WIDTH_HEIGHT']},
         ...(!isAppProject ? [{ name: 'MaxWidth/Element', oldName: ['maxWidth/element', 'MaxWidth/Element'], hidden: false, scopes: ['WIDTH_HEIGHT'] as VariableScope[] }] : []),
         ...customLayoutSizeSpecs,
         ...(isAppProject
-          ? [
-              { name: 'Radius/Screen/TopLeft', type: 'FLOAT', oldName: ['radius/screen/topLeft', 'Radius/Screen/TopLeft'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Top-left corner radius of the screen frame.' },
-              { name: 'Radius/Screen/TopRight', type: 'FLOAT', oldName: ['radius/screen/topRight', 'Radius/Screen/TopRight'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Top-right corner radius of the screen frame.' },
-              { name: 'Radius/Screen/BottomRight', type: 'FLOAT', oldName: ['radius/screen/bottomRight', 'Radius/Screen/BottomRight'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Bottom-right corner radius of the screen frame.' },
-              { name: 'Radius/Screen/BottomLeft', type: 'FLOAT', oldName: ['radius/screen/bottomLeft', 'Radius/Screen/BottomLeft'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Bottom-left corner radius of the screen frame.' },
-              { name: 'Radius/Content/TopLeft', type: 'FLOAT', oldName: ['radius/content/topLeft', 'Radius/Content/TopLeft'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Top-left corner radius of the content frame.' },
-              { name: 'Radius/Content/TopRight', type: 'FLOAT', oldName: ['radius/content/topRight', 'Radius/Content/TopRight'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Top-right corner radius of the content frame.' },
-              { name: 'Radius/Content/BottomRight', type: 'FLOAT', oldName: ['radius/content/bottomRight', 'Radius/Content/BottomRight'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Bottom-right corner radius of the content frame.' },
-              { name: 'Radius/Content/BottomLeft', type: 'FLOAT', oldName: ['radius/content/bottomLeft', 'Radius/Content/BottomLeft'], hidden: false, scopes: ['CORNER_RADIUS'] as VariableScope[], description: 'Bottom-left corner radius of the content frame.' },
-              { name: 'Padding/Top/From/StatusBar', type: 'FLOAT', oldName: ['padding/top/from/statusBar', 'Padding/Top/From/StatusBar', 'padding/top/statusBar', 'Padding/Top/StatusBar', 'padding/screen/statusBar', 'Padding/Screen/StatusBar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Top padding offset from the status bar.' },
-              { name: 'Padding/Top/From/Appbar', type: 'FLOAT', oldName: ['padding/top/from/appbar', 'Padding/Top/From/Appbar', 'padding/top/from/appBar', 'Padding/Top/From/AppBar', 'padding/top/appbar', 'Padding/Top/Appbar', 'padding/top/appBar', 'Padding/Top/AppBar', 'padding/screen/appbar', 'Padding/Screen/Appbar', 'padding/screen/appBar', 'Padding/Screen/AppBar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Top padding offset from the app bar.' },
-              { name: 'Padding/Top/In/AppBar', type: 'FLOAT', oldName: ['padding/top/in/appBar', 'Padding/Top/In/AppBar', 'padding/top/in/appbar', 'Padding/Top/In/Appbar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Top padding inside the app bar.' },
-              { name: 'Padding/Bottom/In/AppBar', type: 'FLOAT', oldName: ['padding/bottom/in/appBar', 'Padding/Bottom/In/AppBar', 'padding/bottom/in/appbar', 'Padding/Bottom/In/Appbar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Bottom padding inside the app bar.' },
-              { name: 'Padding/Bottom/In/TabBar', type: 'FLOAT', oldName: ['padding/bottom/in/tabBar', 'Padding/Bottom/In/TabBar', 'padding/bottom/in/tabbar', 'Padding/Bottom/In/Tabbar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Bottom padding inside the tab bar.' },
-              { name: 'Padding/Right/From/VerticalBar', type: 'FLOAT', oldName: ['padding/right/from/verticalBar', 'Padding/Right/From/VerticalBar', 'padding/right/verticalBar', 'Padding/Right/VerticalBar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Right screen padding offset from the vertical bar.' },
-              { name: 'Padding/Right/In/TabBar', type: 'FLOAT', oldName: ['padding/right/in/tabBar', 'Padding/Right/In/TabBar', 'padding/right/in/tabbar', 'Padding/Right/In/Tabbar'], hidden: false, scopes: ['GAP'] as VariableScope[], description: 'Right padding inside the tab bar.' },
-              { name: 'MinHeight/Screen/AppBar', type: 'FLOAT', oldName: ['minHeight/screen/appBar', 'MinHeight/Screen/AppBar', 'minHeight/screen/screen/appBar', 'MinHeight/Screen/Screen/AppBar'], hidden: false, scopes: ['WIDTH_HEIGHT'] as VariableScope[], description: 'Minimum height for the screen app bar.' },
-              { name: 'MaxHeight/Element/Overlay', type: 'FLOAT', oldName: ['maxHeight/element/overlay', 'MaxHeight/Element/Overlay'], hidden: false, scopes: ['WIDTH_HEIGHT'] as VariableScope[], description: 'Maximum height for the element overlay.' }
-            ]
-          : responsiveGapDefs.map(def => ({
-              name: def.name,
-              type: 'FLOAT',
-              oldName: def.oldName,
-              hidden: false,
-              scopes: ['GAP'] as VariableScope[],
-              description: def.description
-            }))),
-        { name: 'MinMax/ExtraSmall', oldName: ['min-max/extraSmall', 'MinMax/ExtraSmall', 'minMax/extraSmall'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Small', oldName: ['min-max/small', 'MinMax/Small', 'minMax/small'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Base', oldName: ['min-max/base', 'min-max/regular', 'MinMax/Base', 'minMax/base'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Medium', oldName: ['min-max/medium', 'MinMax/Medium', 'minMax/medium'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/SemiLarge', oldName: ['min-max/semiLarge', 'MinMax/SemiLarge', 'minMax/semiLarge'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Large', oldName: ['min-max/large', 'MinMax/Large', 'minMax/large'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/ExtraLarge', oldName: ['min-max/extraLarge', 'MinMax/ExtraLarge', 'minMax/extraLarge'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Huge', oldName: ['min-max/huge', 'MinMax/Huge', 'minMax/huge'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/ExtraHuge', oldName: ['min-max/extraHuge', 'MinMax/ExtraHuge', 'minMax/extraHuge', 'min-max/semiExtraHuge', 'MinMax/SemiExtraHuge', 'min-max/semi-extra-huge'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Massive', oldName: ['min-max/massive', 'MinMax/Massive', 'minMax/massive'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Gigantic', oldName: ['min-max/gigantic', 'MinMax/Gigantic', 'minMax/gigantic'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Colossal', oldName: ['min-max/colossal', 'MinMax/Colossal', 'minMax/colossal'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Titanic', oldName: ['min-max/titanic', 'MinMax/Titanic', 'minMax/titanic'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Monumental', oldName: ['min-max/monumental', 'MinMax/Monumental', 'minMax/monumental'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Gargantuan', oldName: ['min-max/gargantuan', 'MinMax/Gargantuan', 'minMax/gargantuan'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Stellar', oldName: ['min-max/stellar', 'MinMax/Stellar', 'minMax/stellar'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Astronomical', oldName: ['min-max/astronomical', 'MinMax/Astronomical', 'minMax/astronomical'], hidden: false, scopes: ['WIDTH_HEIGHT'] },
-        { name: 'MinMax/Cosmic', oldName: ['min-max/cosmic', 'MinMax/Cosmic', 'minMax/cosmic'], hidden: false, scopes: ['WIDTH_HEIGHT'] }
+          ? appLayoutSchema.extraVarSpecs
+          : [
+              ...responsiveGapDefs.map(def => ({
+                name: def.name,
+                type: 'FLOAT',
+                oldName: def.oldName,
+                hidden: false,
+                scopes: ['GAP'] as VariableScope[],
+                description: def.description
+              }))
+            ])
       ];
 
-      // Preserve existing variable bindings when migrating legacy MinMax (112/128/144) to unified scale up to 128
-      migrateLegacyMinMaxVariables(layoutCollection, varLookupMap);
+      // Auto-purge deprecated app Layout variables on sync without touching web collections
+      if (isAppProject) {
+        const deprecatedAppLayoutVars = new Set(appLayoutSchema.deprecatedVars.map(normalizePathForMatch));
+
+        for (const existingVar of allLocalVars) {
+          if (existingVar.variableCollectionId !== layoutCollection.id || (existingVar as any).removed) continue;
+          if (deprecatedAppLayoutVars.has(normalizePathForMatch(existingVar.name))) {
+            try {
+              existingVar.remove();
+            } catch (e) {}
+          }
+        }
+      } else {
+        // Auto-purge legacy Web MinMax/* variables (replaced by Metrics -> Size/*)
+        for (const existingVar of allLocalVars) {
+          if (existingVar.variableCollectionId !== layoutCollection.id || (existingVar as any).removed) continue;
+          const normName = normalizePathForMatch(existingVar.name);
+          if (normName.startsWith('minmax/') || normName.startsWith('min-max/')) {
+            try {
+              existingVar.remove();
+            } catch (e) {}
+          }
+        }
+      }
 
       for (const spec of varSpecs) {
         // Look for existing variable in old collections (e.g. metrics) to preserve alias references
@@ -3803,47 +3971,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         const modeId = layoutModesMap[conf.name] || layoutModesMap[conf.oldName];
         if (!modeId) continue;
 
-        if (isAppProject) {
-          if (layoutVarsMap['Display']) {
-            smartSetValueForMode(layoutVarsMap['Display'], modeId, conf.display);
-          }
-
-          if (layoutVarsMap['DeviceType']) {
-            smartSetValueForMode(layoutVarsMap['DeviceType'], modeId, conf.deviceType);
-          }
-
-          if (layoutVarsMap['Orientation']) {
-            smartSetValueForMode(layoutVarsMap['Orientation'], modeId, conf.orientation);
-          }
-
-          if (layoutVarsMap['Visibility/Default']) {
-            smartSetValueForMode(layoutVarsMap['Visibility/Default'], modeId, conf.deviceType === 'Default');
-          }
-
-          if (layoutVarsMap['Visibility/Duo']) {
-            smartSetValueForMode(layoutVarsMap['Visibility/Duo'], modeId, conf.deviceType === 'Duo');
-          }
-
-          if (layoutVarsMap['Visibility/Duo Outer Portrait']) {
-            smartSetValueForMode(layoutVarsMap['Visibility/Duo Outer Portrait'], modeId, conf.name === 'Duo Outer Portrait');
-          }
-
-          if (layoutVarsMap['Visibility/Duo Outer Landscape']) {
-            smartSetValueForMode(layoutVarsMap['Visibility/Duo Outer Landscape'], modeId, conf.name === 'Duo Outer Landscape');
-          }
-
-          if (layoutVarsMap['Visibility/Duo Inner Portrait']) {
-            smartSetValueForMode(layoutVarsMap['Visibility/Duo Inner Portrait'], modeId, conf.name === 'Duo Inner Portrait');
-          }
-
-          if (layoutVarsMap['Visibility/Duo Inner Landscape']) {
-            smartSetValueForMode(layoutVarsMap['Visibility/Duo Inner Landscape'], modeId, conf.name === 'Duo Inner Landscape');
-          }
-
-          if (layoutVarsMap['Visibility/Duo Inner Square']) {
-            smartSetValueForMode(layoutVarsMap['Visibility/Duo Inner Square'], modeId, conf.name === 'Duo Inner Square');
-          }
-        } else {
+        if (!isAppProject) {
           if (layoutVarsMap['Layout']) {
             smartSetValueForMode(layoutVarsMap['Layout'], modeId, conf.name);
           }
@@ -3882,23 +4010,16 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         const effectiveMaxHeight = getOverriddenSize('MaxHeight/Screen', conf.key, conf.maxHeight);
         smartSetValueForMode(layoutVarsMap['MaxHeight/Screen'], modeId, effectiveMaxHeight);
 
-        if (isAppProject && layoutVarsMap['MaxWidth/System']) {
-          const defaultSystemWidth = (conf as any).systemWidth !== undefined
-            ? (conf as any).systemWidth
-            : effectiveMaxWidth;
-          const effectiveSystemWidth = getOverriddenSize('MaxWidth/System', conf.key, defaultSystemWidth);
-          smartSetValueForMode(layoutVarsMap['MaxWidth/System'], modeId, effectiveSystemWidth);
+        // MaxWidth/Content = screenmaxwidth - 2 * margin (Web variable; used as width cap for auto custom sizes)
+        const defaultContentWidth = effectiveMaxWidth - 2 * conf.margin;
+        const effectiveContentWidth = getOverriddenSize('MaxWidth/Content', conf.key, defaultContentWidth);
+        if (!isAppProject && layoutVarsMap['MaxWidth/Content']) {
+          smartSetValueForMode(layoutVarsMap['MaxWidth/Content'], modeId, effectiveContentWidth);
         }
 
-        // MaxWidth/Content = screenmaxwidth - 2 * margin (or explicit App contentWidth, unless overridden)
-        const defaultContentWidth = (isAppProject && (conf as any).contentWidth !== undefined)
-          ? (conf as any).contentWidth
-          : (effectiveMaxWidth - 2 * conf.margin);
-        const effectiveContentWidth = getOverriddenSize('MaxWidth/Content', conf.key, defaultContentWidth);
-        smartSetValueForMode(layoutVarsMap['MaxWidth/Content'], modeId, effectiveContentWidth);
-
-        // MinWidth/Element (default constant 328 unless overridden)
-        const effectiveMinElementWidth = getOverriddenSize('MinWidth/Element', conf.key, 328);
+        // MinWidth/Element (300 for App Native to support clean 2-col Wrap on foldables; 328 for Web unless overridden)
+        const defaultMinElementWidth = (isAppProject && appMode === 'native') ? 300 : 328;
+        const effectiveMinElementWidth = getOverriddenSize('MinWidth/Element', conf.key, defaultMinElementWidth);
         smartSetValueForMode(layoutVarsMap['MinWidth/Element'], modeId, effectiveMinElementWidth);
 
         // MaxWidth/Element scaling from sm to 2xl (Web only, unless overridden)
@@ -3909,7 +4030,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
 
         // Populate custom MaxWidth/*, MinWidth/*, MaxHeight/*, MinHeight/* variables
         const orderedModeKeys: CustomSizeModeKey[] = isAppProject
-          ? ['sm', 'md', 'lg', 'xl', 'xxl', 'square']
+          ? appLayoutSchema.orderedModeKeys
           : ['sm', 'md', 'lg', 'xl', 'xxl'];
         const resolveCustomModeVal = (
           entry: NormalizedCustomLayoutSize,
@@ -3942,52 +4063,8 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           }
         }
 
-        // min-max group
-        smartSetValueForMode(layoutVarsMap['MinMax/ExtraSmall'], modeId, 16);
-        smartSetValueForMode(layoutVarsMap['MinMax/Small'], modeId, 20);
-        smartSetValueForMode(layoutVarsMap['MinMax/Base'], modeId, 24);
-        smartSetValueForMode(layoutVarsMap['MinMax/Medium'], modeId, 32);
-        smartSetValueForMode(layoutVarsMap['MinMax/SemiLarge'], modeId, 36);
-        smartSetValueForMode(layoutVarsMap['MinMax/Large'], modeId, 40);
-        smartSetValueForMode(layoutVarsMap['MinMax/ExtraLarge'], modeId, 44);
-        smartSetValueForMode(layoutVarsMap['MinMax/Huge'], modeId, 48);
-        smartSetValueForMode(layoutVarsMap['MinMax/ExtraHuge'], modeId, 56);
-        smartSetValueForMode(layoutVarsMap['MinMax/Massive'], modeId, 64);
-        smartSetValueForMode(layoutVarsMap['MinMax/Gigantic'], modeId, 72);
-        smartSetValueForMode(layoutVarsMap['MinMax/Colossal'], modeId, 80);
-        smartSetValueForMode(layoutVarsMap['MinMax/Titanic'], modeId, 88);
-        smartSetValueForMode(layoutVarsMap['MinMax/Monumental'], modeId, 96);
-        smartSetValueForMode(layoutVarsMap['MinMax/Gargantuan'], modeId, 104);
-        smartSetValueForMode(layoutVarsMap['MinMax/Stellar'], modeId, 112);
-        smartSetValueForMode(layoutVarsMap['MinMax/Astronomical'], modeId, 120);
-        smartSetValueForMode(layoutVarsMap['MinMax/Cosmic'], modeId, 128);
-
         if (isAppProject) {
-          const sr = (conf as any).screenRadius;
-          if (sr) {
-            smartSetValueForMode(layoutVarsMap['Radius/Screen/TopLeft'], modeId, sr.topLeft);
-            smartSetValueForMode(layoutVarsMap['Radius/Screen/TopRight'], modeId, sr.topRight);
-            smartSetValueForMode(layoutVarsMap['Radius/Screen/BottomRight'], modeId, sr.bottomRight);
-            smartSetValueForMode(layoutVarsMap['Radius/Screen/BottomLeft'], modeId, sr.bottomLeft);
-
-            const isOuterLandscape = conf.canonicalName === 'LG';
-            const isInnerPortrait = conf.canonicalName === 'XL';
-            const isInnerLandscapeOrSquare = conf.canonicalName === '2XL' || conf.canonicalName === 'SQUARE';
-            smartSetValueForMode(layoutVarsMap['Radius/Content/TopLeft'], modeId, isOuterLandscape ? 0 : sr.topLeft);
-            smartSetValueForMode(layoutVarsMap['Radius/Content/TopRight'], modeId, (isOuterLandscape || isInnerLandscapeOrSquare) ? 0 : sr.topRight);
-            smartSetValueForMode(layoutVarsMap['Radius/Content/BottomRight'], modeId, (isOuterLandscape || isInnerPortrait || isInnerLandscapeOrSquare) ? 0 : sr.bottomRight);
-            smartSetValueForMode(layoutVarsMap['Radius/Content/BottomLeft'], modeId, isOuterLandscape ? 32 : sr.bottomLeft);
-          }
-          const isDefaultMode = conf.canonicalName === 'SM';
-          smartSetValueForMode(layoutVarsMap['Padding/Top/From/StatusBar'], modeId, isDefaultMode ? 62 : 0);
-          smartSetValueForMode(layoutVarsMap['Padding/Top/From/Appbar'], modeId, isDefaultMode ? 126 : 84);
-          smartSetValueForMode(layoutVarsMap['Padding/Top/In/AppBar'], modeId, isDefaultMode ? 16 : 24);
-          smartSetValueForMode(layoutVarsMap['Padding/Bottom/In/AppBar'], modeId, isDefaultMode ? 16 : 12);
-          smartSetValueForMode(layoutVarsMap['Padding/Bottom/In/TabBar'], modeId, conf.canonicalName === 'LG' ? 80 : 32);
-          smartSetValueForMode(layoutVarsMap['Padding/Right/From/VerticalBar'], modeId, isDefaultMode ? 16 : 0);
-          smartSetValueForMode(layoutVarsMap['Padding/Right/In/TabBar'], modeId, isDefaultMode ? 0 : 10);
-          smartSetValueForMode(layoutVarsMap['MinHeight/Screen/AppBar'], modeId, isDefaultMode ? 56 : 84);
-          smartSetValueForMode(layoutVarsMap['MaxHeight/Element/Overlay'], modeId, isDefaultMode ? 126 : 84);
+          appLayoutSchema.populateModeValues(layoutVarsMap, modeId, conf as any, smartSetValueForMode);
         } else {
           // Responsive Gap group aliased to Metrics -> Layout/*
           const modeKey = conf.canonicalName as LayoutModeKey;
@@ -4018,7 +4095,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         mainGridStyle.name = mainStyleName;
       }
       mainGridStyle.description = isAppProject
-        ? "Main layout style. Responsive to Frame's layout mode (Default / Duo Outer Portrait / Duo Outer Landscape / Duo Inner Portrait / Duo Inner Landscape / Duo Inner Square)."
+        ? appLayoutSchema.gridDescription
         : "Main layout style. Responsive to Frame's layout mode (sm/md/lg/xl/2xl).";
 
       const xlConf = layoutConfigs.find(c => c.key === 'xl') || layoutConfigs[0];
@@ -4038,6 +4115,12 @@ export async function handleCreatePalette(msg: any): Promise<void> {
       layoutGrid = figma.variables.setBoundVariableForLayoutGrid(layoutGrid, 'gutterSize', layoutVarsMap['Gutter']);
 
       mainGridStyle.layoutGrids = [layoutGrid as any];
+
+      // Global Presentation collection (App -> Native only: Design / Client -> Show Bezel)
+      if (isAppProject && appMode === 'native') {
+        const { collection: presentationCol } = await ensurePresentationCollection();
+        trackVariable(presentationCol.id, 'Show Bezel');
+      }
 
       await yieldToUi();
 

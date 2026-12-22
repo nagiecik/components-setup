@@ -60,7 +60,9 @@ export function findOrCreateComponentTextProperty(
     }
 
     // 3. Add TEXT property on host (COMPONENT or COMPONENT_SET)
-    const newKey = host.addComponentProperty(finalName, 'TEXT', defaultValue || finalName);
+    const isIconTextProp = propName.trim().toLowerCase() === 'icon' || finalName.trim().toLowerCase() === 'icon';
+    const resolvedDefaultValue = isIconTextProp ? 'help' : (defaultValue || finalName);
+    const newKey = host.addComponentProperty(finalName, 'TEXT', resolvedDefaultValue);
     return { propKey: newKey, created: true };
   } catch (err) {
     console.warn(`[AutoProps] Failed to addComponentProperty "${propName}" on ${host.name}:`, err);

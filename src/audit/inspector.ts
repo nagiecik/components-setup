@@ -2472,5 +2472,349 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
 }
 
 // ==========================================
+// DETACH ALL MISSING VARIABLES (SELECTION / PAGE)
+// ==========================================
+export async function detachAllMissingVariables(
+  scope: 'selection' | 'page' = 'selection',
+  includeNested = true
+): Promise<{
+  detachedCount: number;
+  touchedNodes: number;
+}> {
+  const roots: readonly SceneNode[] =
+    scope === 'page' ? figma.currentPage.children : figma.currentPage.selection;
+
+  if (!roots || roots.length === 0) {
+    figma.notify(
+      scope === 'page'
+        ? 'Current page has no layers to scan.'
+        : 'Select at least one layer to detach missing variables.',
+      { error: true }
+    );
+    return { detachedCount: 0, touchedNodes: 0 };
+  }
+
+  const shouldTraverseChildren = scope === 'page' || includeNested;
+  const nodesToProcess: SceneNode[] = [];
+  const collectNodes = (node: SceneNode) => {
+    if (!node || (node as any).removed) return;
+    nodesToProcess.push(node);
+    if (shouldTraverseChildren && 'children' in node && Array.isArray((node as any).children)) {
+      for (const child of (node as any).children) {
+        collectNodes(child as SceneNode);
+      }
+    }
+  };
+  for (const r of roots) {
+    collectNodes(r);
+  }
+
+  const { checkVariableStatus } = await createAuditVariableContext(nodesToProcess);
+
+  const isVariableMissing = async (varId: string, consumerNode: SceneNode): Promise<boolean> => {
+    if (!varId) return false;
+    try {
+      const status = await checkVariableStatus(varId, consumerNode);
+      return Boolean(status && status.isMissing);
+    } catch {
+      return true;
+    }
+  };
+
+  let detachedCount = 0;
+  let skippedCount = 0;
+  let touchedNodes = 0;
+
+  for (const node of nodesToProcess) {
+    if (!node || (node as any).removed) continue;
+    let bv: Record<string, any> | undefined;
+    try {
+      bv = (node as any).boundVariables;
+    } catch {
+      continue;
+    }
+    if (!bv || typeof bv !== 'object' || Object.keys(bv).length === 0) continue;
+
+    let nodeChanged = false;
+
+    for (const [field, binding] of Object.entries(bv)) {
+      if (!binding) continue;
+
+      if (field === 'fills' || field === 'strokes') {
+        const paintsRaw = (node as any)[field];
+        if (!Array.isArray(paintsRaw) || paintsRaw.length === 0) continue;
+        let paintsChanged = false;
+        const nextPaints: Paint[] = [];
+        for (const paint of paintsRaw) {
+          if (!paint) {
+            nextPaints.push(paint);
+            continue;
+          }
+          let updatedPaint: any = paint;
+          let paintModified = false;
+
+          if (
+            updatedPaint.type === 'SOLID' &&
+            updatedPaint.boundVariables &&
+            updatedPaint.boundVariables.color &&
+            typeof updatedPaint.boundVariables.color.id === 'string' &&
+            (await isVariableMissing(updatedPaint.boundVariables.color.id, node))
+          ) {
+            try {
+              updatedPaint = figma.variables.setBoundVariableForPaint(updatedPaint, 'color', null);
+            } catch {
+              const { boundVariables: _bv, ...rest } = updatedPaint;
+              updatedPaint = rest as SolidPaint;
+            }
+            paintModified = true;
+            detachedCount++;
+          }
+
+          if (
+            updatedPaint.boundVariables &&
+            updatedPaint.boundVariables.opacity &&
+            typeof updatedPaint.boundVariables.opacity.id === 'string' &&
+            (await isVariableMissing(updatedPaint.boundVariables.opacity.id, node))
+          ) {
+            try {
+              updatedPaint = figma.variables.setBoundVariableForPaint(updatedPaint, 'opacity' as any, null);
+              paintModified = true;
+              detachedCount++;
+            } catch {
+              skippedCount++;
+            }
+          }
+
+          if (Array.isArray(updatedPaint.gradientStops) && updatedPaint.gradientStops.length > 0) {
+            let stopsChanged = false;
+            const nextStops = [];
+            for (const stop of updatedPaint.gradientStops) {
+              const stopColorBinding = stop?.boundVariables?.color;
+              if (
+                stopColorBinding &&
+                typeof stopColorBinding.id === 'string' &&
+                (await isVariableMissing(stopColorBinding.id, node))
+              ) {
+                const { boundVariables: _sbv, ...restStop } = stop as any;
+                nextStops.push(restStop);
+                stopsChanged = true;
+                detachedCount++;
+              } else {
+                nextStops.push(stop);
+              }
+            }
+            if (stopsChanged) {
+              updatedPaint = { ...updatedPaint, gradientStops: nextStops };
+              paintModified = true;
+            }
+          }
+
+          if (paintModified) {
+            paintsChanged = true;
+          }
+          nextPaints.push(updatedPaint);
+        }
+        if (paintsChanged) {
+          try {
+            (node as any)[field] = nextPaints;
+            nodeChanged = true;
+          } catch {
+            skippedCount++;
+          }
+        }
+        continue;
+      }
+
+      if (field === 'effects') {
+        const effectsRaw = (node as any).effects;
+        if (!Array.isArray(effectsRaw) || effectsRaw.length === 0) continue;
+        let effectsChanged = false;
+        const nextEffects: Effect[] = [];
+        for (const eff of effectsRaw) {
+          if (eff && (eff as any).boundVariables && typeof (eff as any).boundVariables === 'object') {
+            let updatedEff: any = eff;
+            for (const [effField, effAlias] of Object.entries((eff as any).boundVariables)) {
+              if (
+                effAlias &&
+                typeof (effAlias as any).id === 'string' &&
+                (await isVariableMissing((effAlias as any).id, node))
+              ) {
+                try {
+                  updatedEff = figma.variables.setBoundVariableForEffect(updatedEff, effField as any, null);
+                  effectsChanged = true;
+                  detachedCount++;
+                } catch {
+                  skippedCount++;
+                }
+              }
+            }
+            nextEffects.push(updatedEff);
+          } else {
+            nextEffects.push(eff);
+          }
+        }
+        if (effectsChanged) {
+          try {
+            (node as any).effects = nextEffects;
+            nodeChanged = true;
+          } catch {
+            skippedCount++;
+          }
+        }
+        continue;
+      }
+
+      if (field === 'layoutGrids') {
+        const gridsRaw = (node as any).layoutGrids;
+        if (!Array.isArray(gridsRaw) || gridsRaw.length === 0) continue;
+        let gridsChanged = false;
+        const nextGrids: LayoutGrid[] = [];
+        for (const grid of gridsRaw) {
+          if (grid && (grid as any).boundVariables && typeof (grid as any).boundVariables === 'object') {
+            let updatedGrid: any = grid;
+            for (const [gField, gAlias] of Object.entries((grid as any).boundVariables)) {
+              if (
+                gAlias &&
+                typeof (gAlias as any).id === 'string' &&
+                (await isVariableMissing((gAlias as any).id, node))
+              ) {
+                try {
+                  updatedGrid = figma.variables.setBoundVariableForLayoutGrid(updatedGrid, gField as any, null);
+                  gridsChanged = true;
+                  detachedCount++;
+                } catch {
+                  skippedCount++;
+                }
+              }
+            }
+            nextGrids.push(updatedGrid);
+          } else {
+            nextGrids.push(grid);
+          }
+        }
+        if (gridsChanged) {
+          try {
+            (node as any).layoutGrids = nextGrids;
+            nodeChanged = true;
+          } catch {
+            skippedCount++;
+          }
+        }
+        continue;
+      }
+
+      if (field === 'componentProperties' && node.type === 'INSTANCE' && typeof binding === 'object') {
+        const compProps = (node as InstanceNode).componentProperties;
+        for (const [propKey, propAlias] of Object.entries(binding)) {
+          if (
+            propAlias &&
+            typeof (propAlias as any).id === 'string' &&
+            (await isVariableMissing((propAlias as any).id, node))
+          ) {
+            const currentProp = compProps ? compProps[propKey] : undefined;
+            if (currentProp && (typeof currentProp.value === 'string' || typeof currentProp.value === 'boolean')) {
+              try {
+                (node as InstanceNode).setProperties({ [propKey]: currentProp.value });
+                detachedCount++;
+                nodeChanged = true;
+              } catch {
+                skippedCount++;
+              }
+            }
+          }
+        }
+        continue;
+      }
+
+      // Text-range array bindings (e.g. fontFamily, fontSize, lineHeight, letterSpacing, etc. on TEXT nodes)
+      if (Array.isArray(binding)) {
+        let hasMissingInArray = false;
+        for (const item of binding) {
+          if (item && typeof item.id === 'string' && (await isVariableMissing(item.id, node))) {
+            hasMissingInArray = true;
+            break;
+          }
+        }
+        if (hasMissingInArray && 'setBoundVariable' in node && typeof (node as any).setBoundVariable === 'function') {
+          try {
+            (node as any).setBoundVariable(field, null);
+            detachedCount++;
+            nodeChanged = true;
+          } catch {
+            skippedCount++;
+          }
+        }
+        continue;
+      }
+
+      // Scalar node fields (padding, gap, radius, width/height, visible, opacity, strokeWeight, text, etc.)
+      if (
+        typeof binding === 'object' &&
+        typeof (binding as any).id === 'string' &&
+        'setBoundVariable' in node &&
+        typeof (node as any).setBoundVariable === 'function'
+      ) {
+        if (await isVariableMissing((binding as any).id, node)) {
+          if (field === 'cornerRadius') {
+            let detachedCorner = false;
+            try {
+              (node as any).setBoundVariable('cornerRadius', null);
+              detachedCorner = true;
+            } catch {
+              // Figma API often requires individual corner fields
+            }
+            for (const cField of ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius']) {
+              try {
+                (node as any).setBoundVariable(cField, null);
+                detachedCorner = true;
+              } catch {
+                // ignore
+              }
+            }
+            if (detachedCorner) {
+              detachedCount++;
+              nodeChanged = true;
+            } else {
+              skippedCount++;
+            }
+          } else {
+            try {
+              (node as any).setBoundVariable(field, null);
+              detachedCount++;
+              nodeChanged = true;
+            } catch {
+              skippedCount++;
+            }
+          }
+        }
+      }
+    }
+
+    if (nodeChanged) {
+      touchedNodes++;
+    }
+  }
+
+  const scopeLabel =
+    scope === 'page'
+      ? 'Page'
+      : includeNested
+        ? 'Selection + nested'
+        : 'Selection only';
+  if (detachedCount > 0) {
+    figma.notify(`Detached ${detachedCount} missing variable binding(s) across ${touchedNodes} layer(s) (${scopeLabel}).`);
+  } else if (skippedCount > 0) {
+    figma.notify(
+      `Found ${skippedCount} missing variable(s) inside read-only instance sublayers (${scopeLabel}) — detach them on the main component.`,
+      { error: true }
+    );
+  } else {
+    figma.notify(`No missing variable bindings found in ${scopeLabel}.`);
+  }
+
+  return { detachedCount, touchedNodes };
+}
+
+// ==========================================
 // SELECTION TRACKING & AI INSPECTOR
 // ==========================================
