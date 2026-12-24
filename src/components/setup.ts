@@ -217,13 +217,13 @@ export async function applyVariantMetrics(selection: readonly SceneNode[]) {
   let allVars = await getAllRelevantVariablesForComponentSet();
 
   let varNone = findVariableWithPriority(allVars, 'constant/none', 'Metrics') || findVariableWithPriority(allVars, 'none', 'Metrics') || findVariableWithPriority(allVars, 'constant/zero', 'Metrics');
-  let varLayoutBase = findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
-  let varLayoutMassive = findVariableWithPriority(allVars, 'layout/massive', 'Metrics');
-  let varLayoutLarge = findVariableWithPriority(allVars, 'layout/large', 'Metrics');
-  let varRadiusBase = findVariableWithPriority(allVars, 'Radius/Container/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/base', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/base', 'Metrics');
-  let varRadiusExtraHuge = findVariableWithPriority(allVars, 'radius/container/extraHuge', 'Metrics');
-  let varRadiusExtraLarge = findVariableWithPriority(allVars, 'radius/container/extraLarge', 'Metrics');
-  let varRadiusHuge = findVariableWithPriority(allVars, 'radius/container/huge', 'Metrics');
+  let varLayoutBase = findVariableWithPriority(allVars, 'Layout/MD', 'Metrics') || findVariableWithPriority(allVars, 'layout/md', 'Metrics') || findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
+  let varLayoutMassive = findVariableWithPriority(allVars, 'layout/6xl', 'Metrics') || findVariableWithPriority(allVars, 'layout/huge3', 'Metrics') || findVariableWithPriority(allVars, 'layout/massive', 'Metrics');
+  let varLayoutLarge = findVariableWithPriority(allVars, 'layout/2xl', 'Metrics') || findVariableWithPriority(allVars, 'layout/large', 'Metrics');
+  let varRadiusBase = findVariableWithPriority(allVars, 'Radius/Container/MD', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/md', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Container/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/base', 'Metrics') || findVariableWithPriority(allVars, 'Radius/MD', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Base', 'Metrics');
+  let varRadiusExtraHuge = findVariableWithPriority(allVars, 'radius/container/5xl', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/huge2', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/extraHuge', 'Metrics');
+  let varRadiusExtraLarge = findVariableWithPriority(allVars, 'radius/container/3xl', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/extraLarge', 'Metrics');
+  let varRadiusHuge = findVariableWithPriority(allVars, 'radius/container/4xl', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/huge', 'Metrics');
   let varBorderOne = findVariableWithPriority(allVars, 'Constant/1', 'Metrics') || findVariableWithPriority(allVars, 'constant/1', 'Metrics') || findVariableWithPriority(allVars, 'Constant/One', 'Metrics') || findVariableWithPriority(allVars, 'constant/one', 'Metrics');
   let varOutlineBase = findColorVariableWithPriority(allVars, ['OutlineBase', 'outlineBase', 'outlineHighest', 'outline']);
   let varSurfaceBackground = findColorVariableWithPriority(allVars, ['SurfaceBackground', 'surfaceBackground', 'background', 'surface']);

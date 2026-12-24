@@ -39,33 +39,35 @@
   };
   var DEFAULT_DS_SPACING = {
     0: "0",
-    4: "pico",
-    8: "extra-small",
+    2: "3xs",
+    4: "2xs",
+    8: "xs",
     10: "2.5",
-    12: "small",
+    12: "sm",
     14: "3.5",
-    16: "base",
+    16: "md",
     18: "4.5",
-    20: "medium",
+    20: "lg",
     22: "5.5",
-    24: "semi-large",
-    32: "large",
-    40: "extra-large",
-    48: "huge",
-    56: "extra-huge",
-    64: "massive",
-    72: "gigantic",
-    80: "colossal"
+    24: "xl",
+    32: "2xl",
+    40: "3xl",
+    48: "4xl",
+    56: "5xl",
+    64: "6xl",
+    72: "7xl",
+    80: "8xl"
   };
   var DEFAULT_DS_RADIUS = {
     0: "none",
-    2: "extra-small",
-    4: "small",
-    8: "base",
-    12: "medium",
-    16: "large",
-    20: "extra-large",
-    32: "semi-large",
+    2: "2xs",
+    4: "xs",
+    8: "sm",
+    12: "md",
+    16: "lg",
+    20: "xl",
+    24: "2xl",
+    32: "3xl",
     999: "full",
     9999: "full"
   };
@@ -586,7 +588,19 @@
       return { value: variable ? variable.name : "Unknown", isMissing: true };
     }
   }
-  async function scanDocument(scope = "page") {
+  function isInsideMainComponentOnly(node) {
+    let curr = node;
+    let foundComponent = false;
+    while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+      if (curr.type === "INSTANCE") return false;
+      if (curr.type === "COMPONENT" || curr.type === "COMPONENT_SET") {
+        foundComponent = true;
+      }
+      curr = curr.parent;
+    }
+    return foundComponent;
+  }
+  async function scanDocument(scope = "page", componentsOnly = false) {
     let rawNodes = [];
     if (scope === "selection") {
       const sel = figma.currentPage.selection;
@@ -613,7 +627,7 @@
         rawNodes = rawNodes.concat(pageNodes);
       }
     }
-    const nodes = rawNodes.filter((node) => !shouldSkipNodeReporting(node));
+    const nodes = rawNodes.filter((node) => !shouldSkipNodeReporting(node) && (!componentsOnly || isInsideMainComponentOnly(node)));
     const varUsageMap = /* @__PURE__ */ new Map();
     const numericVarIdsSet = /* @__PURE__ */ new Set();
     for (const node of nodes) {
@@ -1142,7 +1156,7 @@
     caches == null ? void 0 : caches.subtreeCache.set(node.id, false);
     return false;
   }
-  async function runAuditTokens(scope = "selection") {
+  async function runAuditTokens(scope = "selection", componentsOnly = false) {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
     try {
       let getNodeBoundVariables = function(node) {
@@ -1381,13 +1395,14 @@
       for (const node of allNodes) {
         try {
           if (!node || node.type === "PAGE" || node.type === "DOCUMENT") continue;
+          if (componentsOnly && !isInsideMainComponentOnly(node)) continue;
           const isAppleNode = appleSubtreeNodeIds.has(node.id);
           nodeIgnoredMap.set(node.id, getNodeIgnoredAuditKeys(node));
           const boundVars = getNodeBoundVariables(node);
           const nodeType = node.type;
           const layerTypeName = getLayerTypeDisplayName(nodeType);
-          const nodeName = node.name || "Unnamed Layer";
-          if (node.type !== "COMPONENT_SET" && "layoutMode" in node && node.layoutMode !== "NONE") {
+          const nodeName = node.type === "COMPONENT" && node.parent && node.parent.type === "COMPONENT_SET" ? node.parent.name || node.name || "Unnamed Variant" : node.name || "Unnamed Layer";
+          if ("layoutMode" in node && node.layoutMode !== "NONE") {
             const frame = node;
             const isAutoGap = frame.primaryAxisAlignItems === "SPACE_BETWEEN";
             if (!isAutoGap) {
@@ -1408,7 +1423,7 @@
                   varId: gapBinding.id,
                   missingSuggestion: "Reassign to a valid Spacing variable"
                 });
-              } else if (itemSpacing !== 0) {
+              } else if (node.type !== "COMPONENT_SET" && itemSpacing !== 0) {
                 const tokenMatch = dsRegistry.matchSpacing(itemSpacing);
                 const isArbitrary = tokenMatch.startsWith("[");
                 issues.push({
@@ -1447,7 +1462,7 @@
                   varId: counterBinding.id,
                   missingSuggestion: "Reassign to a valid Spacing variable"
                 });
-              } else if (counterSpacing !== 0) {
+              } else if (node.type !== "COMPONENT_SET" && counterSpacing !== 0) {
                 const tokenMatch = dsRegistry.matchSpacing(counterSpacing);
                 const isArbitrary = tokenMatch.startsWith("[");
                 issues.push({
@@ -1467,8 +1482,31 @@
                 });
               }
             }
+            for (const gridProp of [
+              { key: "gridRowGap", label: "Row Gap" },
+              { key: "gridColumnGap", label: "Column Gap" }
+            ]) {
+              const gridBinding = boundVars[gridProp.key];
+              const gridVal = typeof frame[gridProp.key] === "number" ? frame[gridProp.key] : 0;
+              if (gridBinding && gridBinding.type === "VARIABLE_ALIAS" && gridBinding.id) {
+                const vStatus = await checkVariableStatus(gridBinding.id, node);
+                reportBoundVariableIssue(vStatus, {
+                  nodeId: node.id,
+                  nodeName,
+                  layerType: nodeType,
+                  layerTypeName,
+                  category: "gap",
+                  categoryLabel: "Gap",
+                  property: gridProp.key,
+                  propertyLabel: gridProp.label,
+                  value: gridVal,
+                  varId: gridBinding.id,
+                  missingSuggestion: "Reassign to a valid Spacing variable"
+                });
+              }
+            }
           }
-          if (node.type !== "COMPONENT_SET" && "layoutMode" in node && node.layoutMode !== "NONE") {
+          if ("layoutMode" in node && node.layoutMode !== "NONE") {
             const frame = node;
             const paddingProps = [
               { key: "paddingTop", label: "Padding Top", val: typeof frame.paddingTop === "number" ? frame.paddingTop : 0 },
@@ -1493,7 +1531,7 @@
                   varId: binding.id,
                   missingSuggestion: "Reassign to a valid Spacing variable"
                 });
-              } else if (p.val !== 0) {
+              } else if (node.type !== "COMPONENT_SET" && p.val !== 0) {
                 const tokenMatch = dsRegistry.matchSpacing(p.val);
                 const isArbitrary = tokenMatch.startsWith("[");
                 issues.push({
@@ -1515,7 +1553,7 @@
             }
           }
           const isEllipseShape = node.type === "ELLIPSE" || "arcData" in node;
-          if (node.type !== "COMPONENT_SET" && !isEllipseShape && "cornerRadius" in node) {
+          if (!isEllipseShape && "cornerRadius" in node) {
             const cornerRadius = node.cornerRadius;
             if (cornerRadius === figma.mixed && "topLeftRadius" in node) {
               const corners = [
@@ -1541,7 +1579,7 @@
                     varId: binding.id,
                     missingSuggestion: "Reassign to a valid Radius variable"
                   });
-                } else if (c.val !== 0) {
+                } else if (node.type !== "COMPONENT_SET" && c.val !== 0) {
                   const tokenMatch = dsRegistry.matchRadius(c.val);
                   const isArbitrary = tokenMatch.startsWith("[");
                   issues.push({
@@ -1600,7 +1638,7 @@
                     }
                   }
                 }
-              } else if (cornerRadius !== 0) {
+              } else if (node.type !== "COMPONENT_SET" && cornerRadius !== 0) {
                 const tokenMatch = dsRegistry.matchRadius(cornerRadius);
                 const isArbitrary = tokenMatch.startsWith("[");
                 issues.push({
@@ -1730,6 +1768,8 @@
               }
             }
           }
+          let hasRemoteOrValidEffectStyle = false;
+          let hasLocalValidTextStyle = false;
           if (node.type !== "COMPONENT_SET") {
             if (!isAppleNode) {
               if (typeof node.fillStyleId === "string" && node.fillStyleId.length > 0) {
@@ -2167,13 +2207,13 @@
                   }
                 }
               };
-              let hasRemoteOrValidEffectStyle2 = false;
+              hasRemoteOrValidEffectStyle = false;
               if (typeof node.effectStyleId === "string" && node.effectStyleId.length > 0) {
                 const styleId = node.effectStyleId;
                 try {
                   const style = await figma.getStyleByIdAsync(styleId);
                   if (style) {
-                    hasRemoteOrValidEffectStyle2 = true;
+                    hasRemoteOrValidEffectStyle = true;
                     if ("effects" in style && Array.isArray(style.effects)) {
                       for (const eff of style.effects) {
                         const effColorBinding = (_l = eff == null ? void 0 : eff.boundVariables) == null ? void 0 : _l.color;
@@ -2217,7 +2257,7 @@
                 } catch (e) {
                 }
               }
-              if (!hasRemoteOrValidEffectStyle2 && "effects" in node && Array.isArray(node.effects)) {
+              if (!hasRemoteOrValidEffectStyle && "effects" in node && Array.isArray(node.effects)) {
                 const effects = node.effects;
                 for (let eIdx = 0; eIdx < effects.length; eIdx++) {
                   const eff = effects[eIdx];
@@ -2338,7 +2378,7 @@
               }
               return false;
             };
-            let hasLocalValidTextStyle = false;
+            hasLocalValidTextStyle = false;
             if (!isAppleNode && node.type === "TEXT") {
               const textStyleId = node.textStyleId;
               if (typeof textStyleId === "string" && textStyleId.length > 0) {
@@ -2401,51 +2441,57 @@
                 }
               }
             }
-            for (const [bKey, bVal] of Object.entries(boundVars)) {
-              if (!bVal) continue;
-              if (bKey === "effects" && hasRemoteOrValidEffectStyle) continue;
-              if (hasLocalValidTextStyle && /^(fontFamily|fontStyle|fontWeight|fontSize|lineHeight|letterSpacing|paragraphSpacing|paragraphIndent|textCase|textDecoration)$/i.test(bKey)) {
-                continue;
-              }
-              if (Array.isArray(bVal)) {
-                for (let idx = 0; idx < bVal.length; idx++) {
-                  const item = bVal[idx];
-                  if (item && item.type === "VARIABLE_ALIAS" && item.id) {
-                    const vStatus = await checkVariableStatus(item.id, node);
-                    const cat = bKey.includes("radius") ? "radius" : bKey.includes("spacing") || bKey.includes("gap") ? "gap" : bKey.includes("padding") ? "padding" : bKey.toLowerCase().includes("weight") || bKey.toLowerCase().includes("width") || bKey === "strokeWeight" ? "stroke" : "color";
-                    reportBoundVariableIssue(vStatus, {
-                      nodeId: node.id,
-                      nodeName,
-                      layerType: nodeType,
-                      layerTypeName,
-                      category: cat,
-                      categoryLabel: cat.charAt(0).toUpperCase() + cat.slice(1),
-                      property: bKey,
-                      propertyLabel: `${bKey} (${idx + 1})`,
-                      value: vStatus.isMissing ? "Missing" : vStatus.name,
-                      varId: item.id,
-                      missingSuggestion: "Reassign to a valid variable"
-                    });
-                  }
+          }
+          for (const [bKey, bVal] of Object.entries(boundVars)) {
+            if (!bVal) continue;
+            if (bKey === "counterAxisSpacing" && "layoutMode" in node && (node.layoutMode === "GRID" || node.layoutWrap !== "WRAP")) {
+              continue;
+            }
+            if ((bKey === "gridRowGap" || bKey === "gridColumnGap") && "layoutMode" in node && node.layoutMode !== "GRID") {
+              continue;
+            }
+            if (bKey === "effects" && hasRemoteOrValidEffectStyle) continue;
+            if (hasLocalValidTextStyle && /^(fontFamily|fontStyle|fontWeight|fontSize|lineHeight|letterSpacing|paragraphSpacing|paragraphIndent|textCase|textDecoration)$/i.test(bKey)) {
+              continue;
+            }
+            if (Array.isArray(bVal)) {
+              for (let idx = 0; idx < bVal.length; idx++) {
+                const item = bVal[idx];
+                if (item && item.type === "VARIABLE_ALIAS" && item.id) {
+                  const vStatus = await checkVariableStatus(item.id, node);
+                  const cat = bKey.includes("radius") ? "radius" : bKey.includes("spacing") || bKey.includes("gap") ? "gap" : bKey.includes("padding") ? "padding" : bKey.toLowerCase().includes("weight") || bKey.toLowerCase().includes("width") || bKey === "strokeWeight" ? "stroke" : "color";
+                  reportBoundVariableIssue(vStatus, {
+                    nodeId: node.id,
+                    nodeName,
+                    layerType: nodeType,
+                    layerTypeName,
+                    category: cat,
+                    categoryLabel: cat.charAt(0).toUpperCase() + cat.slice(1),
+                    property: bKey,
+                    propertyLabel: `${bKey} (${idx + 1})`,
+                    value: vStatus.isMissing ? "Missing" : vStatus.name,
+                    varId: item.id,
+                    missingSuggestion: "Reassign to a valid variable"
+                  });
                 }
-              } else if (typeof bVal === "object" && bVal.type === "VARIABLE_ALIAS" && bVal.id) {
-                const aliasId = bVal.id;
-                const vStatus = await checkVariableStatus(aliasId, node);
-                const cat = bKey.includes("radius") ? "radius" : bKey.includes("spacing") || bKey.includes("gap") ? "gap" : bKey.includes("padding") ? "padding" : bKey.toLowerCase().includes("weight") || bKey.toLowerCase().includes("width") || bKey === "strokeWeight" ? "stroke" : "color";
-                reportBoundVariableIssue(vStatus, {
-                  nodeId: node.id,
-                  nodeName,
-                  layerType: nodeType,
-                  layerTypeName,
-                  category: cat,
-                  categoryLabel: cat.charAt(0).toUpperCase() + cat.slice(1),
-                  property: bKey,
-                  propertyLabel: bKey,
-                  value: vStatus.isMissing ? "Missing" : vStatus.name,
-                  varId: aliasId,
-                  missingSuggestion: "Reassign to a valid variable"
-                });
               }
+            } else if (typeof bVal === "object" && bVal.type === "VARIABLE_ALIAS" && bVal.id) {
+              const aliasId = bVal.id;
+              const vStatus = await checkVariableStatus(aliasId, node);
+              const cat = bKey.includes("radius") ? "radius" : bKey.includes("spacing") || bKey.includes("gap") ? "gap" : bKey.includes("padding") ? "padding" : bKey.toLowerCase().includes("weight") || bKey.toLowerCase().includes("width") || bKey === "strokeWeight" ? "stroke" : "color";
+              reportBoundVariableIssue(vStatus, {
+                nodeId: node.id,
+                nodeName,
+                layerType: nodeType,
+                layerTypeName,
+                category: cat,
+                categoryLabel: cat.charAt(0).toUpperCase() + cat.slice(1),
+                property: bKey,
+                propertyLabel: bKey,
+                value: vStatus.isMissing ? "Missing" : vStatus.name,
+                varId: aliasId,
+                missingSuggestion: "Reassign to a valid variable"
+              });
             }
           }
         } catch (nodeErr) {
@@ -3069,7 +3115,7 @@
     const [bgVar, outlineVar, layoutMassiveVar, radius48Var, constant1Var, kit] = await Promise.all([
       findColorVariableByName("Neutral/SurfaceBackground"),
       findColorVariableByName("Outline/OutlineBase"),
-      findMetricsFloatVariable("layout/", 64, "Layout/Massive"),
+      findMetricsFloatVariable("layout/", 64, "Layout/6XL"),
       findMetricsFloatVariable("radius/container/", 48),
       findMetricsFloatVariable("constant/", 1, "Constant/1"),
       findKitHeaderSectionFast()
@@ -6793,7 +6839,9 @@ ${usageJsx}
           id: c.id,
           name: c.name,
           variantProperties: c.variantProperties || null,
-          description: c.description || ""
+          description: c.description || "",
+          width: Math.round(c.width),
+          height: Math.round(c.height)
         }));
         const docLink = compSet.documentationLinks && compSet.documentationLinks.length > 0 ? compSet.documentationLinks[0].uri : null;
         return {
@@ -6832,7 +6880,9 @@ ${usageJsx}
               name: comp.name,
               parentComponentSetName: compSet ? compSet.name : null,
               variantProperties: comp.variantProperties || null,
-              description: comp.description || ""
+              description: comp.description || "",
+              width: Math.round(comp.width),
+              height: Math.round(comp.height)
             }] : [],
             canApplyMetrics: true
           };
@@ -6843,7 +6893,9 @@ ${usageJsx}
             name: c.name,
             parentComponentSetName: compSet.name,
             variantProperties: c.variantProperties || null,
-            description: c.description || ""
+            description: c.description || "",
+            width: Math.round(c.width),
+            height: Math.round(c.height)
           }));
           const docLink = compSet.documentationLinks && compSet.documentationLinks.length > 0 ? compSet.documentationLinks[0].uri : null;
           return {
@@ -7842,10 +7894,27 @@ ${usageJsx}
           }
         }
         const hasDefaultLayout = !!allVars.find(
-          (v) => isDefaultCollection(v.collectionName) && (v.variable.name === "Layout/Base" || v.variable.name === "layout/base" || v.variable.name.endsWith("/Layout/Base") || v.variable.name.endsWith("/layout/base") || normalizeVarPath(v.variable.name) === "layout/base" || normalizeVarPath(v.variable.name).endsWith("/layout/base"))
+          (v) => isDefaultCollection(v.collectionName) && [
+            "layout/md",
+            "layout/bs",
+            "layout/base"
+          ].some((target) => {
+            const norm = normalizeVarPath(v.variable.name);
+            return norm === target || norm.endsWith(`/${target}`);
+          })
         );
         const hasDefaultRadius = !!allVars.find(
-          (v) => isDefaultCollection(v.collectionName) && (v.variable.name === "Radius/Container/Base" || v.variable.name === "radius/container/base" || v.variable.name === "Radius/Base" || v.variable.name === "radius/base" || v.variable.name.endsWith("/Radius/Container/Base") || v.variable.name.endsWith("/radius/container/base") || v.variable.name.endsWith("/Radius/Base") || v.variable.name.endsWith("/radius/base") || normalizeVarPath(v.variable.name) === "radius/container/base" || normalizeVarPath(v.variable.name) === "radius/base" || normalizeVarPath(v.variable.name).endsWith("/radius/container/base") || normalizeVarPath(v.variable.name).endsWith("/radius/base"))
+          (v) => isDefaultCollection(v.collectionName) && [
+            "radius/container/md",
+            "radius/container/bs",
+            "radius/container/base",
+            "radius/md",
+            "radius/bs",
+            "radius/base"
+          ].some((target) => {
+            const norm = normalizeVarPath(v.variable.name);
+            return norm === target || norm.endsWith(`/${target}`);
+          })
         );
         const hasDefaultBorder = !!allVars.find(
           (v) => isDefaultCollection(v.collectionName) && (v.variable.name === "Constant/1" || v.variable.name === "constant/1" || v.variable.name === "Constant/One" || v.variable.name === "constant/one" || v.variable.name.endsWith("/Constant/1") || v.variable.name.endsWith("/constant/1") || v.variable.name.endsWith("/Constant/One") || v.variable.name.endsWith("/constant/one") || normalizeVarPath(v.variable.name) === "constant/1" || normalizeVarPath(v.variable.name) === "constant/one" || normalizeVarPath(v.variable.name).endsWith("/constant/1") || normalizeVarPath(v.variable.name).endsWith("/constant/one"))
@@ -7877,6 +7946,9 @@ ${usageJsx}
             targetCol.name = "Metrics";
           } catch (e) {
           }
+        }
+        if (targetCol.variableIds.length > 0) {
+          return;
         }
         const defaultModeId = targetCol.modes[0].modeId;
         const existingVarsInCol = (await Promise.all(
@@ -7910,26 +7982,6 @@ ${usageJsx}
                 v.name = "Constant/1";
               } catch (e) {
               }
-            }
-          } else if (lower === "layout/base") {
-            if (v.name !== "Layout/Base") {
-              try {
-                v.name = "Layout/Base";
-              } catch (e) {
-              }
-            }
-          } else if (lower === "radius/container/base" || lower === "radius/base") {
-            if (v.name !== "Radius/Container/Base") {
-              try {
-                v.name = "Radius/Container/Base";
-              } catch (e) {
-              }
-            }
-          } else {
-            try {
-              allVars = allVars.filter((item) => item.variable.id !== v.id);
-              v.remove();
-            } catch (e) {
             }
           }
         }
@@ -9434,7 +9486,8 @@ ${usageJsx}
             if (!slotDef.bindings.some((b) => b.node === slotFrame && b.refType === "slot")) {
               slotDef.bindings.push({ node: slotFrame, refType: "slot" });
             }
-            if ((options == null ? void 0 : options.enableSlotExtract) !== false && !hasExistingNativeSlotsInHost && (options == null ? void 0 : options.enableBoolean) !== false) {
+            const shouldCreateSlotVisibility = (options == null ? void 0 : options.enableSlotVisibility) !== void 0 ? options.enableSlotVisibility === true : (options == null ? void 0 : options.enableSlotExtract) !== false && !hasExistingNativeSlotsInHost && (options == null ? void 0 : options.enableBoolean) !== false;
+            if (shouldCreateSlotVisibility) {
               const slotBoolPropName = propName.startsWith("Show") ? propName : `Show${propName.charAt(0).toUpperCase() + propName.slice(1)}`;
               if (!defsByGroup.group3.has(slotBoolPropName)) {
                 defsByGroup.group3.set(slotBoolPropName, {
@@ -12020,10 +12073,6 @@ ${usageJsx}
       sessionLocalColIds.clear();
       sessionAllVarsMap.clear();
       try {
-        await ensureTemporaryMetricsCollection();
-      } catch (e) {
-      }
-      try {
         const localCols = await figma.variables.getLocalVariableCollectionsAsync();
         for (const c of localCols) {
           if (/^layout$/i.test(c.name.trim())) continue;
@@ -13117,10 +13166,39 @@ ${usageJsx}
         }
       } else if (semanticField === "stroke") {
         if (vName.startsWith("border/") || vName.startsWith("constant/1")) score += 60;
+      } else if (semanticField === "size") {
+        if (vName.startsWith("size/")) score += 65;
+        else if (isConst) score += 20;
       }
       if (hintLower) {
-        const hintLeaf = hintLower.split("/").pop() || "";
-        if (hintLeaf && vName.endsWith(hintLeaf)) score += 25;
+        const LEGACY_LEAF_ALIAS = {
+          pico: "3xs",
+          extrasmall: "2xs",
+          small: "xs",
+          semismall: "sm",
+          base: "md",
+          bs: "md",
+          regular: "md",
+          medium: "lg",
+          semilarge: "xl",
+          large: "2xl",
+          extralarge: "3xl",
+          huge: "4xl",
+          extrahuge: "5xl",
+          massive: "6xl",
+          gigantic: "7xl",
+          colossal: "8xl",
+          titanic: "9xl",
+          monumental: "10xl",
+          gargantuan: "11xl",
+          stellar: "12xl",
+          astronomical: "13xl",
+          cosmic: "14xl"
+        };
+        const rawLeaf = hintLower.split("/").pop() || "";
+        const mappedLeaf = LEGACY_LEAF_ALIAS[rawLeaf] || rawLeaf;
+        if (rawLeaf && (vName.endsWith("/" + rawLeaf) || vName.endsWith(rawLeaf))) score += 25;
+        else if (mappedLeaf && (vName.endsWith("/" + mappedLeaf) || vName.endsWith(mappedLeaf))) score += 25;
       }
       if (score > bestScore || score === bestScore && diff < minDiff) {
         bestScore = score;
@@ -13216,7 +13294,7 @@ ${usageJsx}
         items.map(async (item) => {
           if (!(item == null ? void 0 : item.variable) || checkedVarIds.has(item.variable.id)) return;
           checkedVarIds.add(item.variable.id);
-          if (await auditCtx.isAllowedCandidateVariable(item.variable)) {
+          if (item.isMetricsCollection || item.isSchemesCollection || item.isLocal || await auditCtx.isAllowedCandidateVariable(item.variable)) {
             allowedIds.add(item.variable.id);
           }
         })
@@ -13224,6 +13302,29 @@ ${usageJsx}
     };
     await registerAllowedBatch(precomputedMetrics);
     await registerAllowedBatch(precomputedColors);
+    const effectiveAllowedIds = allowedIds.size > 0 ? allowedIds : void 0;
+    const isInsideInstance = (target) => {
+      let curr = target;
+      while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+        if (curr.type === "INSTANCE") return true;
+        curr = curr.parent;
+      }
+      return false;
+    };
+    const tryBindVariable = (target, prop, variable) => {
+      try {
+        target.setBoundVariable(prop, variable);
+        return true;
+      } catch (e) {
+        try {
+          target.setBoundVariable(prop, null);
+          target.setBoundVariable(prop, variable);
+          return true;
+        } catch (e2) {
+          return false;
+        }
+      }
+    };
     const filter = options.filter || "all";
     const detachUnmatched = options.detachUnmatchedForeign !== false;
     const matchesFilter = (category, issueType) => {
@@ -13237,6 +13338,7 @@ ${usageJsx}
     let detachedCount = 0;
     let reboundCount = 0;
     let boundCount = 0;
+    let skippedInstanceCount = 0;
     for (let idx = 0; idx < targetNodes.length; idx++) {
       if (idx > 0 && idx % 20 === 0) {
         await new Promise((r) => setTimeout(r, 0));
@@ -13268,15 +13370,17 @@ ${usageJsx}
             rawValue,
             allowedScopes,
             semanticField,
-            { mode: options.mode, isControl, allowedIds, hintName: status.name },
+            { mode: options.mode, isControl, allowedIds: effectiveAllowedIds, hintName: status.name },
             precomputedMetrics
           );
           if (bestToken2) {
-            try {
-              node.setBoundVariable(prop, bestToken2.variable);
+            if (tryBindVariable(node, prop, bestToken2.variable)) {
               reboundCount++;
               return;
-            } catch (e) {
+            }
+            if (isInsideInstance(node)) {
+              skippedInstanceCount++;
+              return;
             }
           }
           if (detachUnmatched) {
@@ -13289,23 +13393,22 @@ ${usageJsx}
           return;
         }
         if (rawValue === 0) return;
+        if (node.type === "COMPONENT_SET") return;
         if (!matchesFilter(category, "unbound")) return;
         const bestToken = findBestMetricToken(
           rawValue,
           allowedScopes,
           semanticField,
-          { mode: options.mode, isControl, allowedIds },
+          { mode: options.mode, isControl, allowedIds: effectiveAllowedIds },
           precomputedMetrics
         );
         if (bestToken) {
-          try {
-            node.setBoundVariable(prop, bestToken.variable);
+          if (tryBindVariable(node, prop, bestToken.variable)) {
             boundCount++;
-          } catch (e) {
           }
         }
       };
-      if (node.type !== "COMPONENT_SET" && "layoutMode" in node && node.layoutMode !== "NONE") {
+      if ("layoutMode" in node && node.layoutMode !== "NONE") {
         const frame = node;
         if (typeof frame.paddingLeft === "number" && frame.paddingLeft >= 0) {
           await processNumericField("paddingLeft", frame.paddingLeft, ["GAP", "WIDTH_HEIGHT"], "paddingX", "padding");
@@ -13324,9 +13427,27 @@ ${usageJsx}
         }
         if (frame.counterAxisAlignContent !== "SPACE_BETWEEN" && "layoutWrap" in frame && frame.layoutWrap === "WRAP" && typeof frame.counterAxisSpacing === "number") {
           await processNumericField("counterAxisSpacing", frame.counterAxisSpacing, ["GAP", "WIDTH_HEIGHT"], "gap", "gap");
+        } else if (boundVars.counterAxisSpacing && boundVars.counterAxisSpacing.type === "VARIABLE_ALIAS" && boundVars.counterAxisSpacing.id) {
+          const ghostStatus = await auditCtx.checkVariableStatus(boundVars.counterAxisSpacing.id, node);
+          if (ghostStatus.isMissing || ghostStatus.isForeign) {
+            const ghostKind = ghostStatus.isMissing ? "missing" : "foreign";
+            if (matchesFilter("gap", ghostKind)) {
+              try {
+                node.setBoundVariable("counterAxisSpacing", null);
+                detachedCount++;
+              } catch (e) {
+              }
+            }
+          }
+        }
+        if ("gridRowGap" in frame && typeof frame.gridRowGap === "number" && frame.gridRowGap >= 0) {
+          await processNumericField("gridRowGap", frame.gridRowGap, ["GAP", "WIDTH_HEIGHT"], "gap", "gap");
+        }
+        if ("gridColumnGap" in frame && typeof frame.gridColumnGap === "number" && frame.gridColumnGap >= 0) {
+          await processNumericField("gridColumnGap", frame.gridColumnGap, ["GAP", "WIDTH_HEIGHT"], "gap", "gap");
         }
       }
-      if (node.type !== "COMPONENT_SET" && "cornerRadius" in node) {
+      if ("cornerRadius" in node) {
         const rNode = node;
         if (typeof rNode.cornerRadius === "number" && rNode.cornerRadius >= 0) {
           const hasPerCornerBinding = Boolean(boundVars.topLeftRadius || boundVars.topRightRadius || boundVars.bottomLeftRadius || boundVars.bottomRightRadius);
@@ -13353,7 +13474,7 @@ ${usageJsx}
           }
         }
       }
-      if (node.type !== "COMPONENT_SET" && "strokes" in node && Array.isArray(node.strokes) && node.strokes.length > 0) {
+      if ("strokes" in node && Array.isArray(node.strokes) && node.strokes.length > 0) {
         const hasVisibleStroke = node.strokes.some((s) => s && s.visible !== false);
         if (hasVisibleStroke) {
           const sNode = node;
@@ -13425,7 +13546,7 @@ ${usageJsx}
                 requiredScope,
                 node.type,
                 ancestorRole,
-                { mode: options.mode, allowedIds, hintName: status.name },
+                { mode: options.mode, allowedIds: effectiveAllowedIds, hintName: status.name },
                 precomputedColors
               );
               if (bestColor) {
@@ -13583,6 +13704,8 @@ ${usageJsx}
         "paddingBottom",
         "itemSpacing",
         "counterAxisSpacing",
+        "gridRowGap",
+        "gridColumnGap",
         "cornerRadius",
         "topLeftRadius",
         "topRightRadius",
@@ -13596,7 +13719,7 @@ ${usageJsx}
       for (const [bKey, bVal] of Object.entries(node.boundVariables || {})) {
         if (handledKeys.has(bKey) || !bVal || Array.isArray(bVal)) continue;
         if (typeof bVal !== "object" || bVal.type !== "VARIABLE_ALIAS" || !bVal.id) continue;
-        const cat = bKey.includes("radius") ? "radius" : bKey.includes("spacing") || bKey.includes("gap") ? "gap" : bKey.includes("padding") ? "padding" : bKey.toLowerCase().includes("weight") || bKey.toLowerCase().includes("width") || bKey === "strokeWeight" ? "stroke" : "color";
+        const cat = bKey.includes("radius") ? "radius" : bKey.includes("spacing") || bKey.includes("gap") ? "gap" : bKey.includes("padding") ? "padding" : bKey.toLowerCase().includes("weight") || bKey === "strokeWeight" ? "stroke" : /^(width|height|minWidth|maxWidth|minHeight|maxHeight)$/.test(bKey) ? "gap" : "color";
         if (isAppleNode && cat === "color" || isIgnoredProp(cat, bKey)) continue;
         const status = await auditCtx.checkVariableStatus(bVal.id, node);
         if (!status.isMissing && !status.isForeign) continue;
@@ -13617,15 +13740,15 @@ ${usageJsx}
             numericVal,
             scopes,
             semanticField,
-            { mode: options.mode, isControl, allowedIds, hintName: status.name },
+            { mode: options.mode, isControl, allowedIds: effectiveAllowedIds, hintName: status.name },
             precomputedMetrics
           );
           if (bestToken) {
-            try {
-              node.setBoundVariable(bKey, bestToken.variable);
+            if (tryBindVariable(node, bKey, bestToken.variable)) {
               reboundCount++;
               rebound = true;
-            } catch (e) {
+            } else if (isInsideInstance(node)) {
+              skippedInstanceCount++;
             }
           }
         }
@@ -13640,11 +13763,14 @@ ${usageJsx}
     }
     if (options.notify !== false) {
       const totalAssigned = reboundCount + boundCount;
+      const instanceSuffix = skippedInstanceCount > 0 ? ` (${skippedInstanceCount} inside instances skipped \u2014 fix main component)` : "";
       if (totalAssigned === 0 && detachedCount === 0) {
-        figma.notify("No matching Metrics/Schemes variables found to rebind under the current filter.");
+        figma.notify(
+          skippedInstanceCount > 0 ? `0 rebound \u2014 ${skippedInstanceCount} missing bindings are inside instances (fix main component).` : "No matching Metrics/Schemes variables found to rebind under the current filter."
+        );
       } else {
         figma.notify(
-          `Audit Auto-Fix: detached ${detachedCount}, rebound ${reboundCount}, bound ${boundCount} variables (Metrics/Schemes by Scopes). \u2728`
+          `Audit Auto-Fix: detached ${detachedCount}, rebound ${reboundCount}, bound ${boundCount} variables${instanceSuffix}. \u2728`
         );
       }
     }
@@ -15376,13 +15502,13 @@ ${usageJsx}
     await ensureTemporaryMetricsCollection();
     let allVars = await getAllRelevantVariablesForComponentSet();
     let varNone = findVariableWithPriority(allVars, "constant/none", "Metrics") || findVariableWithPriority(allVars, "none", "Metrics") || findVariableWithPriority(allVars, "constant/zero", "Metrics");
-    let varLayoutBase = findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
-    let varLayoutMassive = findVariableWithPriority(allVars, "layout/massive", "Metrics");
-    let varLayoutLarge = findVariableWithPriority(allVars, "layout/large", "Metrics");
-    let varRadiusBase = findVariableWithPriority(allVars, "Radius/Container/Base", "Metrics") || findVariableWithPriority(allVars, "radius/container/base", "Metrics") || findVariableWithPriority(allVars, "Radius/Base", "Metrics") || findVariableWithPriority(allVars, "radius/base", "Metrics");
-    let varRadiusExtraHuge = findVariableWithPriority(allVars, "radius/container/extraHuge", "Metrics");
-    let varRadiusExtraLarge = findVariableWithPriority(allVars, "radius/container/extraLarge", "Metrics");
-    let varRadiusHuge = findVariableWithPriority(allVars, "radius/container/huge", "Metrics");
+    let varLayoutBase = findVariableWithPriority(allVars, "Layout/MD", "Metrics") || findVariableWithPriority(allVars, "layout/md", "Metrics") || findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
+    let varLayoutMassive = findVariableWithPriority(allVars, "layout/6xl", "Metrics") || findVariableWithPriority(allVars, "layout/huge3", "Metrics") || findVariableWithPriority(allVars, "layout/massive", "Metrics");
+    let varLayoutLarge = findVariableWithPriority(allVars, "layout/2xl", "Metrics") || findVariableWithPriority(allVars, "layout/large", "Metrics");
+    let varRadiusBase = findVariableWithPriority(allVars, "Radius/Container/MD", "Metrics") || findVariableWithPriority(allVars, "radius/container/md", "Metrics") || findVariableWithPriority(allVars, "Radius/Container/Base", "Metrics") || findVariableWithPriority(allVars, "radius/container/base", "Metrics") || findVariableWithPriority(allVars, "Radius/MD", "Metrics") || findVariableWithPriority(allVars, "Radius/Base", "Metrics");
+    let varRadiusExtraHuge = findVariableWithPriority(allVars, "radius/container/5xl", "Metrics") || findVariableWithPriority(allVars, "radius/container/huge2", "Metrics") || findVariableWithPriority(allVars, "radius/container/extraHuge", "Metrics");
+    let varRadiusExtraLarge = findVariableWithPriority(allVars, "radius/container/3xl", "Metrics") || findVariableWithPriority(allVars, "radius/container/extraLarge", "Metrics");
+    let varRadiusHuge = findVariableWithPriority(allVars, "radius/container/4xl", "Metrics") || findVariableWithPriority(allVars, "radius/container/huge", "Metrics");
     let varBorderOne = findVariableWithPriority(allVars, "Constant/1", "Metrics") || findVariableWithPriority(allVars, "constant/1", "Metrics") || findVariableWithPriority(allVars, "Constant/One", "Metrics") || findVariableWithPriority(allVars, "constant/one", "Metrics");
     let varOutlineBase = findColorVariableWithPriority(allVars, ["OutlineBase", "outlineBase", "outlineHighest", "outline"]);
     let varSurfaceBackground = findColorVariableWithPriority(allVars, ["SurfaceBackground", "surfaceBackground", "background", "surface"]);
@@ -16497,188 +16623,7 @@ ${usageJsx}
     };
   }
 
-  // src/generator/generated/buttonSpec.generated.ts
-  var MAMF_BUTTON_SPEC = {
-    "sourceFile": "mamf-any-frontend/src/components/ui/button/Button.tsx",
-    "fontFamily": "Palanquin",
-    "defaultLabel": "ButtonText",
-    "types": [
-      "Default",
-      "Secondary",
-      "Outline",
-      "Ghost",
-      "Destructive"
-    ],
-    "sizes": [
-      "Small",
-      "Base",
-      "Large"
-    ],
-    "states": [
-      "Default",
-      "Hover",
-      "Pressed",
-      "Disabled"
-    ],
-    "typeSpecs": {
-      "Default": {
-        "Default": {
-          "fillToken": "primary",
-          "textToken": "on-primary-default",
-          "strokeToken": null
-        },
-        "Hover": {
-          "fillToken": null,
-          "textToken": "on-primary-default",
-          "strokeToken": null
-        },
-        "Pressed": {
-          "fillToken": "primary-dark",
-          "textToken": "on-primary-default",
-          "strokeToken": null
-        },
-        "Disabled": {
-          "fillToken": "primary-disabled",
-          "textToken": "on-primary-disabled",
-          "strokeToken": null
-        }
-      },
-      "Secondary": {
-        "Default": {
-          "fillToken": "surface-subtle",
-          "textToken": "on-surface",
-          "strokeToken": null
-        },
-        "Hover": {
-          "fillToken": null,
-          "textToken": "on-surface",
-          "strokeToken": null
-        },
-        "Pressed": {
-          "fillToken": "layer-higher",
-          "textToken": "on-surface",
-          "strokeToken": null
-        },
-        "Disabled": {
-          "fillToken": "surface-subtle",
-          "textToken": "on-surface-disabled",
-          "strokeToken": null
-        }
-      },
-      "Outline": {
-        "Default": {
-          "fillToken": "transparent",
-          "textToken": "on-surface",
-          "strokeToken": "outline-base"
-        },
-        "Hover": {
-          "fillToken": null,
-          "textToken": "on-surface",
-          "strokeToken": null
-        },
-        "Pressed": {
-          "fillToken": "layer-lower",
-          "textToken": "on-surface",
-          "strokeToken": "outline-base"
-        },
-        "Disabled": {
-          "fillToken": "transparent",
-          "textToken": "on-surface-disabled",
-          "strokeToken": "outline-lower"
-        }
-      },
-      "Ghost": {
-        "Default": {
-          "fillToken": "transparent",
-          "textToken": "on-surface",
-          "strokeToken": null
-        },
-        "Hover": {
-          "fillToken": null,
-          "textToken": "on-surface",
-          "strokeToken": null
-        },
-        "Pressed": {
-          "fillToken": "layer-base",
-          "textToken": "on-surface",
-          "strokeToken": null
-        },
-        "Disabled": {
-          "fillToken": "transparent",
-          "textToken": "on-surface-disabled",
-          "strokeToken": null
-        }
-      },
-      "Destructive": {
-        "Default": {
-          "fillToken": "error-default",
-          "textToken": "on-error-default",
-          "strokeToken": null
-        },
-        "Hover": {
-          "fillToken": null,
-          "textToken": "on-error-default",
-          "strokeToken": null
-        },
-        "Pressed": {
-          "fillToken": "error-dark",
-          "textToken": "on-error-default",
-          "strokeToken": null
-        },
-        "Disabled": {
-          "fillToken": "error-disabled",
-          "textToken": "on-error-disabled",
-          "strokeToken": null
-        }
-      }
-    },
-    "sizeSpecs": {
-      "Small": {
-        "gap": 8,
-        "gapVar": "spacing/extra-small",
-        "paddingX": 16,
-        "paddingXVar": "spacing/base",
-        "height": 48,
-        "cornerRadius": 24,
-        "cornerRadiusVar": "radius/base",
-        "hoverRadius": 16,
-        "hoverRadiusVar": "radius/hover-base",
-        "fontSize": 14,
-        "textStyleName": "default/body/medium/bold",
-        "iconSize": 20
-      },
-      "Base": {
-        "gap": 8,
-        "gapVar": "spacing/extra-small",
-        "paddingX": 20,
-        "paddingXVar": "spacing/medium",
-        "height": 48,
-        "cornerRadius": 24,
-        "cornerRadiusVar": "radius/base",
-        "hoverRadius": 16,
-        "hoverRadiusVar": "radius/hover-base",
-        "fontSize": 16,
-        "textStyleName": "default/body/large/bold",
-        "iconSize": 20
-      },
-      "Large": {
-        "gap": 8,
-        "gapVar": "spacing/extra-small",
-        "paddingX": 24,
-        "paddingXVar": "spacing/semi-large",
-        "height": 48,
-        "cornerRadius": 24,
-        "cornerRadiusVar": "radius/base",
-        "hoverRadius": 16,
-        "hoverRadiusVar": "radius/hover-base",
-        "fontSize": 16,
-        "textStyleName": "default/body/large/bold",
-        "iconSize": 20
-      }
-    }
-  };
-
-  // src/generator/scaffolder.ts
+  // src/generator/scaffolds/shared.ts
   var CHEVRON_DOWN_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9L12 15L18 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   var CHEVRON_UP_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 15L12 9L6 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   var DEFAULT_FONT_FAMILY = "Palanquin";
@@ -16737,6 +16682,8 @@ ${usageJsx}
       ]
     };
   }
+
+  // src/generator/scaffolds/card.ts
   function getCardScaffold(rootName = "Card") {
     const buildCardVariant = (size, interactive) => {
       const isSmall = size === "Small";
@@ -16889,6 +16836,8 @@ ${usageJsx}
       ]
     };
   }
+
+  // src/generator/scaffolds/accordion.ts
   function getAccordionScaffold(rootName = "Accordion") {
     const buildAccordionItemFrame = (name, isOpen, isHover, isDisabled, questionText, answerText, bordered) => {
       const titleFill = isDisabled ? dsRegistry.getFill("on-surface-subtle") : isHover ? dsRegistry.getFill("primary") : dsRegistry.getFill("on-surface");
@@ -17029,6 +16978,8 @@ ${usageJsx}
       ]
     };
   }
+
+  // src/generator/scaffolds/badge.ts
   function getBadgeScaffold(rootName = "Badge") {
     const variantTokens = {
       Neutral: {
@@ -17195,6 +17146,142 @@ ${usageJsx}
       variants
     };
   }
+
+  // src/generator/generated/buttonSpec.generated.ts
+  var MAMF_BUTTON_SPEC = {
+    "sourceFile": "mamf-any-frontend/src/components/ui/button/Button.tsx",
+    "fontFamily": "Palanquin",
+    "defaultLabel": "ButtonText",
+    "types": [
+      "Default",
+      "Secondary",
+      "Outline",
+      "Ghost",
+      "Error"
+    ],
+    "sizes": [],
+    "states": [
+      "Default",
+      "Hover",
+      "Pressed",
+      "Disabled"
+    ],
+    "typeSpecs": {
+      "Default": {
+        "Default": {
+          "fillToken": "primary",
+          "textToken": "on-primary-default",
+          "strokeToken": null
+        },
+        "Hover": {
+          "fillToken": null,
+          "textToken": "on-primary-default",
+          "strokeToken": null
+        },
+        "Pressed": {
+          "fillToken": "primary-dark",
+          "textToken": "on-primary-default",
+          "strokeToken": null
+        },
+        "Disabled": {
+          "fillToken": "primary-disabled",
+          "textToken": "on-primary-disabled",
+          "strokeToken": null
+        }
+      },
+      "Secondary": {
+        "Default": {
+          "fillToken": "surface-subtle",
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Hover": {
+          "fillToken": null,
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Pressed": {
+          "fillToken": "layer-higher",
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Disabled": {
+          "fillToken": "surface-subtle",
+          "textToken": "on-surface-disabled",
+          "strokeToken": null
+        }
+      },
+      "Outline": {
+        "Default": {
+          "fillToken": "transparent",
+          "textToken": "on-surface",
+          "strokeToken": "outline-base"
+        },
+        "Hover": {
+          "fillToken": null,
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Pressed": {
+          "fillToken": "layer-lower",
+          "textToken": "on-surface",
+          "strokeToken": "outline-base"
+        },
+        "Disabled": {
+          "fillToken": "transparent",
+          "textToken": "on-surface-disabled",
+          "strokeToken": "outline-lower"
+        }
+      },
+      "Ghost": {
+        "Default": {
+          "fillToken": "transparent",
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Hover": {
+          "fillToken": null,
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Pressed": {
+          "fillToken": "layer-base",
+          "textToken": "on-surface",
+          "strokeToken": null
+        },
+        "Disabled": {
+          "fillToken": "transparent",
+          "textToken": "on-surface-disabled",
+          "strokeToken": null
+        }
+      },
+      "Error": {
+        "Default": {
+          "fillToken": "error-default",
+          "textToken": "on-error-default",
+          "strokeToken": null
+        },
+        "Hover": {
+          "fillToken": null,
+          "textToken": "on-error-default",
+          "strokeToken": null
+        },
+        "Pressed": {
+          "fillToken": "error-dark",
+          "textToken": "on-error-default",
+          "strokeToken": null
+        },
+        "Disabled": {
+          "fillToken": "error-disabled",
+          "textToken": "on-error-disabled",
+          "strokeToken": null
+        }
+      }
+    },
+    "sizeSpecs": {}
+  };
+
+  // src/generator/scaffolds/button.ts
   function getButtonScaffold(rootName = "Button") {
     const spec = MAMF_BUTTON_SPEC;
     const variants = [];
@@ -17253,6 +17340,8 @@ ${usageJsx}
       variants
     };
   }
+
+  // src/generator/scaffolds/alert.ts
   function getAlertScaffold(rootName = "Alert") {
     const variantSpecs = {
       Default: {
@@ -17435,6 +17524,8 @@ ${usageJsx}
       variants
     };
   }
+
+  // src/generator/scaffolds/field.ts
   function getFieldScaffold(rootName = "Field") {
     const buildFieldVariant = (orientation, state, showDescription) => {
       const isHorizontal = orientation === "Horizontal";
@@ -17632,6 +17723,8 @@ ${usageJsx}
       variants
     };
   }
+
+  // src/generator/scaffolds/input.ts
   function getInputScaffold(rootName = "Input") {
     const sizeSpecs = {
       Small: {
@@ -17766,6 +17859,8 @@ ${usageJsx}
       variants
     };
   }
+
+  // src/generator/scaffolds/switch.ts
   function getSwitchScaffold(rootName = "Switch") {
     const sizeSpecs = {
       Small: {
@@ -17882,6 +17977,8 @@ ${usageJsx}
       variants
     };
   }
+
+  // src/generator/scaffolds/alertDialog.ts
   function getAlertDialogScaffold(rootName = "AlertDialog") {
     const buildVariant = (size, variant, showMedia) => {
       const isSmall = size === "Small";
@@ -18085,16 +18182,392 @@ ${usageJsx}
       variants
     };
   }
+
+  // src/generator/scaffolds/aspectRatio.ts
+  function getAspectRatioScaffold(rootName = "AspectRatio") {
+    const ratioSpecs = [
+      { name: "16:9", width: 320, height: 180, label: "16 : 9" },
+      { name: "4:3", width: 320, height: 240, label: "4 : 3" },
+      { name: "1:1", width: 240, height: 240, label: "1 : 1" },
+      { name: "3:4", width: 240, height: 320, label: "3 : 4" },
+      { name: "9:16", width: 180, height: 320, label: "9 : 16" }
+    ];
+    const variants = ratioSpecs.map((spec) => ({
+      type: "COMPONENT",
+      name: `Ratio=${spec.name}`,
+      width: spec.width,
+      height: spec.height,
+      layoutMode: "VERTICAL",
+      primaryAxisSizingMode: "FIXED",
+      counterAxisSizingMode: "FIXED",
+      primaryAxisAlignItems: "CENTER",
+      counterAxisAlignItems: "CENTER",
+      itemSpacing: MAMF_DEFAULT_PRESET.spacing.extraSmall,
+      itemSpacingVar: "Layout/ExtraSmall",
+      cornerRadius: MAMF_DEFAULT_PRESET.radius.containerBase,
+      cornerRadiusVar: "Radius/Container/Base",
+      clipsContent: true,
+      fills: dsRegistry.getFill("surface-subtle"),
+      strokes: dsRegistry.getStroke("outline-lower", 1),
+      strokeWeight: 1,
+      children: [
+        {
+          type: "TEXT",
+          name: "Icon",
+          fontFamily: "Material Symbols Rounded",
+          textStyleName: "Icon/24/Light",
+          characters: "aspect_ratio",
+          fontStyle: "Light",
+          fontSize: 24,
+          lineHeight: 24,
+          fills: dsRegistry.getFill("on-surface-subtle")
+        },
+        {
+          type: "TEXT",
+          name: "RatioLabel",
+          fontFamily: DEFAULT_FONT_FAMILY,
+          textStyleName: "Default/Body/Medium/Bold",
+          characters: spec.label,
+          fontStyle: "Bold",
+          fontSize: 14,
+          lineHeight: 26,
+          fills: dsRegistry.getFill("on-surface-subtle")
+        }
+      ]
+    }));
+    return {
+      name: rootName,
+      description: "The AspectRatio component set provides responsive media frames locked to standard proportions (16:9, 4:3, 1:1, 3:4, 9:16) with Design System container radius tokens.",
+      variants
+    };
+  }
+
+  // src/generator/scaffolds/avatar.ts
+  function getAvatarScaffold(rootName = "Avatar") {
+    const sizeSpecs = {
+      Small: {
+        dim: 32,
+        dimVar: "Size/ExtraSmall",
+        badgeDim: 10,
+        fontSize: 12,
+        lineHeight: 24,
+        textStyle: "Default/Label/Large/Bold"
+      },
+      Base: {
+        dim: 40,
+        dimVar: "Size/Small",
+        badgeDim: 12,
+        fontSize: 14,
+        lineHeight: 26,
+        textStyle: "Default/Body/Medium/Bold"
+      },
+      Large: {
+        dim: 48,
+        dimVar: "Size/Medium",
+        badgeDim: 14,
+        fontSize: 16,
+        lineHeight: 28,
+        textStyle: "Default/Body/Large/Bold"
+      }
+    };
+    const variants = [];
+    const sizes = ["Small", "Base", "Large"];
+    const types = ["Fallback", "Image"];
+    const badges = ["False", "True"];
+    for (const size of sizes) {
+      for (const type of types) {
+        for (const showBadge of badges) {
+          const spec = sizeSpecs[size];
+          const children = [];
+          if (type === "Fallback") {
+            children.push({
+              type: "TEXT",
+              name: "Initials",
+              fontFamily: DEFAULT_FONT_FAMILY,
+              textStyleName: spec.textStyle,
+              characters: "MF",
+              fontStyle: "Bold",
+              fontSize: spec.fontSize,
+              lineHeight: spec.lineHeight,
+              fills: dsRegistry.getFill("on-surface")
+            });
+          } else {
+            children.push({
+              type: "FRAME",
+              name: "AvatarImage",
+              width: spec.dim,
+              height: spec.dim,
+              widthVar: spec.dimVar,
+              heightVar: spec.dimVar,
+              cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+              cornerRadiusVar: "Radius/Large",
+              fills: dsRegistry.getFill("layer-higher")
+            });
+          }
+          if (showBadge === "True") {
+            children.push({
+              type: "FRAME",
+              name: "AvatarBadge",
+              layoutPositioning: "ABSOLUTE",
+              x: spec.dim - spec.badgeDim,
+              y: spec.dim - spec.badgeDim,
+              width: spec.badgeDim,
+              height: spec.badgeDim,
+              cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+              cornerRadiusVar: "Radius/Large",
+              fills: dsRegistry.getFill("success-default"),
+              strokes: dsRegistry.getStroke("surface", 2),
+              strokeWeight: 2
+            });
+          }
+          variants.push({
+            type: "COMPONENT",
+            name: `Size=${size}, Type=${type}, ShowBadge=${showBadge}`,
+            width: spec.dim,
+            height: spec.dim,
+            widthVar: spec.dimVar,
+            heightVar: spec.dimVar,
+            layoutMode: "HORIZONTAL",
+            primaryAxisSizingMode: "FIXED",
+            counterAxisSizingMode: "FIXED",
+            primaryAxisAlignItems: "CENTER",
+            counterAxisAlignItems: "CENTER",
+            cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+            cornerRadiusVar: "Radius/Large",
+            clipsContent: false,
+            fills: dsRegistry.getFill("surface-subtle"),
+            children
+          });
+        }
+      }
+    }
+    return {
+      name: rootName,
+      description: "The Avatar component set represents user profiles with image or initials fallback across Small (32px), Base (40px), and Large (48px) sizes with optional status AvatarBadge.",
+      variants
+    };
+  }
+
+  // src/generator/scaffolds/attachment.ts
+  function getAttachmentScaffold(rootName = "Attachment") {
+    const sizeSpecs = {
+      Small: {
+        pad: MAMF_DEFAULT_PRESET.spacing.small,
+        padVar: "Layout/Small",
+        gap: MAMF_DEFAULT_PRESET.spacing.semiSmall,
+        gapVar: "Layout/SemiSmall",
+        radius: MAMF_DEFAULT_PRESET.radius.containerBase,
+        radiusVar: "Radius/Container/Base",
+        mediaDim: 44,
+        mediaDimVar: "Size/Base",
+        mediaRadius: MAMF_DEFAULT_PRESET.radius.containerSmall,
+        mediaRadiusVar: "Radius/Container/Small",
+        iconSize: 20,
+        iconStyle: "Icon/20/Light",
+        titleSize: 14,
+        titleLH: 26,
+        titleStyle: "Default/Body/Medium/Bold",
+        descSize: 12,
+        descLH: 24,
+        descStyle: "Default/Label/Large/Regular"
+      },
+      Base: {
+        pad: MAMF_DEFAULT_PRESET.spacing.semiSmall,
+        padVar: "Layout/SemiSmall",
+        gap: MAMF_DEFAULT_PRESET.spacing.semiSmall,
+        gapVar: "Layout/SemiSmall",
+        radius: MAMF_DEFAULT_PRESET.radius.containerBase,
+        radiusVar: "Radius/Container/Base",
+        mediaDim: 48,
+        mediaDimVar: "Size/Medium",
+        mediaRadius: MAMF_DEFAULT_PRESET.radius.containerSmall,
+        mediaRadiusVar: "Radius/Container/Small",
+        iconSize: 20,
+        iconStyle: "Icon/20/Light",
+        titleSize: 16,
+        titleLH: 28,
+        titleStyle: "Default/Body/Large/Bold",
+        descSize: 13,
+        descLH: 24,
+        descStyle: "Default/Body/Small/Regular"
+      },
+      Large: {
+        pad: MAMF_DEFAULT_PRESET.spacing.base,
+        padVar: "Layout/Base",
+        gap: MAMF_DEFAULT_PRESET.spacing.base,
+        gapVar: "Layout/Base",
+        radius: MAMF_DEFAULT_PRESET.radius.containerMedium,
+        radiusVar: "Radius/Container/Medium",
+        mediaDim: 52,
+        mediaDimVar: "Size/Large",
+        mediaRadius: MAMF_DEFAULT_PRESET.radius.containerBase,
+        mediaRadiusVar: "Radius/Container/Base",
+        iconSize: 24,
+        iconStyle: "Icon/24/Light",
+        titleSize: 16,
+        titleLH: 28,
+        titleStyle: "Default/Body/Large/Bold",
+        descSize: 14,
+        descLH: 26,
+        descStyle: "Default/Body/Medium/Regular"
+      }
+    };
+    const variants = [];
+    const sizes = ["Small", "Base", "Large"];
+    const errors = ["False", "True"];
+    const elevatedValues = ["False", "True"];
+    for (const size of sizes) {
+      for (const error of errors) {
+        for (const elevated of elevatedValues) {
+          const spec = sizeSpecs[size];
+          const isError = error === "True";
+          const isElevated = elevated === "True";
+          variants.push({
+            type: "COMPONENT",
+            name: `Size=${size}, Error=${error}, Elevated=${elevated}`,
+            width: 360,
+            layoutMode: "HORIZONTAL",
+            primaryAxisSizingMode: "FIXED",
+            counterAxisSizingMode: "AUTO",
+            counterAxisAlignItems: "CENTER",
+            itemSpacing: spec.gap,
+            itemSpacingVar: spec.gapVar,
+            paddingTop: spec.pad,
+            paddingRight: spec.pad,
+            paddingBottom: spec.pad,
+            paddingLeft: spec.pad,
+            paddingTopVar: spec.padVar,
+            paddingRightVar: spec.padVar,
+            paddingBottomVar: spec.padVar,
+            paddingLeftVar: spec.padVar,
+            cornerRadius: spec.radius,
+            cornerRadiusVar: spec.radiusVar,
+            fills: dsRegistry.getFill("surface"),
+            strokes: isElevated ? [] : dsRegistry.getStroke(isError ? "error-default" : "outline-lower", 1),
+            strokeWeight: isElevated ? 0 : 1,
+            ...isElevated ? { effectStyleName: "Elevation/Bottom/Lowest" } : {},
+            children: [
+              {
+                type: "FRAME",
+                name: "AttachmentMedia",
+                width: spec.mediaDim,
+                height: spec.mediaDim,
+                widthVar: spec.mediaDimVar,
+                heightVar: spec.mediaDimVar,
+                layoutMode: "HORIZONTAL",
+                primaryAxisSizingMode: "FIXED",
+                counterAxisSizingMode: "FIXED",
+                primaryAxisAlignItems: "CENTER",
+                counterAxisAlignItems: "CENTER",
+                cornerRadius: spec.mediaRadius,
+                cornerRadiusVar: spec.mediaRadiusVar,
+                fills: dsRegistry.getFill(isError ? "error-subtle" : "surface-subtle"),
+                children: [
+                  {
+                    type: "TEXT",
+                    name: "Icon",
+                    fontFamily: "Material Symbols Rounded",
+                    textStyleName: spec.iconStyle,
+                    characters: isError ? "error" : "description",
+                    fontStyle: "Light",
+                    fontSize: spec.iconSize,
+                    lineHeight: spec.iconSize,
+                    fills: dsRegistry.getFill(isError ? "error-default" : "on-surface")
+                  }
+                ]
+              },
+              {
+                type: "FRAME",
+                name: "AttachmentContent",
+                layoutMode: "VERTICAL",
+                layoutGrow: 1,
+                primaryAxisSizingMode: "AUTO",
+                counterAxisSizingMode: "FIXED",
+                itemSpacing: MAMF_DEFAULT_PRESET.spacing.pico,
+                itemSpacingVar: "Layout/Pico",
+                fills: [],
+                children: [
+                  wrapTagFrame("AttachmentTitle", {
+                    type: "TEXT",
+                    name: "AttachmentTitle",
+                    fontFamily: DEFAULT_FONT_FAMILY,
+                    textStyleName: spec.titleStyle,
+                    characters: isError ? "raw-export-uncompressed.mov" : "q4-design-system-audit.pdf",
+                    fontStyle: "Bold",
+                    fontSize: spec.titleSize,
+                    lineHeight: spec.titleLH,
+                    layoutAlign: "STRETCH",
+                    fills: dsRegistry.getFill(isError ? "error-default" : "on-surface")
+                  }),
+                  wrapTagFrame("AttachmentDescription", {
+                    type: "TEXT",
+                    name: "AttachmentDescription",
+                    fontFamily: DEFAULT_FONT_FAMILY,
+                    textStyleName: spec.descStyle,
+                    characters: isError ? "File exceeds 25 MB limit" : "PDF \xB7 2.4 MB",
+                    fontStyle: "Regular",
+                    fontSize: spec.descSize,
+                    lineHeight: spec.descLH,
+                    layoutAlign: "STRETCH",
+                    fills: dsRegistry.getFill(isError ? "error-default" : "on-surface-subtle")
+                  })
+                ]
+              },
+              {
+                type: "FRAME",
+                name: "AttachmentAction",
+                width: spec.mediaDim,
+                height: spec.mediaDim,
+                widthVar: spec.mediaDimVar,
+                heightVar: spec.mediaDimVar,
+                layoutMode: "HORIZONTAL",
+                primaryAxisSizingMode: "FIXED",
+                counterAxisSizingMode: "FIXED",
+                primaryAxisAlignItems: "CENTER",
+                counterAxisAlignItems: "CENTER",
+                cornerRadius: MAMF_DEFAULT_PRESET.radius.pill,
+                cornerRadiusVar: "Radius/Base",
+                fills: [],
+                children: [
+                  {
+                    type: "TEXT",
+                    name: "Icon",
+                    fontFamily: "Material Symbols Rounded",
+                    textStyleName: spec.iconStyle,
+                    characters: "close",
+                    fontStyle: "Light",
+                    fontSize: spec.iconSize,
+                    lineHeight: spec.iconSize,
+                    fills: dsRegistry.getFill("on-surface")
+                  }
+                ]
+              }
+            ]
+          });
+        }
+      }
+    }
+    return {
+      name: rootName,
+      description: "The Attachment component set displays uploaded files, documents, and image previews with metadata, error feedback, and inline actions across Small, Base, and Large sizes.",
+      variants
+    };
+  }
+
+  // src/generator/scaffolder.ts
   var SCAFFOLDER_PRESETS = {
-    Button: () => getButtonScaffold("Button"),
     Card: () => getCardScaffold("Card"),
     Accordion: () => getAccordionScaffold("Accordion"),
     Badge: () => getBadgeScaffold("Badge"),
+    Button: () => getButtonScaffold("Button"),
     Alert: () => getAlertScaffold("Alert"),
-    AlertDialog: () => getAlertDialogScaffold("AlertDialog"),
     Field: () => getFieldScaffold("Field"),
     Input: () => getInputScaffold("Input"),
-    Switch: () => getSwitchScaffold("Switch")
+    Switch: () => getSwitchScaffold("Switch"),
+    AlertDialog: () => getAlertDialogScaffold("AlertDialog"),
+    AspectRatio: () => getAspectRatioScaffold("AspectRatio"),
+    Avatar: () => getAvatarScaffold("Avatar"),
+    Attachment: () => getAttachmentScaffold("Attachment")
   };
 
   // src/generator/presets.ts
@@ -24096,6 +24569,9 @@ ${usageJsx}
     if (/^\d+$/.test(withoutId)) {
       return withoutId;
     }
+    if (/^(\d+)?(xs|sm|md|lg|xl|xxl)$/i.test(withoutId)) {
+      return withoutId.toUpperCase();
+    }
     const withSpaces = withoutId.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[–—\-_.\s,:]+/g, " ").replace(/[^a-zA-Z0-9\u00C0-\u024F\s]+/g, " ").trim();
     const words = withSpaces.split(/\s+/).filter(Boolean);
     if (words.length === 0) return withoutId;
@@ -24573,6 +25049,7 @@ ${usageJsx}
             safeRenameInMap(v, name, varsSource);
             varsSource.set(key, v);
             if (normMap) {
+              normMap.delete(`${collection.id}:${normalizePathForMatch(on)}`);
               normMap.set(targetNormKey, { mapKey: key, variable: v });
             }
             break;
@@ -29094,6 +29571,16 @@ ${usageJsx}
           default: { default: 14 },
           relaxed: { default: 16 }
         },
+        size3xs: {
+          compact: { default: 28 },
+          default: { default: 32 },
+          relaxed: { default: 36 }
+        },
+        size2xs: {
+          compact: { default: 36 },
+          default: { default: 40 },
+          relaxed: { default: 44 }
+        },
         sizeBase: {
           compact: { default: 44 },
           default: { default: 44 },
@@ -29129,108 +29616,110 @@ ${usageJsx}
       const isShapeMorph = buttonHoverPreset === "shape" || buttonHoverPreset === "both";
       const semanticMetrics = [
         // --- Promienie zaokrągleń (Radii) ---
-        { name: "radius/extraSmall", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default },
-        { name: "radius/small", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default },
-        { name: "radius/base", oldName: "radius/regular", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default },
-        { name: "radius/large", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default },
-        // --- Promienie zaokrągleń Hover (Grupa radius/hover: extraSmall, small, base, large) ---
-        { name: "radius/hover/extraSmall", scope: ["CORNER_RADIUS"], values: isShapeMorph ? presetConfigs.radiusHoverExtraSmall[radiusPreset] || presetConfigs.radiusHoverExtraSmall.default : presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default },
-        { name: "radius/hover/small", scope: ["CORNER_RADIUS"], values: isShapeMorph ? presetConfigs.radiusHoverSmall[radiusPreset] || presetConfigs.radiusHoverSmall.default : presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default },
-        { name: "radius/hover/base", oldName: "radius/hover", scope: ["CORNER_RADIUS"], values: isShapeMorph ? presetConfigs.radiusHoverBase[radiusPreset] || presetConfigs.radiusHoverBase.default : presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default },
-        { name: "radius/hover/large", scope: ["CORNER_RADIUS"], values: isShapeMorph ? presetConfigs.radiusHoverLarge[radiusPreset] || presetConfigs.radiusHoverLarge.default : presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default },
+        { name: "radius/xs", oldName: "radius/extraSmall", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default },
+        { name: "radius/sm", oldName: "radius/small", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default },
+        { name: "radius/md", oldName: ["radius/bs", "radius/base", "radius/regular"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default },
+        { name: "radius/lg", oldName: "radius/large", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default },
+        // --- Promienie zaokrągleń Hover (Grupa radius/hover: xs, sm, md, lg) ---
+        { name: "radius/hover/xs", oldName: "radius/hover/extraSmall", scope: ["CORNER_RADIUS"], values: isShapeMorph ? presetConfigs.radiusHoverExtraSmall[radiusPreset] || presetConfigs.radiusHoverExtraSmall.default : presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default },
+        { name: "radius/hover/sm", oldName: "radius/hover/small", scope: ["CORNER_RADIUS"], values: isShapeMorph ? presetConfigs.radiusHoverSmall[radiusPreset] || presetConfigs.radiusHoverSmall.default : presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default },
+        { name: "radius/hover/md", oldName: ["radius/hover/bs", "radius/hover/base", "radius/hover"], scope: ["CORNER_RADIUS"], values: isShapeMorph ? presetConfigs.radiusHoverBase[radiusPreset] || presetConfigs.radiusHoverBase.default : presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default },
+        { name: "radius/hover/lg", oldName: "radius/hover/large", scope: ["CORNER_RADIUS"], values: isShapeMorph ? presetConfigs.radiusHoverLarge[radiusPreset] || presetConfigs.radiusHoverLarge.default : presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default },
         // --- Promienie zaokrągleń dla kontenerów (Container Radii) ---
-        { name: "radius/container/pico", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerPico[radiusPreset] || presetConfigs.radiusContainerPico.default },
-        { name: "radius/container/extraSmall", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerExtraSmall[radiusPreset] || presetConfigs.radiusContainerExtraSmall.default },
-        { name: "radius/container/small", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerSmall[radiusPreset] || presetConfigs.radiusContainerSmall.default },
-        { name: "radius/container/base", oldName: "radius/container/regular", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerBase[radiusPreset] || presetConfigs.radiusContainerBase.default },
-        { name: "radius/container/medium", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerMedium[radiusPreset] || presetConfigs.radiusContainerMedium.default },
-        { name: "radius/container/semiLarge", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerSemiLarge[radiusPreset] || presetConfigs.radiusContainerSemiLarge.default },
-        { name: "radius/container/large", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerLarge[radiusPreset] || presetConfigs.radiusContainerLarge.default },
-        { name: "radius/container/extraLarge", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerExtraLarge[radiusPreset] || presetConfigs.radiusContainerExtraLarge.default },
-        { name: "radius/container/huge", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerHuge[radiusPreset] || presetConfigs.radiusContainerHuge.default },
-        { name: "radius/container/extraHuge", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerExtraHuge[radiusPreset] || presetConfigs.radiusContainerExtraHuge.default },
-        { name: "radius/container/massive", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerMassive[radiusPreset] || presetConfigs.radiusContainerMassive.default },
-        { name: "radius/container/gigantic", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerGigantic[radiusPreset] || presetConfigs.radiusContainerGigantic.default },
-        { name: "radius/container/colossal", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerColossal[radiusPreset] || presetConfigs.radiusContainerColossal.default },
-        { name: "radius/container/titanic", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerTitanic[radiusPreset] || presetConfigs.radiusContainerTitanic.default },
-        { name: "radius/container/monumental", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerMonumental[radiusPreset] || presetConfigs.radiusContainerMonumental.default },
-        { name: "radius/container/gargantuan", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerGargantuan[radiusPreset] || presetConfigs.radiusContainerGargantuan.default },
-        { name: "radius/container/stellar", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerStellar[radiusPreset] || presetConfigs.radiusContainerStellar.default },
-        { name: "radius/container/astronomical", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerAstronomical[radiusPreset] || presetConfigs.radiusContainerAstronomical.default },
-        { name: "radius/container/cosmic", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerCosmic[radiusPreset] || presetConfigs.radiusContainerCosmic.default },
+        { name: "radius/container/2xs", oldName: "radius/container/pico", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerPico[radiusPreset] || presetConfigs.radiusContainerPico.default },
+        { name: "radius/container/xs", oldName: "radius/container/extraSmall", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerExtraSmall[radiusPreset] || presetConfigs.radiusContainerExtraSmall.default },
+        { name: "radius/container/sm", oldName: "radius/container/small", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerSmall[radiusPreset] || presetConfigs.radiusContainerSmall.default },
+        { name: "radius/container/md", oldName: ["radius/container/bs", "radius/container/base", "radius/container/regular"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerBase[radiusPreset] || presetConfigs.radiusContainerBase.default },
+        { name: "radius/container/lg", oldName: "radius/container/medium", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerMedium[radiusPreset] || presetConfigs.radiusContainerMedium.default },
+        { name: "radius/container/xl", oldName: "radius/container/semiLarge", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerSemiLarge[radiusPreset] || presetConfigs.radiusContainerSemiLarge.default },
+        { name: "radius/container/2xl", oldName: "radius/container/large", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerLarge[radiusPreset] || presetConfigs.radiusContainerLarge.default },
+        { name: "radius/container/3xl", oldName: "radius/container/extraLarge", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerExtraLarge[radiusPreset] || presetConfigs.radiusContainerExtraLarge.default },
+        { name: "radius/container/4xl", oldName: "radius/container/huge", scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerHuge[radiusPreset] || presetConfigs.radiusContainerHuge.default },
+        { name: "radius/container/5xl", oldName: ["radius/container/huge2", "radius/container/extraHuge"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerExtraHuge[radiusPreset] || presetConfigs.radiusContainerExtraHuge.default },
+        { name: "radius/container/6xl", oldName: ["radius/container/huge3", "radius/container/massive"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerMassive[radiusPreset] || presetConfigs.radiusContainerMassive.default },
+        { name: "radius/container/7xl", oldName: ["radius/container/huge4", "radius/container/gigantic"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerGigantic[radiusPreset] || presetConfigs.radiusContainerGigantic.default },
+        { name: "radius/container/8xl", oldName: ["radius/container/huge5", "radius/container/colossal"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerColossal[radiusPreset] || presetConfigs.radiusContainerColossal.default },
+        { name: "radius/container/9xl", oldName: ["radius/container/huge6", "radius/container/titanic"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerTitanic[radiusPreset] || presetConfigs.radiusContainerTitanic.default },
+        { name: "radius/container/10xl", oldName: ["radius/container/huge7", "radius/container/monumental"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerMonumental[radiusPreset] || presetConfigs.radiusContainerMonumental.default },
+        { name: "radius/container/11xl", oldName: ["radius/container/huge8", "radius/container/gargantuan"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerGargantuan[radiusPreset] || presetConfigs.radiusContainerGargantuan.default },
+        { name: "radius/container/12xl", oldName: ["radius/container/huge9", "radius/container/stellar"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerStellar[radiusPreset] || presetConfigs.radiusContainerStellar.default },
+        { name: "radius/container/13xl", oldName: ["radius/container/huge10", "radius/container/astronomical"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerAstronomical[radiusPreset] || presetConfigs.radiusContainerAstronomical.default },
+        { name: "radius/container/14xl", oldName: ["radius/container/huge11", "radius/container/cosmic"], scope: ["CORNER_RADIUS"], values: presetConfigs.radiusContainerCosmic[radiusPreset] || presetConfigs.radiusContainerCosmic.default },
         // --- Promienie zaokrągleń Focus (Radii Focus) ---
-        { name: "radius/_focus/extraSmall", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default) },
-        { name: "radius/_focus/small", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default) },
-        { name: "radius/_focus/base", oldName: "radius/_focus/regular", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default) },
-        { name: "radius/_focus/large", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default) },
+        { name: "radius/_focus/xs", oldName: "radius/_focus/extraSmall", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default) },
+        { name: "radius/_focus/sm", oldName: "radius/_focus/small", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default) },
+        { name: "radius/_focus/md", oldName: ["radius/_focus/bs", "radius/_focus/base", "radius/_focus/regular"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default) },
+        { name: "radius/_focus/lg", oldName: "radius/_focus/large", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default) },
         // --- Promienie zaokrągleń Focus dla kontenerów (Container Focus Radii) ---
-        { name: "radius/_focus/container/pico", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerPico[radiusPreset] || presetConfigs.radiusContainerPico.default) },
-        { name: "radius/_focus/container/extraSmall", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraSmall[radiusPreset] || presetConfigs.radiusContainerExtraSmall.default) },
-        { name: "radius/_focus/container/small", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerSmall[radiusPreset] || presetConfigs.radiusContainerSmall.default) },
-        { name: "radius/_focus/container/base", oldName: "radius/_focus/container/regular", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerBase[radiusPreset] || presetConfigs.radiusContainerBase.default) },
-        { name: "radius/_focus/container/medium", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMedium[radiusPreset] || presetConfigs.radiusContainerMedium.default) },
-        { name: "radius/_focus/container/semiLarge", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerSemiLarge[radiusPreset] || presetConfigs.radiusContainerSemiLarge.default) },
-        { name: "radius/_focus/container/large", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerLarge[radiusPreset] || presetConfigs.radiusContainerLarge.default) },
-        { name: "radius/_focus/container/extraLarge", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraLarge[radiusPreset] || presetConfigs.radiusContainerExtraLarge.default) },
-        { name: "radius/_focus/container/huge", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerHuge[radiusPreset] || presetConfigs.radiusContainerHuge.default) },
-        { name: "radius/_focus/container/extraHuge", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraHuge[radiusPreset] || presetConfigs.radiusContainerExtraHuge.default) },
-        { name: "radius/_focus/container/massive", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMassive[radiusPreset] || presetConfigs.radiusContainerMassive.default) },
-        { name: "radius/_focus/container/gigantic", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerGigantic[radiusPreset] || presetConfigs.radiusContainerGigantic.default) },
-        { name: "radius/_focus/container/colossal", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerColossal[radiusPreset] || presetConfigs.radiusContainerColossal.default) },
-        { name: "radius/_focus/container/titanic", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerTitanic[radiusPreset] || presetConfigs.radiusContainerTitanic.default) },
-        { name: "radius/_focus/container/monumental", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMonumental[radiusPreset] || presetConfigs.radiusContainerMonumental.default) },
-        { name: "radius/_focus/container/gargantuan", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerGargantuan[radiusPreset] || presetConfigs.radiusContainerGargantuan.default) },
-        { name: "radius/_focus/container/stellar", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerStellar[radiusPreset] || presetConfigs.radiusContainerStellar.default) },
-        { name: "radius/_focus/container/astronomical", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerAstronomical[radiusPreset] || presetConfigs.radiusContainerAstronomical.default) },
-        { name: "radius/_focus/container/cosmic", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerCosmic[radiusPreset] || presetConfigs.radiusContainerCosmic.default) },
+        { name: "radius/_focus/container/2xs", oldName: "radius/_focus/container/pico", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerPico[radiusPreset] || presetConfigs.radiusContainerPico.default) },
+        { name: "radius/_focus/container/xs", oldName: "radius/_focus/container/extraSmall", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraSmall[radiusPreset] || presetConfigs.radiusContainerExtraSmall.default) },
+        { name: "radius/_focus/container/sm", oldName: "radius/_focus/container/small", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerSmall[radiusPreset] || presetConfigs.radiusContainerSmall.default) },
+        { name: "radius/_focus/container/md", oldName: ["radius/_focus/container/bs", "radius/_focus/container/base", "radius/_focus/container/regular"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerBase[radiusPreset] || presetConfigs.radiusContainerBase.default) },
+        { name: "radius/_focus/container/lg", oldName: "radius/_focus/container/medium", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMedium[radiusPreset] || presetConfigs.radiusContainerMedium.default) },
+        { name: "radius/_focus/container/xl", oldName: "radius/_focus/container/semiLarge", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerSemiLarge[radiusPreset] || presetConfigs.radiusContainerSemiLarge.default) },
+        { name: "radius/_focus/container/2xl", oldName: "radius/_focus/container/large", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerLarge[radiusPreset] || presetConfigs.radiusContainerLarge.default) },
+        { name: "radius/_focus/container/3xl", oldName: "radius/_focus/container/extraLarge", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraLarge[radiusPreset] || presetConfigs.radiusContainerExtraLarge.default) },
+        { name: "radius/_focus/container/4xl", oldName: "radius/_focus/container/huge", scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerHuge[radiusPreset] || presetConfigs.radiusContainerHuge.default) },
+        { name: "radius/_focus/container/5xl", oldName: ["radius/_focus/container/huge2", "radius/_focus/container/extraHuge"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraHuge[radiusPreset] || presetConfigs.radiusContainerExtraHuge.default) },
+        { name: "radius/_focus/container/6xl", oldName: ["radius/_focus/container/huge3", "radius/_focus/container/massive"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMassive[radiusPreset] || presetConfigs.radiusContainerMassive.default) },
+        { name: "radius/_focus/container/7xl", oldName: ["radius/_focus/container/huge4", "radius/_focus/container/gigantic"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerGigantic[radiusPreset] || presetConfigs.radiusContainerGigantic.default) },
+        { name: "radius/_focus/container/8xl", oldName: ["radius/_focus/container/huge5", "radius/_focus/container/colossal"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerColossal[radiusPreset] || presetConfigs.radiusContainerColossal.default) },
+        { name: "radius/_focus/container/9xl", oldName: ["radius/_focus/container/huge6", "radius/_focus/container/titanic"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerTitanic[radiusPreset] || presetConfigs.radiusContainerTitanic.default) },
+        { name: "radius/_focus/container/10xl", oldName: ["radius/_focus/container/huge7", "radius/_focus/container/monumental"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMonumental[radiusPreset] || presetConfigs.radiusContainerMonumental.default) },
+        { name: "radius/_focus/container/11xl", oldName: ["radius/_focus/container/huge8", "radius/_focus/container/gargantuan"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerGargantuan[radiusPreset] || presetConfigs.radiusContainerGargantuan.default) },
+        { name: "radius/_focus/container/12xl", oldName: ["radius/_focus/container/huge9", "radius/_focus/container/stellar"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerStellar[radiusPreset] || presetConfigs.radiusContainerStellar.default) },
+        { name: "radius/_focus/container/13xl", oldName: ["radius/_focus/container/huge10", "radius/_focus/container/astronomical"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerAstronomical[radiusPreset] || presetConfigs.radiusContainerAstronomical.default) },
+        { name: "radius/_focus/container/14xl", oldName: ["radius/_focus/container/huge11", "radius/_focus/container/cosmic"], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerCosmic[radiusPreset] || presetConfigs.radiusContainerCosmic.default) },
         // --- Odstępy (Layout) ---
-        { name: "layout/pico", scope: ["GAP"], values: presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default },
-        { name: "layout/extraSmall", scope: ["GAP"], values: presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default },
-        { name: "layout/small", scope: ["GAP"], values: presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default },
-        { name: "layout/semiSmall", scope: ["GAP"], values: presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default },
-        { name: "layout/base", oldName: "layout/regular", scope: ["GAP"], values: presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default },
-        { name: "layout/medium", scope: ["GAP"], values: presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default },
-        { name: "layout/semiLarge", scope: ["GAP"], values: presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default },
-        { name: "layout/large", scope: ["GAP"], values: presetConfigs.layoutLarge[gapPreset] || presetConfigs.layoutLarge.default },
-        { name: "layout/extraLarge", scope: ["GAP"], values: presetConfigs.layoutExtraLarge[gapPreset] || presetConfigs.layoutExtraLarge.default },
-        { name: "layout/huge", scope: ["GAP"], values: presetConfigs.layoutHuge[gapPreset] || presetConfigs.layoutHuge.default },
-        { name: "layout/extraHuge", scope: ["GAP"], values: presetConfigs.layoutExtraHuge[gapPreset] || presetConfigs.layoutExtraHuge.default },
-        { name: "layout/massive", scope: ["GAP"], values: presetConfigs.layoutMassive[gapPreset] || presetConfigs.layoutMassive.default },
-        { name: "layout/gigantic", scope: ["GAP"], values: presetConfigs.layoutGigantic[gapPreset] || presetConfigs.layoutGigantic.default },
-        { name: "layout/colossal", scope: ["GAP"], values: presetConfigs.layoutColossal[gapPreset] || presetConfigs.layoutColossal.default },
-        { name: "layout/titanic", scope: ["GAP"], values: presetConfigs.layoutTitanic[gapPreset] || presetConfigs.layoutTitanic.default },
-        { name: "layout/monumental", scope: ["GAP"], values: presetConfigs.layoutMonumental[gapPreset] || presetConfigs.layoutMonumental.default },
-        { name: "layout/gargantuan", scope: ["GAP"], values: presetConfigs.layoutGargantuan[gapPreset] || presetConfigs.layoutGargantuan.default },
-        { name: "layout/stellar", scope: ["GAP"], values: presetConfigs.layoutStellar[gapPreset] || presetConfigs.layoutStellar.default },
-        { name: "layout/astronomical", scope: ["GAP"], values: presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default },
-        { name: "layout/cosmic", scope: ["GAP"], values: presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default },
+        { name: "layout/3xs", oldName: "layout/pico", scope: ["GAP"], values: presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default },
+        { name: "layout/2xs", oldName: "layout/extraSmall", scope: ["GAP"], values: presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default },
+        { name: "layout/xs", oldName: "layout/small", scope: ["GAP"], values: presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default },
+        { name: "layout/sm", oldName: "layout/semiSmall", scope: ["GAP"], values: presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default },
+        { name: "layout/md", oldName: ["layout/bs", "layout/base", "layout/regular"], scope: ["GAP"], values: presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default },
+        { name: "layout/lg", oldName: "layout/medium", scope: ["GAP"], values: presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default },
+        { name: "layout/xl", oldName: "layout/semiLarge", scope: ["GAP"], values: presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default },
+        { name: "layout/2xl", oldName: "layout/large", scope: ["GAP"], values: presetConfigs.layoutLarge[gapPreset] || presetConfigs.layoutLarge.default },
+        { name: "layout/3xl", oldName: "layout/extraLarge", scope: ["GAP"], values: presetConfigs.layoutExtraLarge[gapPreset] || presetConfigs.layoutExtraLarge.default },
+        { name: "layout/4xl", oldName: "layout/huge", scope: ["GAP"], values: presetConfigs.layoutHuge[gapPreset] || presetConfigs.layoutHuge.default },
+        { name: "layout/5xl", oldName: ["layout/huge2", "layout/extraHuge"], scope: ["GAP"], values: presetConfigs.layoutExtraHuge[gapPreset] || presetConfigs.layoutExtraHuge.default },
+        { name: "layout/6xl", oldName: ["layout/huge3", "layout/massive"], scope: ["GAP"], values: presetConfigs.layoutMassive[gapPreset] || presetConfigs.layoutMassive.default },
+        { name: "layout/7xl", oldName: ["layout/huge4", "layout/gigantic"], scope: ["GAP"], values: presetConfigs.layoutGigantic[gapPreset] || presetConfigs.layoutGigantic.default },
+        { name: "layout/8xl", oldName: ["layout/huge5", "layout/colossal"], scope: ["GAP"], values: presetConfigs.layoutColossal[gapPreset] || presetConfigs.layoutColossal.default },
+        { name: "layout/9xl", oldName: ["layout/huge6", "layout/titanic"], scope: ["GAP"], values: presetConfigs.layoutTitanic[gapPreset] || presetConfigs.layoutTitanic.default },
+        { name: "layout/10xl", oldName: ["layout/huge7", "layout/monumental"], scope: ["GAP"], values: presetConfigs.layoutMonumental[gapPreset] || presetConfigs.layoutMonumental.default },
+        { name: "layout/11xl", oldName: ["layout/huge8", "layout/gargantuan"], scope: ["GAP"], values: presetConfigs.layoutGargantuan[gapPreset] || presetConfigs.layoutGargantuan.default },
+        { name: "layout/12xl", oldName: ["layout/huge9", "layout/stellar"], scope: ["GAP"], values: presetConfigs.layoutStellar[gapPreset] || presetConfigs.layoutStellar.default },
+        { name: "layout/13xl", oldName: ["layout/huge10", "layout/astronomical"], scope: ["GAP"], values: presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default },
+        { name: "layout/14xl", oldName: ["layout/huge11", "layout/cosmic"], scope: ["GAP"], values: presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default },
         // --- Ujemne odstępy (Negative Layout - niepublikowalne) ---
-        { name: "layout/_negative/pico", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default) },
-        { name: "layout/_negative/extraSmall", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default) },
-        { name: "layout/_negative/small", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default) },
-        { name: "layout/_negative/semiSmall", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default) },
-        { name: "layout/_negative/base", oldName: "layout/_negative/regular", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default) },
-        { name: "layout/_negative/medium", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default) },
-        { name: "layout/_negative/semiLarge", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default) },
-        { name: "layout/_negative/large", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutLarge[gapPreset] || presetConfigs.layoutLarge.default) },
-        { name: "layout/_negative/extraLarge", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraLarge[gapPreset] || presetConfigs.layoutExtraLarge.default) },
-        { name: "layout/_negative/huge", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutHuge[gapPreset] || presetConfigs.layoutHuge.default) },
-        { name: "layout/_negative/extraHuge", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraHuge[gapPreset] || presetConfigs.layoutExtraHuge.default) },
-        { name: "layout/_negative/massive", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMassive[gapPreset] || presetConfigs.layoutMassive.default) },
-        { name: "layout/_negative/gigantic", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutGigantic[gapPreset] || presetConfigs.layoutGigantic.default) },
-        { name: "layout/_negative/colossal", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutColossal[gapPreset] || presetConfigs.layoutColossal.default) },
-        { name: "layout/_negative/titanic", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutTitanic[gapPreset] || presetConfigs.layoutTitanic.default) },
-        { name: "layout/_negative/monumental", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMonumental[gapPreset] || presetConfigs.layoutMonumental.default) },
-        { name: "layout/_negative/gargantuan", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutGargantuan[gapPreset] || presetConfigs.layoutGargantuan.default) },
-        { name: "layout/_negative/stellar", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutStellar[gapPreset] || presetConfigs.layoutStellar.default) },
-        { name: "layout/_negative/astronomical", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default) },
-        { name: "layout/_negative/cosmic", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default) },
-        // --- Element & Control Sizes (WIDTH_HEIGHT, WCAG-safe ergonomic scaling: Compact Base >= 44px) ---
-        { name: "size/base", scope: ["WIDTH_HEIGHT"], description: "Base interactive control size (WCAG 44px floor on Compact/Default, 48px Relaxed).", values: presetConfigs.sizeBase[gapPreset] || presetConfigs.sizeBase.default },
-        { name: "size/medium", scope: ["WIDTH_HEIGHT"], description: "Medium interactive control size (standard buttons, inputs, list rows).", values: presetConfigs.sizeMedium[gapPreset] || presetConfigs.sizeMedium.default },
-        { name: "size/large", scope: ["WIDTH_HEIGHT"], description: "Large interactive control size (prominent CTAs, large inputs).", values: presetConfigs.sizeLarge[gapPreset] || presetConfigs.sizeLarge.default },
-        { name: "size/extraLarge", scope: ["WIDTH_HEIGHT"], description: "Extra-large interactive control size (hero CTAs, large action tiles).", values: presetConfigs.sizeExtraLarge[gapPreset] || presetConfigs.sizeExtraLarge.default },
-        { name: "size/huge", oldName: "constant/64", scope: ["WIDTH_HEIGHT"], description: "Huge interactive control size (oversized hero actions, featured tiles).", values: presetConfigs.sizeHuge[gapPreset] || presetConfigs.sizeHuge.default },
+        { name: "layout/_negative/3xs", oldName: "layout/_negative/pico", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default) },
+        { name: "layout/_negative/2xs", oldName: "layout/_negative/extraSmall", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default) },
+        { name: "layout/_negative/xs", oldName: "layout/_negative/small", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default) },
+        { name: "layout/_negative/sm", oldName: "layout/_negative/semiSmall", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default) },
+        { name: "layout/_negative/md", oldName: ["layout/_negative/bs", "layout/_negative/base", "layout/_negative/regular"], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default) },
+        { name: "layout/_negative/lg", oldName: "layout/_negative/medium", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default) },
+        { name: "layout/_negative/xl", oldName: "layout/_negative/semiLarge", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default) },
+        { name: "layout/_negative/2xl", oldName: "layout/_negative/large", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutLarge[gapPreset] || presetConfigs.layoutLarge.default) },
+        { name: "layout/_negative/3xl", oldName: "layout/_negative/extraLarge", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraLarge[gapPreset] || presetConfigs.layoutExtraLarge.default) },
+        { name: "layout/_negative/4xl", oldName: "layout/_negative/huge", scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutHuge[gapPreset] || presetConfigs.layoutHuge.default) },
+        { name: "layout/_negative/5xl", oldName: ["layout/_negative/huge2", "layout/_negative/extraHuge"], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraHuge[gapPreset] || presetConfigs.layoutExtraHuge.default) },
+        { name: "layout/_negative/6xl", oldName: ["layout/_negative/huge3", "layout/_negative/massive"], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMassive[gapPreset] || presetConfigs.layoutMassive.default) },
+        { name: "layout/_negative/7xl", oldName: ["layout/_negative/huge4", "layout/_negative/gigantic"], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutGigantic[gapPreset] || presetConfigs.layoutGigantic.default) },
+        { name: "layout/_negative/8xl", oldName: ["layout/_negative/huge5", "layout/_negative/colossal"], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutColossal[gapPreset] || presetConfigs.layoutColossal.default) },
+        { name: "layout/_negative/9xl", oldName: ["layout/_negative/huge6", "layout/_negative/titanic"], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutTitanic[gapPreset] || presetConfigs.layoutTitanic.default) },
+        { name: "layout/_negative/10xl", oldName: ["layout/_negative/huge7", "layout/_negative/monumental"], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMonumental[gapPreset] || presetConfigs.layoutMonumental.default) },
+        { name: "layout/_negative/11xl", oldName: ["layout/_negative/huge8", "layout/_negative/gargantuan"], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutGargantuan[gapPreset] || presetConfigs.layoutGargantuan.default) },
+        { name: "layout/_negative/12xl", oldName: ["layout/_negative/huge9", "layout/_negative/stellar"], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutStellar[gapPreset] || presetConfigs.layoutStellar.default) },
+        { name: "layout/_negative/13xl", oldName: ["layout/_negative/huge10", "layout/_negative/astronomical"], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default) },
+        { name: "layout/_negative/14xl", oldName: ["layout/_negative/huge11", "layout/_negative/cosmic"], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default) },
+        // --- Element & Control Sizes (WIDTH_HEIGHT, WCAG-safe ergonomic scaling: Compact XS >= 44px) ---
+        { name: "size/3xs", scope: ["WIDTH_HEIGHT"], description: "3XS compact control/badge size (28px Compact, 32px Default, 36px Relaxed).", values: presetConfigs.size3xs[gapPreset] || presetConfigs.size3xs.default },
+        { name: "size/2xs", scope: ["WIDTH_HEIGHT"], description: "2XS compact control size (36px Compact, 40px Default, 44px Relaxed).", values: presetConfigs.size2xs[gapPreset] || presetConfigs.size2xs.default },
+        { name: "size/xs", oldName: ["size/md", "size/bs", "size/base"], scope: ["WIDTH_HEIGHT"], description: "Extra-small interactive control size (WCAG 44px floor on Compact/Default, 48px Relaxed).", values: presetConfigs.sizeBase[gapPreset] || presetConfigs.sizeBase.default },
+        { name: "size/sm", oldName: ["size/lg", "size/medium"], scope: ["WIDTH_HEIGHT"], description: "Small interactive control size (standard buttons, inputs, list rows).", values: presetConfigs.sizeMedium[gapPreset] || presetConfigs.sizeMedium.default },
+        { name: "size/md", oldName: ["size/xl", "size/large"], scope: ["WIDTH_HEIGHT"], description: "Medium interactive control size (prominent CTAs, large inputs).", values: presetConfigs.sizeLarge[gapPreset] || presetConfigs.sizeLarge.default },
+        { name: "size/lg", oldName: ["size/2xl", "size/extraLarge"], scope: ["WIDTH_HEIGHT"], description: "Large interactive control size (hero CTAs, large action tiles).", values: presetConfigs.sizeExtraLarge[gapPreset] || presetConfigs.sizeExtraLarge.default },
+        { name: "size/xl", oldName: ["size/3xl", "size/huge", "constant/64"], scope: ["WIDTH_HEIGHT"], description: "Extra-large interactive control size (oversized hero actions, featured tiles).", values: presetConfigs.sizeHuge[gapPreset] || presetConfigs.sizeHuge.default },
         // --- Stałe pomocnicze (Constants) --- (0 is plain unbound 0 — never generate constant/none or constant/0)
         { name: "constant/full", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 9999 } },
         { name: "constant/1", oldName: "constant/one", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 1 } },
@@ -29239,7 +29728,11 @@ ${usageJsx}
         { name: "constant/4", oldName: "constant/four", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 4 } },
         { name: "constant/6", oldName: "constant/six", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 6 } },
         { name: "constant/8", oldName: "constant/eight", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 8 } },
+        { name: "constant/10", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 10 } },
+        { name: "constant/12", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 12 } },
+        { name: "constant/14", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 14 } },
         { name: "constant/16", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 16 } },
+        { name: "constant/18", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 18 } },
         { name: "constant/20", oldName: "size/nano", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 20 } },
         { name: "constant/24", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 24 } },
         { name: "constant/28", scope: ["CORNER_RADIUS", "GAP", "STROKE_FLOAT", "WIDTH_HEIGHT"], values: { default: 28 } },
@@ -30450,7 +30943,7 @@ ${usageJsx}
           smartSetValueForMode(vaVar, iconModeId, va.value);
           trackVariable(iconControlsCollection.id, va.name);
         }
-        const iconSizes = [8, 12, 16, 20, 24, 28, 32];
+        const iconSizes = [8, 12, 16, 20, 22, 24, 28, 32];
         const iconFontSizeVars = {};
         const iconLineHeightVars = {};
         for (const size of iconSizes) {
@@ -30689,11 +31182,11 @@ ${usageJsx}
           oldName: ["gap/element", "Gap/Element"],
           description: "Responsive gap between tightly related sibling elements (form items, list rows, card headers).",
           metricsByMode: {
-            SM: { metricName: "Layout/Small", presetKey: "layoutSmall" },
-            MD: { metricName: "Layout/Base", presetKey: "layoutBase" },
-            LG: { metricName: "Layout/Base", presetKey: "layoutBase" },
-            XL: { metricName: "Layout/Medium", presetKey: "layoutMedium" },
-            "2XL": { metricName: "Layout/Medium", presetKey: "layoutMedium" }
+            SM: { metricName: "Layout/XS", presetKey: "layoutSmall" },
+            MD: { metricName: "Layout/MD", presetKey: "layoutBase" },
+            LG: { metricName: "Layout/MD", presetKey: "layoutBase" },
+            XL: { metricName: "Layout/LG", presetKey: "layoutMedium" },
+            "2XL": { metricName: "Layout/LG", presetKey: "layoutMedium" }
           }
         },
         {
@@ -30701,11 +31194,11 @@ ${usageJsx}
           oldName: ["gap/block", "Gap/Block"],
           description: "Responsive gap inside cards, split media-text blocks, and compact grids.",
           metricsByMode: {
-            SM: { metricName: "Layout/Base", presetKey: "layoutBase" },
-            MD: { metricName: "Layout/Medium", presetKey: "layoutMedium" },
-            LG: { metricName: "Layout/SemiLarge", presetKey: "layoutSemiLarge" },
-            XL: { metricName: "Layout/Large", presetKey: "layoutLarge" },
-            "2XL": { metricName: "Layout/Large", presetKey: "layoutLarge" }
+            SM: { metricName: "Layout/MD", presetKey: "layoutBase" },
+            MD: { metricName: "Layout/LG", presetKey: "layoutMedium" },
+            LG: { metricName: "Layout/XL", presetKey: "layoutSemiLarge" },
+            XL: { metricName: "Layout/2XL", presetKey: "layoutLarge" },
+            "2XL": { metricName: "Layout/2XL", presetKey: "layoutLarge" }
           }
         },
         {
@@ -30713,23 +31206,23 @@ ${usageJsx}
           oldName: ["gap/content", "Gap/Content"],
           description: "Responsive gap between content groups, multi-column grids, and card collections.",
           metricsByMode: {
-            SM: { metricName: "Layout/SemiLarge", presetKey: "layoutSemiLarge" },
-            MD: { metricName: "Layout/SemiLarge", presetKey: "layoutSemiLarge" },
-            LG: { metricName: "Layout/Large", presetKey: "layoutLarge" },
-            XL: { metricName: "Layout/ExtraLarge", presetKey: "layoutExtraLarge" },
-            "2XL": { metricName: "Layout/Huge", presetKey: "layoutHuge" }
+            SM: { metricName: "Layout/XL", presetKey: "layoutSemiLarge" },
+            MD: { metricName: "Layout/XL", presetKey: "layoutSemiLarge" },
+            LG: { metricName: "Layout/2XL", presetKey: "layoutLarge" },
+            XL: { metricName: "Layout/3XL", presetKey: "layoutExtraLarge" },
+            "2XL": { metricName: "Layout/4XL", presetKey: "layoutHuge" }
           }
         },
         {
           name: "Gap/Section",
           oldName: ["gap/section", "Gap/Section"],
-          description: "Responsive vertical spacing between page or slide sections (e.g. Large on SM to Massive on 2XL).",
+          description: "Responsive vertical spacing between page or slide sections (e.g. 2XL on SM to 6XL on 2XL).",
           metricsByMode: {
-            SM: { metricName: "Layout/Large", presetKey: "layoutLarge" },
-            MD: { metricName: "Layout/ExtraLarge", presetKey: "layoutExtraLarge" },
-            LG: { metricName: "Layout/Huge", presetKey: "layoutHuge" },
-            XL: { metricName: "Layout/ExtraHuge", presetKey: "layoutExtraHuge" },
-            "2XL": { metricName: "Layout/Massive", presetKey: "layoutMassive" }
+            SM: { metricName: "Layout/2XL", presetKey: "layoutLarge" },
+            MD: { metricName: "Layout/3XL", presetKey: "layoutExtraLarge" },
+            LG: { metricName: "Layout/4XL", presetKey: "layoutHuge" },
+            XL: { metricName: "Layout/5XL", presetKey: "layoutExtraHuge" },
+            "2XL": { metricName: "Layout/6XL", presetKey: "layoutMassive" }
           }
         },
         {
@@ -30737,11 +31230,11 @@ ${usageJsx}
           oldName: ["gap/page", "Gap/Page"],
           description: "Responsive macro spacing between top-level page regions and hero landmarks.",
           metricsByMode: {
-            SM: { metricName: "Layout/Huge", presetKey: "layoutHuge" },
-            MD: { metricName: "Layout/ExtraHuge", presetKey: "layoutExtraHuge" },
-            LG: { metricName: "Layout/Massive", presetKey: "layoutMassive" },
-            XL: { metricName: "Layout/Colossal", presetKey: "layoutColossal" },
-            "2XL": { metricName: "Layout/Monumental", presetKey: "layoutMonumental" }
+            SM: { metricName: "Layout/4XL", presetKey: "layoutHuge" },
+            MD: { metricName: "Layout/5XL", presetKey: "layoutExtraHuge" },
+            LG: { metricName: "Layout/6XL", presetKey: "layoutMassive" },
+            XL: { metricName: "Layout/8XL", presetKey: "layoutColossal" },
+            "2XL": { metricName: "Layout/10XL", presetKey: "layoutMonumental" }
           }
         }
       ];
@@ -31128,42 +31621,69 @@ ${usageJsx}
       sendLibraryStylesCacheCount();
     }
   }
+  function safeGetVariantProperties(v) {
+    try {
+      return v.variantProperties || null;
+    } catch (_) {
+      const parsed = {};
+      const parts = (v.name || "").split(",");
+      for (const part of parts) {
+        const idx = part.indexOf("=");
+        if (idx > 0) {
+          const k = part.slice(0, idx).trim();
+          const val = part.slice(idx + 1).trim();
+          if (k) parsed[k] = val;
+        }
+      }
+      return Object.keys(parsed).length > 0 ? parsed : null;
+    }
+  }
+  function isKitInternalName(name) {
+    return /^_?kit\//i.test((name || "").trim());
+  }
+  function findAncestorComponentHost(node) {
+    let curr = node;
+    while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+      if (curr.type === "COMPONENT_SET" && !isKitInternalName(curr.name)) {
+        return curr;
+      }
+      if (curr.type === "COMPONENT") {
+        const parentSet = curr.parent && curr.parent.type === "COMPONENT_SET" ? curr.parent : null;
+        const candidate = parentSet || curr;
+        if (!isKitInternalName(candidate.name)) {
+          return candidate;
+        }
+      }
+      curr = curr.parent;
+    }
+    return null;
+  }
+  function findDescendantComponentHosts(container) {
+    if (!("findAll" in container) || typeof container.findAll !== "function") {
+      return [];
+    }
+    const sets = container.findAll(
+      (n) => n.type === "COMPONENT_SET" && !isKitInternalName(n.name)
+    );
+    if (sets.length > 0) return sets;
+    return container.findAll(
+      (n) => n.type === "COMPONENT" && (!n.parent || n.parent.type !== "COMPONENT_SET") && !isKitInternalName(n.name)
+    );
+  }
   function collectDescriptionTargets(nodes) {
     const result = [];
     const seenIds = /* @__PURE__ */ new Set();
-    for (const rawNode of nodes) {
-      if (!rawNode || rawNode.removed) continue;
-      let host = null;
-      if (rawNode.type === "COMPONENT_SET") {
-        host = rawNode;
-      } else if (rawNode.type === "COMPONENT") {
-        host = rawNode.parent && rawNode.parent.type === "COMPONENT_SET" ? rawNode.parent : rawNode;
-      } else if (rawNode.type === "INSTANCE") {
-        const main = rawNode.mainComponent;
-        if (main) {
-          host = main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : main;
-        }
-      } else {
-        let curr = rawNode.parent;
-        while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
-          if (curr.type === "COMPONENT_SET") {
-            host = curr;
-            break;
-          }
-          if (curr.type === "COMPONENT") {
-            host = curr.parent && curr.parent.type === "COMPONENT_SET" ? curr.parent : curr;
-            break;
-          }
-          curr = curr.parent;
-        }
-      }
-      if (!host || seenIds.has(host.id)) continue;
+    const pushHost = (host) => {
+      if (!host || host.removed || seenIds.has(host.id)) return;
+      if (isKitInternalName(host.name)) return;
       seenIds.add(host.id);
       if (host.type === "COMPONENT_SET") {
         const variants = host.children.filter((c) => c.type === "COMPONENT").map((v) => ({
           id: v.id,
           name: v.name || "Default",
-          variantProperties: v.variantProperties || null
+          variantProperties: safeGetVariantProperties(v),
+          width: Math.round(v.width),
+          height: Math.round(v.height)
         }));
         result.push({
           nodeId: host.id,
@@ -31179,9 +31699,51 @@ ${usageJsx}
           variants: [{
             id: host.id,
             name: host.name || "Default",
-            variantProperties: null
+            variantProperties: null,
+            width: Math.round(host.width),
+            height: Math.round(host.height)
           }]
         });
+      }
+    };
+    for (const rawNode of nodes) {
+      if (!rawNode || rawNode.removed) continue;
+      if (rawNode.type === "COMPONENT_SET") {
+        pushHost(rawNode);
+      } else if (rawNode.type === "COMPONENT") {
+        const host = rawNode.parent && rawNode.parent.type === "COMPONENT_SET" ? rawNode.parent : rawNode;
+        pushHost(host);
+      } else if (rawNode.type === "INSTANCE") {
+        const main = rawNode.mainComponent;
+        const mainHost = main ? main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : main : null;
+        if (mainHost && !isKitInternalName(mainHost.name)) {
+          pushHost(mainHost);
+        } else {
+          const ancestorHost = findAncestorComponentHost(rawNode.parent);
+          if (ancestorHost) {
+            pushHost(ancestorHost);
+          } else {
+            let container = rawNode.parent;
+            while (container && container.parent && container.parent.type !== "PAGE") {
+              if (container.type === "SECTION") break;
+              container = container.parent;
+            }
+            if (container) {
+              for (const h of findDescendantComponentHosts(container)) {
+                pushHost(h);
+              }
+            }
+          }
+        }
+      } else {
+        const ancestorHost = findAncestorComponentHost(rawNode.parent);
+        if (ancestorHost) {
+          pushHost(ancestorHost);
+        } else {
+          for (const h of findDescendantComponentHosts(rawNode)) {
+            pushHost(h);
+          }
+        }
       }
     }
     return result;
@@ -32072,11 +32634,14 @@ ${usageJsx}
         dsRegistry.updateTokens(msg.tokens);
       }
     } else if (msg.type === "scan") {
-      await scanDocument(msg.scope || "page");
+      const componentsOnly = Boolean(msg.componentsOnly);
+      await scanDocument(msg.scope || "page", componentsOnly);
     } else if (msg.type === "audit-tokens") {
-      await runAuditTokens(msg.scope || "selection");
+      const componentsOnly = Boolean(msg.componentsOnly);
+      await runAuditTokens(msg.scope || "selection", componentsOnly);
     } else if (msg.type === "audit-auto-fix") {
       const scope = msg.scope === "page" ? "page" : "selection";
+      const componentsOnly = Boolean(msg.componentsOnly);
       const nodeIds = Array.isArray(msg.nodeIds) ? msg.nodeIds : [];
       await runAuditAutoFix(nodeIds, {
         mode: msg.mode === "exact" ? "exact" : "snap",
@@ -32084,15 +32649,28 @@ ${usageJsx}
         detachUnmatchedForeign: true,
         notify: true
       });
-      await runAuditTokens(scope);
+      await runAuditTokens(scope, componentsOnly);
+      return;
+    } else if (msg.type === "audit-rebind-missing") {
+      const scope = msg.scope === "page" ? "page" : "selection";
+      const componentsOnly = Boolean(msg.componentsOnly);
+      const nodeIds = Array.isArray(msg.nodeIds) ? msg.nodeIds : [];
+      await runAuditAutoFix(nodeIds, {
+        mode: "exact",
+        filter: "missing",
+        detachUnmatchedForeign: false,
+        notify: true
+      });
+      await runAuditTokens(scope, componentsOnly);
       return;
     } else if (msg.type === "audit-detach-missing") {
       const scope = msg.scope === "page" ? "page" : "selection";
+      const componentsOnly = Boolean(msg.componentsOnly);
       const isDirectSelectionOnly = msg.includeNested === false;
       const detachScope = isDirectSelectionOnly ? "selection" : scope;
       const includeNested = isDirectSelectionOnly ? false : true;
       await detachAllMissingVariables(detachScope, includeNested);
-      await runAuditTokens(scope);
+      await runAuditTokens(scope, componentsOnly);
       return;
     } else if (msg.type === "run-master-setup") {
       await runMasterSetup(msg);
@@ -32362,11 +32940,30 @@ ${usageJsx}
       sendSmartSwapSelectionToUI();
     } else if (msg.type === "select-nodes") {
       const ids = msg.nodeIds || [];
+      const componentsOnly = Boolean(msg.componentsOnly);
       const nodesToSelect = [];
+      let skippedCount = 0;
+      const isInsideMainComponentOnly2 = (target) => {
+        let curr = target;
+        let foundComponent = false;
+        while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+          if (curr.type === "INSTANCE") return false;
+          if (curr.type === "COMPONENT" || curr.type === "COMPONENT_SET") {
+            foundComponent = true;
+          }
+          curr = curr.parent;
+        }
+        return foundComponent;
+      };
       for (const id of ids) {
         const node = await figma.getNodeByIdAsync(id);
         if (node && "visible" in node) {
-          nodesToSelect.push(node);
+          const sceneNode = node;
+          if (componentsOnly && !isInsideMainComponentOnly2(sceneNode)) {
+            skippedCount++;
+            continue;
+          }
+          nodesToSelect.push(sceneNode);
         }
       }
       if (nodesToSelect.length > 0) {
@@ -32380,7 +32977,15 @@ ${usageJsx}
         }
         figma.currentPage.selection = nodesToSelect;
         figma.viewport.scrollAndZoomIntoView(nodesToSelect);
-        figma.notify(`Selected ${nodesToSelect.length} layer${nodesToSelect.length > 1 ? "s" : ""}`);
+        const skippedSuffix = componentsOnly && skippedCount > 0 ? ` (${skippedCount} in instances/frames skipped)` : "";
+        figma.notify(
+          `Selected ${nodesToSelect.length} layer${nodesToSelect.length > 1 ? "s" : ""}${skippedSuffix}`
+        );
+      } else if (componentsOnly && skippedCount > 0) {
+        figma.notify(
+          `No layers inside Components/ComponentSets (${skippedCount} in instances/frames skipped)`,
+          { error: true }
+        );
       } else {
         figma.notify("Selected layers no longer exist on canvas", { error: true });
       }

@@ -1929,6 +1929,16 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           default: { default: 14 },
           relaxed: { default: 16 }
         },
+        size3xs: {
+          compact: { default: 28 },
+          default: { default: 32 },
+          relaxed: { default: 36 }
+        },
+        size2xs: {
+          compact: { default: 36 },
+          default: { default: 40 },
+          relaxed: { default: 44 }
+        },
         sizeBase: {
           compact: { default: 44 },
           default: { default: 44 },
@@ -1975,115 +1985,117 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         values: Record<string, number>;
       }> = [
         // --- Promienie zaokrągleń (Radii) ---
-        { name: 'radius/extraSmall', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default },
-        { name: 'radius/small', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default },
-        { name: 'radius/base', oldName: 'radius/regular', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default },
-        { name: 'radius/large', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default },
+        { name: 'radius/xs', oldName: 'radius/extraSmall', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default },
+        { name: 'radius/sm', oldName: 'radius/small', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default },
+        { name: 'radius/md', oldName: ['radius/bs', 'radius/base', 'radius/regular'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default },
+        { name: 'radius/lg', oldName: 'radius/large', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default },
 
-        // --- Promienie zaokrągleń Hover (Grupa radius/hover: extraSmall, small, base, large) ---
-        { name: 'radius/hover/extraSmall', scope: ['CORNER_RADIUS'], values: isShapeMorph ? (presetConfigs.radiusHoverExtraSmall[radiusPreset] || presetConfigs.radiusHoverExtraSmall.default) : (presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default) },
-        { name: 'radius/hover/small', scope: ['CORNER_RADIUS'], values: isShapeMorph ? (presetConfigs.radiusHoverSmall[radiusPreset] || presetConfigs.radiusHoverSmall.default) : (presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default) },
-        { name: 'radius/hover/base', oldName: 'radius/hover', scope: ['CORNER_RADIUS'], values: isShapeMorph ? (presetConfigs.radiusHoverBase[radiusPreset] || presetConfigs.radiusHoverBase.default) : (presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default) },
-        { name: 'radius/hover/large', scope: ['CORNER_RADIUS'], values: isShapeMorph ? (presetConfigs.radiusHoverLarge[radiusPreset] || presetConfigs.radiusHoverLarge.default) : (presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default) },
+        // --- Promienie zaokrągleń Hover (Grupa radius/hover: xs, sm, md, lg) ---
+        { name: 'radius/hover/xs', oldName: 'radius/hover/extraSmall', scope: ['CORNER_RADIUS'], values: isShapeMorph ? (presetConfigs.radiusHoverExtraSmall[radiusPreset] || presetConfigs.radiusHoverExtraSmall.default) : (presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default) },
+        { name: 'radius/hover/sm', oldName: 'radius/hover/small', scope: ['CORNER_RADIUS'], values: isShapeMorph ? (presetConfigs.radiusHoverSmall[radiusPreset] || presetConfigs.radiusHoverSmall.default) : (presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default) },
+        { name: 'radius/hover/md', oldName: ['radius/hover/bs', 'radius/hover/base', 'radius/hover'], scope: ['CORNER_RADIUS'], values: isShapeMorph ? (presetConfigs.radiusHoverBase[radiusPreset] || presetConfigs.radiusHoverBase.default) : (presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default) },
+        { name: 'radius/hover/lg', oldName: 'radius/hover/large', scope: ['CORNER_RADIUS'], values: isShapeMorph ? (presetConfigs.radiusHoverLarge[radiusPreset] || presetConfigs.radiusHoverLarge.default) : (presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default) },
 
         // --- Promienie zaokrągleń dla kontenerów (Container Radii) ---
-        { name: 'radius/container/pico', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerPico[radiusPreset] || presetConfigs.radiusContainerPico.default },
-        { name: 'radius/container/extraSmall', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerExtraSmall[radiusPreset] || presetConfigs.radiusContainerExtraSmall.default },
-        { name: 'radius/container/small', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerSmall[radiusPreset] || presetConfigs.radiusContainerSmall.default },
-        { name: 'radius/container/base', oldName: 'radius/container/regular', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerBase[radiusPreset] || presetConfigs.radiusContainerBase.default },
-        { name: 'radius/container/medium', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerMedium[radiusPreset] || presetConfigs.radiusContainerMedium.default },
-        { name: 'radius/container/semiLarge', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerSemiLarge[radiusPreset] || presetConfigs.radiusContainerSemiLarge.default },
-        { name: 'radius/container/large', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerLarge[radiusPreset] || presetConfigs.radiusContainerLarge.default },
-        { name: 'radius/container/extraLarge', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerExtraLarge[radiusPreset] || presetConfigs.radiusContainerExtraLarge.default },
-        { name: 'radius/container/huge', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerHuge[radiusPreset] || presetConfigs.radiusContainerHuge.default },
-        { name: 'radius/container/extraHuge', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerExtraHuge[radiusPreset] || presetConfigs.radiusContainerExtraHuge.default },
-        { name: 'radius/container/massive', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerMassive[radiusPreset] || presetConfigs.radiusContainerMassive.default },
-        { name: 'radius/container/gigantic', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerGigantic[radiusPreset] || presetConfigs.radiusContainerGigantic.default },
-        { name: 'radius/container/colossal', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerColossal[radiusPreset] || presetConfigs.radiusContainerColossal.default },
-        { name: 'radius/container/titanic', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerTitanic[radiusPreset] || presetConfigs.radiusContainerTitanic.default },
-        { name: 'radius/container/monumental', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerMonumental[radiusPreset] || presetConfigs.radiusContainerMonumental.default },
-        { name: 'radius/container/gargantuan', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerGargantuan[radiusPreset] || presetConfigs.radiusContainerGargantuan.default },
-        { name: 'radius/container/stellar', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerStellar[radiusPreset] || presetConfigs.radiusContainerStellar.default },
-        { name: 'radius/container/astronomical', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerAstronomical[radiusPreset] || presetConfigs.radiusContainerAstronomical.default },
-        { name: 'radius/container/cosmic', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerCosmic[radiusPreset] || presetConfigs.radiusContainerCosmic.default },
+        { name: 'radius/container/2xs', oldName: 'radius/container/pico', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerPico[radiusPreset] || presetConfigs.radiusContainerPico.default },
+        { name: 'radius/container/xs', oldName: 'radius/container/extraSmall', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerExtraSmall[radiusPreset] || presetConfigs.radiusContainerExtraSmall.default },
+        { name: 'radius/container/sm', oldName: 'radius/container/small', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerSmall[radiusPreset] || presetConfigs.radiusContainerSmall.default },
+        { name: 'radius/container/md', oldName: ['radius/container/bs', 'radius/container/base', 'radius/container/regular'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerBase[radiusPreset] || presetConfigs.radiusContainerBase.default },
+        { name: 'radius/container/lg', oldName: 'radius/container/medium', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerMedium[radiusPreset] || presetConfigs.radiusContainerMedium.default },
+        { name: 'radius/container/xl', oldName: 'radius/container/semiLarge', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerSemiLarge[radiusPreset] || presetConfigs.radiusContainerSemiLarge.default },
+        { name: 'radius/container/2xl', oldName: 'radius/container/large', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerLarge[radiusPreset] || presetConfigs.radiusContainerLarge.default },
+        { name: 'radius/container/3xl', oldName: 'radius/container/extraLarge', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerExtraLarge[radiusPreset] || presetConfigs.radiusContainerExtraLarge.default },
+        { name: 'radius/container/4xl', oldName: 'radius/container/huge', scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerHuge[radiusPreset] || presetConfigs.radiusContainerHuge.default },
+        { name: 'radius/container/5xl', oldName: ['radius/container/huge2', 'radius/container/extraHuge'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerExtraHuge[radiusPreset] || presetConfigs.radiusContainerExtraHuge.default },
+        { name: 'radius/container/6xl', oldName: ['radius/container/huge3', 'radius/container/massive'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerMassive[radiusPreset] || presetConfigs.radiusContainerMassive.default },
+        { name: 'radius/container/7xl', oldName: ['radius/container/huge4', 'radius/container/gigantic'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerGigantic[radiusPreset] || presetConfigs.radiusContainerGigantic.default },
+        { name: 'radius/container/8xl', oldName: ['radius/container/huge5', 'radius/container/colossal'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerColossal[radiusPreset] || presetConfigs.radiusContainerColossal.default },
+        { name: 'radius/container/9xl', oldName: ['radius/container/huge6', 'radius/container/titanic'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerTitanic[radiusPreset] || presetConfigs.radiusContainerTitanic.default },
+        { name: 'radius/container/10xl', oldName: ['radius/container/huge7', 'radius/container/monumental'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerMonumental[radiusPreset] || presetConfigs.radiusContainerMonumental.default },
+        { name: 'radius/container/11xl', oldName: ['radius/container/huge8', 'radius/container/gargantuan'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerGargantuan[radiusPreset] || presetConfigs.radiusContainerGargantuan.default },
+        { name: 'radius/container/12xl', oldName: ['radius/container/huge9', 'radius/container/stellar'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerStellar[radiusPreset] || presetConfigs.radiusContainerStellar.default },
+        { name: 'radius/container/13xl', oldName: ['radius/container/huge10', 'radius/container/astronomical'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerAstronomical[radiusPreset] || presetConfigs.radiusContainerAstronomical.default },
+        { name: 'radius/container/14xl', oldName: ['radius/container/huge11', 'radius/container/cosmic'], scope: ['CORNER_RADIUS'], values: presetConfigs.radiusContainerCosmic[radiusPreset] || presetConfigs.radiusContainerCosmic.default },
 
         // --- Promienie zaokrągleń Focus (Radii Focus) ---
-        { name: 'radius/_focus/extraSmall', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default) },
-        { name: 'radius/_focus/small', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default) },
-        { name: 'radius/_focus/base', oldName: 'radius/_focus/regular', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default) },
-        { name: 'radius/_focus/large', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default) },
+        { name: 'radius/_focus/xs', oldName: 'radius/_focus/extraSmall', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusExtraSmall[radiusPreset] || presetConfigs.radiusExtraSmall.default) },
+        { name: 'radius/_focus/sm', oldName: 'radius/_focus/small', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusSmall[radiusPreset] || presetConfigs.radiusSmall.default) },
+        { name: 'radius/_focus/md', oldName: ['radius/_focus/bs', 'radius/_focus/base', 'radius/_focus/regular'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusBase[radiusPreset] || presetConfigs.radiusBase.default) },
+        { name: 'radius/_focus/lg', oldName: 'radius/_focus/large', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusLarge[radiusPreset] || presetConfigs.radiusLarge.default) },
 
         // --- Promienie zaokrągleń Focus dla kontenerów (Container Focus Radii) ---
-        { name: 'radius/_focus/container/pico', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerPico[radiusPreset] || presetConfigs.radiusContainerPico.default) },
-        { name: 'radius/_focus/container/extraSmall', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraSmall[radiusPreset] || presetConfigs.radiusContainerExtraSmall.default) },
-        { name: 'radius/_focus/container/small', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerSmall[radiusPreset] || presetConfigs.radiusContainerSmall.default) },
-        { name: 'radius/_focus/container/base', oldName: 'radius/_focus/container/regular', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerBase[radiusPreset] || presetConfigs.radiusContainerBase.default) },
-        { name: 'radius/_focus/container/medium', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMedium[radiusPreset] || presetConfigs.radiusContainerMedium.default) },
-        { name: 'radius/_focus/container/semiLarge', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerSemiLarge[radiusPreset] || presetConfigs.radiusContainerSemiLarge.default) },
-        { name: 'radius/_focus/container/large', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerLarge[radiusPreset] || presetConfigs.radiusContainerLarge.default) },
-        { name: 'radius/_focus/container/extraLarge', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraLarge[radiusPreset] || presetConfigs.radiusContainerExtraLarge.default) },
-        { name: 'radius/_focus/container/huge', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerHuge[radiusPreset] || presetConfigs.radiusContainerHuge.default) },
-        { name: 'radius/_focus/container/extraHuge', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraHuge[radiusPreset] || presetConfigs.radiusContainerExtraHuge.default) },
-        { name: 'radius/_focus/container/massive', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMassive[radiusPreset] || presetConfigs.radiusContainerMassive.default) },
-        { name: 'radius/_focus/container/gigantic', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerGigantic[radiusPreset] || presetConfigs.radiusContainerGigantic.default) },
-        { name: 'radius/_focus/container/colossal', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerColossal[radiusPreset] || presetConfigs.radiusContainerColossal.default) },
-        { name: 'radius/_focus/container/titanic', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerTitanic[radiusPreset] || presetConfigs.radiusContainerTitanic.default) },
-        { name: 'radius/_focus/container/monumental', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMonumental[radiusPreset] || presetConfigs.radiusContainerMonumental.default) },
-        { name: 'radius/_focus/container/gargantuan', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerGargantuan[radiusPreset] || presetConfigs.radiusContainerGargantuan.default) },
-        { name: 'radius/_focus/container/stellar', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerStellar[radiusPreset] || presetConfigs.radiusContainerStellar.default) },
-        { name: 'radius/_focus/container/astronomical', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerAstronomical[radiusPreset] || presetConfigs.radiusContainerAstronomical.default) },
-        { name: 'radius/_focus/container/cosmic', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerCosmic[radiusPreset] || presetConfigs.radiusContainerCosmic.default) },
+        { name: 'radius/_focus/container/2xs', oldName: 'radius/_focus/container/pico', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerPico[radiusPreset] || presetConfigs.radiusContainerPico.default) },
+        { name: 'radius/_focus/container/xs', oldName: 'radius/_focus/container/extraSmall', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraSmall[radiusPreset] || presetConfigs.radiusContainerExtraSmall.default) },
+        { name: 'radius/_focus/container/sm', oldName: 'radius/_focus/container/small', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerSmall[radiusPreset] || presetConfigs.radiusContainerSmall.default) },
+        { name: 'radius/_focus/container/md', oldName: ['radius/_focus/container/bs', 'radius/_focus/container/base', 'radius/_focus/container/regular'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerBase[radiusPreset] || presetConfigs.radiusContainerBase.default) },
+        { name: 'radius/_focus/container/lg', oldName: 'radius/_focus/container/medium', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMedium[radiusPreset] || presetConfigs.radiusContainerMedium.default) },
+        { name: 'radius/_focus/container/xl', oldName: 'radius/_focus/container/semiLarge', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerSemiLarge[radiusPreset] || presetConfigs.radiusContainerSemiLarge.default) },
+        { name: 'radius/_focus/container/2xl', oldName: 'radius/_focus/container/large', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerLarge[radiusPreset] || presetConfigs.radiusContainerLarge.default) },
+        { name: 'radius/_focus/container/3xl', oldName: 'radius/_focus/container/extraLarge', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraLarge[radiusPreset] || presetConfigs.radiusContainerExtraLarge.default) },
+        { name: 'radius/_focus/container/4xl', oldName: 'radius/_focus/container/huge', scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerHuge[radiusPreset] || presetConfigs.radiusContainerHuge.default) },
+        { name: 'radius/_focus/container/5xl', oldName: ['radius/_focus/container/huge2', 'radius/_focus/container/extraHuge'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerExtraHuge[radiusPreset] || presetConfigs.radiusContainerExtraHuge.default) },
+        { name: 'radius/_focus/container/6xl', oldName: ['radius/_focus/container/huge3', 'radius/_focus/container/massive'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMassive[radiusPreset] || presetConfigs.radiusContainerMassive.default) },
+        { name: 'radius/_focus/container/7xl', oldName: ['radius/_focus/container/huge4', 'radius/_focus/container/gigantic'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerGigantic[radiusPreset] || presetConfigs.radiusContainerGigantic.default) },
+        { name: 'radius/_focus/container/8xl', oldName: ['radius/_focus/container/huge5', 'radius/_focus/container/colossal'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerColossal[radiusPreset] || presetConfigs.radiusContainerColossal.default) },
+        { name: 'radius/_focus/container/9xl', oldName: ['radius/_focus/container/huge6', 'radius/_focus/container/titanic'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerTitanic[radiusPreset] || presetConfigs.radiusContainerTitanic.default) },
+        { name: 'radius/_focus/container/10xl', oldName: ['radius/_focus/container/huge7', 'radius/_focus/container/monumental'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerMonumental[radiusPreset] || presetConfigs.radiusContainerMonumental.default) },
+        { name: 'radius/_focus/container/11xl', oldName: ['radius/_focus/container/huge8', 'radius/_focus/container/gargantuan'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerGargantuan[radiusPreset] || presetConfigs.radiusContainerGargantuan.default) },
+        { name: 'radius/_focus/container/12xl', oldName: ['radius/_focus/container/huge9', 'radius/_focus/container/stellar'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerStellar[radiusPreset] || presetConfigs.radiusContainerStellar.default) },
+        { name: 'radius/_focus/container/13xl', oldName: ['radius/_focus/container/huge10', 'radius/_focus/container/astronomical'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerAstronomical[radiusPreset] || presetConfigs.radiusContainerAstronomical.default) },
+        { name: 'radius/_focus/container/14xl', oldName: ['radius/_focus/container/huge11', 'radius/_focus/container/cosmic'], scope: [], hidden: true, values: getFocusRadiusConfig(presetConfigs.radiusContainerCosmic[radiusPreset] || presetConfigs.radiusContainerCosmic.default) },
 
         // --- Odstępy (Layout) ---
-        { name: 'layout/pico', scope: ['GAP'], values: presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default },
-        { name: 'layout/extraSmall', scope: ['GAP'], values: presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default },
-        { name: 'layout/small', scope: ['GAP'], values: presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default },
-        { name: 'layout/semiSmall', scope: ['GAP'], values: presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default },
-        { name: 'layout/base', oldName: 'layout/regular', scope: ['GAP'], values: presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default },
-        { name: 'layout/medium', scope: ['GAP'], values: presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default },
-        { name: 'layout/semiLarge', scope: ['GAP'], values: presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default },
-        { name: 'layout/large', scope: ['GAP'], values: presetConfigs.layoutLarge[gapPreset] || presetConfigs.layoutLarge.default },
-        { name: 'layout/extraLarge', scope: ['GAP'], values: presetConfigs.layoutExtraLarge[gapPreset] || presetConfigs.layoutExtraLarge.default },
-        { name: 'layout/huge', scope: ['GAP'], values: presetConfigs.layoutHuge[gapPreset] || presetConfigs.layoutHuge.default },
-        { name: 'layout/extraHuge', scope: ['GAP'], values: presetConfigs.layoutExtraHuge[gapPreset] || presetConfigs.layoutExtraHuge.default },
-        { name: 'layout/massive', scope: ['GAP'], values: presetConfigs.layoutMassive[gapPreset] || presetConfigs.layoutMassive.default },
-        { name: 'layout/gigantic', scope: ['GAP'], values: presetConfigs.layoutGigantic[gapPreset] || presetConfigs.layoutGigantic.default },
-        { name: 'layout/colossal', scope: ['GAP'], values: presetConfigs.layoutColossal[gapPreset] || presetConfigs.layoutColossal.default },
-        { name: 'layout/titanic', scope: ['GAP'], values: presetConfigs.layoutTitanic[gapPreset] || presetConfigs.layoutTitanic.default },
-        { name: 'layout/monumental', scope: ['GAP'], values: presetConfigs.layoutMonumental[gapPreset] || presetConfigs.layoutMonumental.default },
-        { name: 'layout/gargantuan', scope: ['GAP'], values: presetConfigs.layoutGargantuan[gapPreset] || presetConfigs.layoutGargantuan.default },
-        { name: 'layout/stellar', scope: ['GAP'], values: presetConfigs.layoutStellar[gapPreset] || presetConfigs.layoutStellar.default },
-        { name: 'layout/astronomical', scope: ['GAP'], values: presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default },
-        { name: 'layout/cosmic', scope: ['GAP'], values: presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default },
+        { name: 'layout/3xs', oldName: 'layout/pico', scope: ['GAP'], values: presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default },
+        { name: 'layout/2xs', oldName: 'layout/extraSmall', scope: ['GAP'], values: presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default },
+        { name: 'layout/xs', oldName: 'layout/small', scope: ['GAP'], values: presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default },
+        { name: 'layout/sm', oldName: 'layout/semiSmall', scope: ['GAP'], values: presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default },
+        { name: 'layout/md', oldName: ['layout/bs', 'layout/base', 'layout/regular'], scope: ['GAP'], values: presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default },
+        { name: 'layout/lg', oldName: 'layout/medium', scope: ['GAP'], values: presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default },
+        { name: 'layout/xl', oldName: 'layout/semiLarge', scope: ['GAP'], values: presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default },
+        { name: 'layout/2xl', oldName: 'layout/large', scope: ['GAP'], values: presetConfigs.layoutLarge[gapPreset] || presetConfigs.layoutLarge.default },
+        { name: 'layout/3xl', oldName: 'layout/extraLarge', scope: ['GAP'], values: presetConfigs.layoutExtraLarge[gapPreset] || presetConfigs.layoutExtraLarge.default },
+        { name: 'layout/4xl', oldName: 'layout/huge', scope: ['GAP'], values: presetConfigs.layoutHuge[gapPreset] || presetConfigs.layoutHuge.default },
+        { name: 'layout/5xl', oldName: ['layout/huge2', 'layout/extraHuge'], scope: ['GAP'], values: presetConfigs.layoutExtraHuge[gapPreset] || presetConfigs.layoutExtraHuge.default },
+        { name: 'layout/6xl', oldName: ['layout/huge3', 'layout/massive'], scope: ['GAP'], values: presetConfigs.layoutMassive[gapPreset] || presetConfigs.layoutMassive.default },
+        { name: 'layout/7xl', oldName: ['layout/huge4', 'layout/gigantic'], scope: ['GAP'], values: presetConfigs.layoutGigantic[gapPreset] || presetConfigs.layoutGigantic.default },
+        { name: 'layout/8xl', oldName: ['layout/huge5', 'layout/colossal'], scope: ['GAP'], values: presetConfigs.layoutColossal[gapPreset] || presetConfigs.layoutColossal.default },
+        { name: 'layout/9xl', oldName: ['layout/huge6', 'layout/titanic'], scope: ['GAP'], values: presetConfigs.layoutTitanic[gapPreset] || presetConfigs.layoutTitanic.default },
+        { name: 'layout/10xl', oldName: ['layout/huge7', 'layout/monumental'], scope: ['GAP'], values: presetConfigs.layoutMonumental[gapPreset] || presetConfigs.layoutMonumental.default },
+        { name: 'layout/11xl', oldName: ['layout/huge8', 'layout/gargantuan'], scope: ['GAP'], values: presetConfigs.layoutGargantuan[gapPreset] || presetConfigs.layoutGargantuan.default },
+        { name: 'layout/12xl', oldName: ['layout/huge9', 'layout/stellar'], scope: ['GAP'], values: presetConfigs.layoutStellar[gapPreset] || presetConfigs.layoutStellar.default },
+        { name: 'layout/13xl', oldName: ['layout/huge10', 'layout/astronomical'], scope: ['GAP'], values: presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default },
+        { name: 'layout/14xl', oldName: ['layout/huge11', 'layout/cosmic'], scope: ['GAP'], values: presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default },
 
         // --- Ujemne odstępy (Negative Layout - niepublikowalne) ---
-        { name: 'layout/_negative/pico', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default) },
-        { name: 'layout/_negative/extraSmall', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default) },
-        { name: 'layout/_negative/small', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default) },
-        { name: 'layout/_negative/semiSmall', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default) },
-        { name: 'layout/_negative/base', oldName: 'layout/_negative/regular', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default) },
-        { name: 'layout/_negative/medium', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default) },
-        { name: 'layout/_negative/semiLarge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default) },
-        { name: 'layout/_negative/large', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutLarge[gapPreset] || presetConfigs.layoutLarge.default) },
-        { name: 'layout/_negative/extraLarge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraLarge[gapPreset] || presetConfigs.layoutExtraLarge.default) },
-        { name: 'layout/_negative/huge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutHuge[gapPreset] || presetConfigs.layoutHuge.default) },
-        { name: 'layout/_negative/extraHuge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraHuge[gapPreset] || presetConfigs.layoutExtraHuge.default) },
-        { name: 'layout/_negative/massive', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMassive[gapPreset] || presetConfigs.layoutMassive.default) },
-        { name: 'layout/_negative/gigantic', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutGigantic[gapPreset] || presetConfigs.layoutGigantic.default) },
-        { name: 'layout/_negative/colossal', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutColossal[gapPreset] || presetConfigs.layoutColossal.default) },
-        { name: 'layout/_negative/titanic', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutTitanic[gapPreset] || presetConfigs.layoutTitanic.default) },
-        { name: 'layout/_negative/monumental', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMonumental[gapPreset] || presetConfigs.layoutMonumental.default) },
-        { name: 'layout/_negative/gargantuan', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutGargantuan[gapPreset] || presetConfigs.layoutGargantuan.default) },
-        { name: 'layout/_negative/stellar', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutStellar[gapPreset] || presetConfigs.layoutStellar.default) },
-        { name: 'layout/_negative/astronomical', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default) },
-        { name: 'layout/_negative/cosmic', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default) },
+        { name: 'layout/_negative/3xs', oldName: 'layout/_negative/pico', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutPico[gapPreset] || presetConfigs.layoutPico.default) },
+        { name: 'layout/_negative/2xs', oldName: 'layout/_negative/extraSmall', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraSmall[gapPreset] || presetConfigs.layoutExtraSmall.default) },
+        { name: 'layout/_negative/xs', oldName: 'layout/_negative/small', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSmall[gapPreset] || presetConfigs.layoutSmall.default) },
+        { name: 'layout/_negative/sm', oldName: 'layout/_negative/semiSmall', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiSmall[gapPreset] || presetConfigs.layoutSemiSmall.default) },
+        { name: 'layout/_negative/md', oldName: ['layout/_negative/bs', 'layout/_negative/base', 'layout/_negative/regular'], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutBase[gapPreset] || presetConfigs.layoutBase.default) },
+        { name: 'layout/_negative/lg', oldName: 'layout/_negative/medium', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMedium[gapPreset] || presetConfigs.layoutMedium.default) },
+        { name: 'layout/_negative/xl', oldName: 'layout/_negative/semiLarge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutSemiLarge[gapPreset] || presetConfigs.layoutSemiLarge.default) },
+        { name: 'layout/_negative/2xl', oldName: 'layout/_negative/large', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutLarge[gapPreset] || presetConfigs.layoutLarge.default) },
+        { name: 'layout/_negative/3xl', oldName: 'layout/_negative/extraLarge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraLarge[gapPreset] || presetConfigs.layoutExtraLarge.default) },
+        { name: 'layout/_negative/4xl', oldName: 'layout/_negative/huge', scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutHuge[gapPreset] || presetConfigs.layoutHuge.default) },
+        { name: 'layout/_negative/5xl', oldName: ['layout/_negative/huge2', 'layout/_negative/extraHuge'], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutExtraHuge[gapPreset] || presetConfigs.layoutExtraHuge.default) },
+        { name: 'layout/_negative/6xl', oldName: ['layout/_negative/huge3', 'layout/_negative/massive'], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMassive[gapPreset] || presetConfigs.layoutMassive.default) },
+        { name: 'layout/_negative/7xl', oldName: ['layout/_negative/huge4', 'layout/_negative/gigantic'], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutGigantic[gapPreset] || presetConfigs.layoutGigantic.default) },
+        { name: 'layout/_negative/8xl', oldName: ['layout/_negative/huge5', 'layout/_negative/colossal'], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutColossal[gapPreset] || presetConfigs.layoutColossal.default) },
+        { name: 'layout/_negative/9xl', oldName: ['layout/_negative/huge6', 'layout/_negative/titanic'], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutTitanic[gapPreset] || presetConfigs.layoutTitanic.default) },
+        { name: 'layout/_negative/10xl', oldName: ['layout/_negative/huge7', 'layout/_negative/monumental'], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutMonumental[gapPreset] || presetConfigs.layoutMonumental.default) },
+        { name: 'layout/_negative/11xl', oldName: ['layout/_negative/huge8', 'layout/_negative/gargantuan'], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutGargantuan[gapPreset] || presetConfigs.layoutGargantuan.default) },
+        { name: 'layout/_negative/12xl', oldName: ['layout/_negative/huge9', 'layout/_negative/stellar'], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutStellar[gapPreset] || presetConfigs.layoutStellar.default) },
+        { name: 'layout/_negative/13xl', oldName: ['layout/_negative/huge10', 'layout/_negative/astronomical'], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutAstronomical[gapPreset] || presetConfigs.layoutAstronomical.default) },
+        { name: 'layout/_negative/14xl', oldName: ['layout/_negative/huge11', 'layout/_negative/cosmic'], scope: [], hidden: true, values: getNegativeLayoutConfig(presetConfigs.layoutCosmic[gapPreset] || presetConfigs.layoutCosmic.default) },
 
-        // --- Element & Control Sizes (WIDTH_HEIGHT, WCAG-safe ergonomic scaling: Compact Base >= 44px) ---
-        { name: 'size/base', scope: ['WIDTH_HEIGHT'], description: 'Base interactive control size (WCAG 44px floor on Compact/Default, 48px Relaxed).', values: presetConfigs.sizeBase[gapPreset] || presetConfigs.sizeBase.default },
-        { name: 'size/medium', scope: ['WIDTH_HEIGHT'], description: 'Medium interactive control size (standard buttons, inputs, list rows).', values: presetConfigs.sizeMedium[gapPreset] || presetConfigs.sizeMedium.default },
-        { name: 'size/large', scope: ['WIDTH_HEIGHT'], description: 'Large interactive control size (prominent CTAs, large inputs).', values: presetConfigs.sizeLarge[gapPreset] || presetConfigs.sizeLarge.default },
-        { name: 'size/extraLarge', scope: ['WIDTH_HEIGHT'], description: 'Extra-large interactive control size (hero CTAs, large action tiles).', values: presetConfigs.sizeExtraLarge[gapPreset] || presetConfigs.sizeExtraLarge.default },
-        { name: 'size/huge', oldName: 'constant/64', scope: ['WIDTH_HEIGHT'], description: 'Huge interactive control size (oversized hero actions, featured tiles).', values: presetConfigs.sizeHuge[gapPreset] || presetConfigs.sizeHuge.default },
+        // --- Element & Control Sizes (WIDTH_HEIGHT, WCAG-safe ergonomic scaling: Compact XS >= 44px) ---
+        { name: 'size/3xs', scope: ['WIDTH_HEIGHT'], description: '3XS compact control/badge size (28px Compact, 32px Default, 36px Relaxed).', values: presetConfigs.size3xs[gapPreset] || presetConfigs.size3xs.default },
+        { name: 'size/2xs', scope: ['WIDTH_HEIGHT'], description: '2XS compact control size (36px Compact, 40px Default, 44px Relaxed).', values: presetConfigs.size2xs[gapPreset] || presetConfigs.size2xs.default },
+        { name: 'size/xs', oldName: ['size/md', 'size/bs', 'size/base'], scope: ['WIDTH_HEIGHT'], description: 'Extra-small interactive control size (WCAG 44px floor on Compact/Default, 48px Relaxed).', values: presetConfigs.sizeBase[gapPreset] || presetConfigs.sizeBase.default },
+        { name: 'size/sm', oldName: ['size/lg', 'size/medium'], scope: ['WIDTH_HEIGHT'], description: 'Small interactive control size (standard buttons, inputs, list rows).', values: presetConfigs.sizeMedium[gapPreset] || presetConfigs.sizeMedium.default },
+        { name: 'size/md', oldName: ['size/xl', 'size/large'], scope: ['WIDTH_HEIGHT'], description: 'Medium interactive control size (prominent CTAs, large inputs).', values: presetConfigs.sizeLarge[gapPreset] || presetConfigs.sizeLarge.default },
+        { name: 'size/lg', oldName: ['size/2xl', 'size/extraLarge'], scope: ['WIDTH_HEIGHT'], description: 'Large interactive control size (hero CTAs, large action tiles).', values: presetConfigs.sizeExtraLarge[gapPreset] || presetConfigs.sizeExtraLarge.default },
+        { name: 'size/xl', oldName: ['size/3xl', 'size/huge', 'constant/64'], scope: ['WIDTH_HEIGHT'], description: 'Extra-large interactive control size (oversized hero actions, featured tiles).', values: presetConfigs.sizeHuge[gapPreset] || presetConfigs.sizeHuge.default },
 
         // --- Stałe pomocnicze (Constants) --- (0 is plain unbound 0 — never generate constant/none or constant/0)
         { name: 'constant/full', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 9999 } },
@@ -2093,7 +2105,11 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         { name: 'constant/4', oldName: 'constant/four', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 4 } },
         { name: 'constant/6', oldName: 'constant/six', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 6 } },
         { name: 'constant/8', oldName: 'constant/eight', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 8 } },
+        { name: 'constant/10', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 10 } },
+        { name: 'constant/12', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 12 } },
+        { name: 'constant/14', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 14 } },
         { name: 'constant/16', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 16 } },
+        { name: 'constant/18', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 18 } },
         { name: 'constant/20', oldName: 'size/nano', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 20 } },
         { name: 'constant/24', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 24 } },
         { name: 'constant/28', scope: ['CORNER_RADIUS', 'GAP', 'STROKE_FLOAT', 'WIDTH_HEIGHT'], values: { default: 28 } },
@@ -3511,8 +3527,8 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           trackVariable(iconControlsCollection.id, va.name);
         }
 
-        // Grupy FontSize/Icon oraz LineHeight/Icon (typ FLOAT – 8 do 32 co 4)
-        const iconSizes = [8, 12, 16, 20, 24, 28, 32];
+        // Grupy FontSize/Icon oraz LineHeight/Icon (typ FLOAT – 8 do 32)
+        const iconSizes = [8, 12, 16, 20, 22, 24, 28, 32];
         const iconFontSizeVars: Record<number, any> = {};
         const iconLineHeightVars: Record<number, any> = {};
 
@@ -3804,11 +3820,11 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           oldName: ['gap/element', 'Gap/Element'],
           description: 'Responsive gap between tightly related sibling elements (form items, list rows, card headers).',
           metricsByMode: {
-            SM: { metricName: 'Layout/Small', presetKey: 'layoutSmall' },
-            MD: { metricName: 'Layout/Base', presetKey: 'layoutBase' },
-            LG: { metricName: 'Layout/Base', presetKey: 'layoutBase' },
-            XL: { metricName: 'Layout/Medium', presetKey: 'layoutMedium' },
-            '2XL': { metricName: 'Layout/Medium', presetKey: 'layoutMedium' }
+            SM: { metricName: 'Layout/XS', presetKey: 'layoutSmall' },
+            MD: { metricName: 'Layout/MD', presetKey: 'layoutBase' },
+            LG: { metricName: 'Layout/MD', presetKey: 'layoutBase' },
+            XL: { metricName: 'Layout/LG', presetKey: 'layoutMedium' },
+            '2XL': { metricName: 'Layout/LG', presetKey: 'layoutMedium' }
           }
         },
         {
@@ -3816,11 +3832,11 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           oldName: ['gap/block', 'Gap/Block'],
           description: 'Responsive gap inside cards, split media-text blocks, and compact grids.',
           metricsByMode: {
-            SM: { metricName: 'Layout/Base', presetKey: 'layoutBase' },
-            MD: { metricName: 'Layout/Medium', presetKey: 'layoutMedium' },
-            LG: { metricName: 'Layout/SemiLarge', presetKey: 'layoutSemiLarge' },
-            XL: { metricName: 'Layout/Large', presetKey: 'layoutLarge' },
-            '2XL': { metricName: 'Layout/Large', presetKey: 'layoutLarge' }
+            SM: { metricName: 'Layout/MD', presetKey: 'layoutBase' },
+            MD: { metricName: 'Layout/LG', presetKey: 'layoutMedium' },
+            LG: { metricName: 'Layout/XL', presetKey: 'layoutSemiLarge' },
+            XL: { metricName: 'Layout/2XL', presetKey: 'layoutLarge' },
+            '2XL': { metricName: 'Layout/2XL', presetKey: 'layoutLarge' }
           }
         },
         {
@@ -3828,23 +3844,23 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           oldName: ['gap/content', 'Gap/Content'],
           description: 'Responsive gap between content groups, multi-column grids, and card collections.',
           metricsByMode: {
-            SM: { metricName: 'Layout/SemiLarge', presetKey: 'layoutSemiLarge' },
-            MD: { metricName: 'Layout/SemiLarge', presetKey: 'layoutSemiLarge' },
-            LG: { metricName: 'Layout/Large', presetKey: 'layoutLarge' },
-            XL: { metricName: 'Layout/ExtraLarge', presetKey: 'layoutExtraLarge' },
-            '2XL': { metricName: 'Layout/Huge', presetKey: 'layoutHuge' }
+            SM: { metricName: 'Layout/XL', presetKey: 'layoutSemiLarge' },
+            MD: { metricName: 'Layout/XL', presetKey: 'layoutSemiLarge' },
+            LG: { metricName: 'Layout/2XL', presetKey: 'layoutLarge' },
+            XL: { metricName: 'Layout/3XL', presetKey: 'layoutExtraLarge' },
+            '2XL': { metricName: 'Layout/4XL', presetKey: 'layoutHuge' }
           }
         },
         {
           name: 'Gap/Section',
           oldName: ['gap/section', 'Gap/Section'],
-          description: 'Responsive vertical spacing between page or slide sections (e.g. Large on SM to Massive on 2XL).',
+          description: 'Responsive vertical spacing between page or slide sections (e.g. 2XL on SM to 6XL on 2XL).',
           metricsByMode: {
-            SM: { metricName: 'Layout/Large', presetKey: 'layoutLarge' },
-            MD: { metricName: 'Layout/ExtraLarge', presetKey: 'layoutExtraLarge' },
-            LG: { metricName: 'Layout/Huge', presetKey: 'layoutHuge' },
-            XL: { metricName: 'Layout/ExtraHuge', presetKey: 'layoutExtraHuge' },
-            '2XL': { metricName: 'Layout/Massive', presetKey: 'layoutMassive' }
+            SM: { metricName: 'Layout/2XL', presetKey: 'layoutLarge' },
+            MD: { metricName: 'Layout/3XL', presetKey: 'layoutExtraLarge' },
+            LG: { metricName: 'Layout/4XL', presetKey: 'layoutHuge' },
+            XL: { metricName: 'Layout/5XL', presetKey: 'layoutExtraHuge' },
+            '2XL': { metricName: 'Layout/6XL', presetKey: 'layoutMassive' }
           }
         },
         {
@@ -3852,11 +3868,11 @@ export async function handleCreatePalette(msg: any): Promise<void> {
           oldName: ['gap/page', 'Gap/Page'],
           description: 'Responsive macro spacing between top-level page regions and hero landmarks.',
           metricsByMode: {
-            SM: { metricName: 'Layout/Huge', presetKey: 'layoutHuge' },
-            MD: { metricName: 'Layout/ExtraHuge', presetKey: 'layoutExtraHuge' },
-            LG: { metricName: 'Layout/Massive', presetKey: 'layoutMassive' },
-            XL: { metricName: 'Layout/Colossal', presetKey: 'layoutColossal' },
-            '2XL': { metricName: 'Layout/Monumental', presetKey: 'layoutMonumental' }
+            SM: { metricName: 'Layout/4XL', presetKey: 'layoutHuge' },
+            MD: { metricName: 'Layout/5XL', presetKey: 'layoutExtraHuge' },
+            LG: { metricName: 'Layout/6XL', presetKey: 'layoutMassive' },
+            XL: { metricName: 'Layout/8XL', presetKey: 'layoutColossal' },
+            '2XL': { metricName: 'Layout/10XL', presetKey: 'layoutMonumental' }
           }
         }
       ];

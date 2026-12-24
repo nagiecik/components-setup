@@ -719,10 +719,6 @@ export async function preloadAutoBinderCaches(
     sessionAllVarsMap.clear();
 
     try {
-      await ensureTemporaryMetricsCollection();
-    } catch (e) {}
-
-    try {
       const localCols = await figma.variables.getLocalVariableCollectionsAsync();
       for (const c of localCols) {
         if (/^layout$/i.test(c.name.trim())) continue;
@@ -2125,11 +2121,40 @@ function findBestMetricToken(
       }
     } else if (semanticField === 'stroke') {
       if (vName.startsWith('border/') || vName.startsWith('constant/1')) score += 60;
+    } else if (semanticField === 'size') {
+      if (vName.startsWith('size/')) score += 65;
+      else if (isConst) score += 20;
     }
 
     if (hintLower) {
-      const hintLeaf = hintLower.split('/').pop() || '';
-      if (hintLeaf && vName.endsWith(hintLeaf)) score += 25;
+      const LEGACY_LEAF_ALIAS: Record<string, string> = {
+        pico: '3xs',
+        extrasmall: '2xs',
+        small: 'xs',
+        semismall: 'sm',
+        base: 'md',
+        bs: 'md',
+        regular: 'md',
+        medium: 'lg',
+        semilarge: 'xl',
+        large: '2xl',
+        extralarge: '3xl',
+        huge: '4xl',
+        extrahuge: '5xl',
+        massive: '6xl',
+        gigantic: '7xl',
+        colossal: '8xl',
+        titanic: '9xl',
+        monumental: '10xl',
+        gargantuan: '11xl',
+        stellar: '12xl',
+        astronomical: '13xl',
+        cosmic: '14xl',
+      };
+      const rawLeaf = hintLower.split('/').pop() || '';
+      const mappedLeaf = LEGACY_LEAF_ALIAS[rawLeaf] || rawLeaf;
+      if (rawLeaf && (vName.endsWith('/' + rawLeaf) || vName.endsWith(rawLeaf))) score += 25;
+      else if (mappedLeaf && (vName.endsWith('/' + mappedLeaf) || vName.endsWith(mappedLeaf))) score += 25;
     }
 
     if (score > bestScore || (score === bestScore && diff < minDiff)) {
@@ -2252,15 +2277,20 @@ export async function runAuditAutoFix(
   const auditCtx = await createAuditVariableContext(targetNodes);
   const { precomputedMetrics, precomputedColors, availableTextStyles } = await preloadAutoBinderCaches(true, targetNodes[0]);
 
-  // Keep only variables from allowed local collections or trusted external libraries
+  // Keep only variables from allowed local collections or trusted external libraries (plus Metrics/Schemes/Local collections)
   const allowedIds = new Set<string>();
   const checkedVarIds = new Set<string>();
-  const registerAllowedBatch = async (items: Array<{ variable: Variable }>) => {
+  const registerAllowedBatch = async (items: Array<any>) => {
     await Promise.all(
       items.map(async (item) => {
         if (!item?.variable || checkedVarIds.has(item.variable.id)) return;
         checkedVarIds.add(item.variable.id);
-        if (await auditCtx.isAllowedCandidateVariable(item.variable)) {
+        if (
+          item.isMetricsCollection ||
+          item.isSchemesCollection ||
+          item.isLocal ||
+          (await auditCtx.isAllowedCandidateVariable(item.variable))
+        ) {
           allowedIds.add(item.variable.id);
         }
       })
@@ -2268,6 +2298,31 @@ export async function runAuditAutoFix(
   };
   await registerAllowedBatch(precomputedMetrics);
   await registerAllowedBatch(precomputedColors);
+  const effectiveAllowedIds = allowedIds.size > 0 ? allowedIds : undefined;
+
+  const isInsideInstance = (target: SceneNode): boolean => {
+    let curr: BaseNode | null = target;
+    while (curr && curr.type !== 'PAGE' && curr.type !== 'DOCUMENT') {
+      if (curr.type === 'INSTANCE') return true;
+      curr = curr.parent;
+    }
+    return false;
+  };
+
+  const tryBindVariable = (target: SceneNode, prop: string, variable: Variable): boolean => {
+    try {
+      (target as any).setBoundVariable(prop as VariableBindableNodeField, variable);
+      return true;
+    } catch (e) {
+      try {
+        (target as any).setBoundVariable(prop as VariableBindableNodeField, null);
+        (target as any).setBoundVariable(prop as VariableBindableNodeField, variable);
+        return true;
+      } catch (e2) {
+        return false;
+      }
+    }
+  };
 
   const filter = options.filter || 'all';
   const detachUnmatched = options.detachUnmatchedForeign !== false;
@@ -2284,6 +2339,7 @@ export async function runAuditAutoFix(
   let detachedCount = 0;
   let reboundCount = 0;
   let boundCount = 0;
+  let skippedInstanceCount = 0;
 
   for (let idx = 0; idx < targetNodes.length; idx++) {
     if (idx > 0 && idx % 20 === 0) {
@@ -2326,16 +2382,19 @@ export async function runAuditAutoFix(
           rawValue,
           allowedScopes,
           semanticField,
-          { mode: options.mode, isControl, allowedIds, hintName: status.name },
+          { mode: options.mode, isControl, allowedIds: effectiveAllowedIds, hintName: status.name },
           precomputedMetrics
         );
 
         if (bestToken) {
-          try {
-            (node as any).setBoundVariable(prop as VariableBindableNodeField, bestToken.variable);
+          if (tryBindVariable(node, prop, bestToken.variable)) {
             reboundCount++;
             return;
-          } catch (e) {}
+          }
+          if (isInsideInstance(node)) {
+            skippedInstanceCount++;
+            return;
+          }
         }
         if (detachUnmatched) {
           try {
@@ -2347,24 +2406,24 @@ export async function runAuditAutoFix(
       }
 
       if (rawValue === 0) return;
+      if (node.type === 'COMPONENT_SET') return;
       if (!matchesFilter(category, 'unbound')) return;
       const bestToken = findBestMetricToken(
         rawValue,
         allowedScopes,
         semanticField,
-        { mode: options.mode, isControl, allowedIds },
+        { mode: options.mode, isControl, allowedIds: effectiveAllowedIds },
         precomputedMetrics
       );
       if (bestToken) {
-        try {
-          (node as any).setBoundVariable(prop as VariableBindableNodeField, bestToken.variable);
+        if (tryBindVariable(node, prop, bestToken.variable)) {
           boundCount++;
-        } catch (e) {}
+        }
       }
     };
 
     // 1. Gap & Padding
-    if (node.type !== 'COMPONENT_SET' && 'layoutMode' in node && (node as FrameNode).layoutMode !== 'NONE') {
+    if ('layoutMode' in node && (node as FrameNode).layoutMode !== 'NONE') {
       const frame = node as FrameNode;
       if (typeof frame.paddingLeft === 'number' && frame.paddingLeft >= 0) {
         await processNumericField('paddingLeft', frame.paddingLeft, ['GAP', 'WIDTH_HEIGHT'], 'paddingX', 'padding');
@@ -2383,11 +2442,28 @@ export async function runAuditAutoFix(
       }
       if ((frame as any).counterAxisAlignContent !== 'SPACE_BETWEEN' && 'layoutWrap' in frame && frame.layoutWrap === 'WRAP' && typeof frame.counterAxisSpacing === 'number') {
         await processNumericField('counterAxisSpacing', frame.counterAxisSpacing, ['GAP', 'WIDTH_HEIGHT'], 'gap', 'gap');
+      } else if (boundVars.counterAxisSpacing && boundVars.counterAxisSpacing.type === 'VARIABLE_ALIAS' && boundVars.counterAxisSpacing.id) {
+        const ghostStatus = await auditCtx.checkVariableStatus(boundVars.counterAxisSpacing.id, node);
+        if (ghostStatus.isMissing || ghostStatus.isForeign) {
+          const ghostKind: 'missing' | 'foreign' = ghostStatus.isMissing ? 'missing' : 'foreign';
+          if (matchesFilter('gap', ghostKind)) {
+            try {
+              (node as any).setBoundVariable('counterAxisSpacing' as VariableBindableNodeField, null);
+              detachedCount++;
+            } catch (e) {}
+          }
+        }
+      }
+      if ('gridRowGap' in frame && typeof (frame as any).gridRowGap === 'number' && (frame as any).gridRowGap >= 0) {
+        await processNumericField('gridRowGap', (frame as any).gridRowGap, ['GAP', 'WIDTH_HEIGHT'], 'gap', 'gap');
+      }
+      if ('gridColumnGap' in frame && typeof (frame as any).gridColumnGap === 'number' && (frame as any).gridColumnGap >= 0) {
+        await processNumericField('gridColumnGap', (frame as any).gridColumnGap, ['GAP', 'WIDTH_HEIGHT'], 'gap', 'gap');
       }
     }
 
     // 2. Corner Radius
-    if (node.type !== 'COMPONENT_SET' && 'cornerRadius' in node) {
+    if ('cornerRadius' in node) {
       const rNode = node as any;
       if (typeof rNode.cornerRadius === 'number' && rNode.cornerRadius >= 0) {
         const hasPerCornerBinding = Boolean(boundVars.topLeftRadius || boundVars.topRightRadius || boundVars.bottomLeftRadius || boundVars.bottomRightRadius);
@@ -2416,7 +2492,7 @@ export async function runAuditAutoFix(
     }
 
     // 3. Stroke Weight (uniform and per-side individual strokes)
-    if (node.type !== 'COMPONENT_SET' && 'strokes' in node && Array.isArray((node as any).strokes) && (node as any).strokes.length > 0) {
+    if ('strokes' in node && Array.isArray((node as any).strokes) && (node as any).strokes.length > 0) {
       const hasVisibleStroke = (node as any).strokes.some((s: Paint) => s && s.visible !== false);
       if (hasVisibleStroke) {
         const sNode = node as any;
@@ -2491,7 +2567,7 @@ export async function runAuditAutoFix(
               requiredScope,
               node.type,
               ancestorRole,
-              { mode: options.mode, allowedIds, hintName: status.name },
+              { mode: options.mode, allowedIds: effectiveAllowedIds, hintName: status.name },
               precomputedColors
             );
 
@@ -2647,6 +2723,7 @@ export async function runAuditAutoFix(
     const handledKeys = new Set([
       'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom',
       'itemSpacing', 'counterAxisSpacing',
+      'gridRowGap', 'gridColumnGap',
       'cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius',
       'strokeWeight', 'fills', 'strokes', 'effects'
     ]);
@@ -2661,8 +2738,10 @@ export async function runAuditAutoFix(
         ? 'gap'
         : bKey.includes('padding')
         ? 'padding'
-        : bKey.toLowerCase().includes('weight') || bKey.toLowerCase().includes('width') || bKey === 'strokeWeight'
+        : bKey.toLowerCase().includes('weight') || bKey === 'strokeWeight'
         ? 'stroke'
+        : /^(width|height|minWidth|maxWidth|minHeight|maxHeight)$/.test(bKey)
+        ? 'gap'
         : 'color';
 
       if ((isAppleNode && cat === 'color') || isIgnoredProp(cat, bKey)) continue;
@@ -2703,15 +2782,16 @@ export async function runAuditAutoFix(
           numericVal,
           scopes,
           semanticField,
-          { mode: options.mode, isControl, allowedIds, hintName: status.name },
+          { mode: options.mode, isControl, allowedIds: effectiveAllowedIds, hintName: status.name },
           precomputedMetrics
         );
         if (bestToken) {
-          try {
-            (node as any).setBoundVariable(bKey as VariableBindableNodeField, bestToken.variable);
+          if (tryBindVariable(node, bKey, bestToken.variable)) {
             reboundCount++;
             rebound = true;
-          } catch (e) {}
+          } else if (isInsideInstance(node)) {
+            skippedInstanceCount++;
+          }
         }
       }
 
@@ -2726,11 +2806,17 @@ export async function runAuditAutoFix(
 
   if (options.notify !== false) {
     const totalAssigned = reboundCount + boundCount;
+    const instanceSuffix =
+      skippedInstanceCount > 0 ? ` (${skippedInstanceCount} inside instances skipped — fix main component)` : '';
     if (totalAssigned === 0 && detachedCount === 0) {
-      figma.notify('No matching Metrics/Schemes variables found to rebind under the current filter.');
+      figma.notify(
+        skippedInstanceCount > 0
+          ? `0 rebound — ${skippedInstanceCount} missing bindings are inside instances (fix main component).`
+          : 'No matching Metrics/Schemes variables found to rebind under the current filter.'
+      );
     } else {
       figma.notify(
-        `Audit Auto-Fix: detached ${detachedCount}, rebound ${reboundCount}, bound ${boundCount} variables (Metrics/Schemes by Scopes). ✨`
+        `Audit Auto-Fix: detached ${detachedCount}, rebound ${reboundCount}, bound ${boundCount} variables${instanceSuffix}. ✨`
       );
     }
   }

@@ -2,6 +2,7 @@
   "compilerOptions": {
     "target": "es2018",
     "lib": ["es2018"],
+    "skipLibCheck": true,
     "typeRoots": [
       "./node_modules/@types",
       "./node_modules/@figma"
@@ -9,5 +10,13 @@
   },
   "include": [
     "src/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "code.js",
+    "bridge",
+    "scripts",
+    "_backup_monolith",
+    "**/*.bak.ts"
   ]
 }

@@ -76,6 +76,8 @@ export interface SerializedVariant {
   parentComponentSetName?: string | null;
   variantProperties: Record<string, string> | null;
   description: string;
+  width?: number;
+  height?: number;
 }
 
 export interface SelectionData {

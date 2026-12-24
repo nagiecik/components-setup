@@ -3532,48 +3532,51 @@
     /* Audit Auto-Fix Post-Scan Banner */
     .audit-autofix-banner {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
+      flex-direction: column;
+      align-items: stretch;
       gap: 8px;
-      padding: 8px 12px;
+      padding: 10px 12px;
       background: var(--figma-color-bg-secondary);
       border-bottom: 1px solid var(--figma-color-border);
       flex-shrink: 0;
-      flex-wrap: wrap;
     }
 
     .audit-autofix-info {
       display: flex;
       flex-direction: column;
-      gap: 1px;
-      min-width: 140px;
-      flex: 1;
+      gap: 2px;
+      width: 100%;
     }
 
     .audit-autofix-title {
-      font-size: 10.5px;
+      font-size: 11px;
       font-weight: 700;
       color: var(--figma-color-text);
     }
 
     .audit-autofix-desc {
-      font-size: 9.5px;
+      font-size: 10px;
       color: var(--figma-color-text-secondary);
-      line-height: 1.3;
+      line-height: 1.4;
     }
 
     .audit-autofix-actions {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 6px;
-      flex-shrink: 0;
+      width: 100%;
     }
 
     .audit-autofix-btn {
-      height: 24px !important;
-      padding: 0 9px !important;
-      font-size: 10px !important;
+      height: 26px !important;
+      padding: 0 10px !important;
+      font-size: 10.5px !important;
       font-weight: 600 !important;
+      white-space: nowrap !important;
+      width: auto !important;
+      min-width: max-content !important;
+      flex: 0 0 auto;
     }
 
     /* Audit Subtabs Bar (Active vs Ignored) */
@@ -6150,22 +6153,22 @@
       border: 1px solid transparent;
     }
 
-    .ds-btn--destructive {
+    .ds-btn--error {
       background: var(--ds-color-error-default);
       color: var(--ds-color-on-error-default);
       border: 1px solid transparent;
     }
-    .ds-btn--destructive:hover:not(:disabled) {
+    .ds-btn--error:hover:not(:disabled) {
       background: var(--ds-color-error-default);
       color: var(--ds-color-on-error-default);
       border: 1px solid transparent;
     }
-    .ds-btn--destructive:active:not(:disabled) {
+    .ds-btn--error:active:not(:disabled) {
       background: var(--ds-color-error-dark);
       color: var(--ds-color-on-error-default);
       border: 1px solid transparent;
     }
-    .ds-btn--destructive:disabled {
+    .ds-btn--error:disabled {
       background: var(--ds-color-error-disabled);
       color: var(--ds-color-on-error-disabled);
       border: 1px solid transparent;
@@ -6255,6 +6258,9 @@
             </button>
             <button type="button" id="presetNamingPropsOnly" class="mode-switcher-btn" onclick="selectMasterPreset('naming')">
               Naming, Props &amp; AI
+            </button>
+            <button type="button" id="presetAiDescOnly" class="mode-switcher-btn" onclick="selectMasterPreset('ai-desc')" title="Step 5 only · AI Description (Set + Variants) · Do Nothing after setup">
+              AI Desc Only
             </button>
           </div>
 
@@ -6433,6 +6439,16 @@
                     <span class="ui3-chip-label">Extract .../Item &amp; Slot</span>
                   </label>
 
+                  <label class="ui3-chip-card" id="chipAutoPropSlotVisibility">
+                    <input type="checkbox" id="chkAutoPropSlotVisibility" style="display:none;" onchange="syncChipCardUI(this, 'chipAutoPropSlotVisibility')" />
+                    <div class="ui3-chip-check">
+                      <svg class="ui3-chip-check-icon" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="2.5 6 4.5 8.5 9.5 3.5"></polyline>
+                      </svg>
+                    </div>
+                    <span class="ui3-chip-label">Slots Visibility (Show)</span>
+                  </label>
+
                   <label class="ui3-chip-card" id="chipAutoPropNested">
                     <input type="checkbox" id="chkAutoPropNested" style="display:none;" onchange="syncChipCardUI(this, 'chipAutoPropNested')" />
                     <div class="ui3-chip-check">
@@ -6580,6 +6596,15 @@
                 </button>
                 <button type="button" onclick="scaffoldPreset('AlertDialog')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold AlertDialog ComponentSet (Base 480px / Small 360px × Default/Destructive × ShowMedia False/True)">
                   AlertDialog
+                </button>
+                <button type="button" onclick="scaffoldPreset('AspectRatio')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold AspectRatio ComponentSet (16:9, 4:3, 1:1, 3:4, 9:16)">
+                  AspectRatio
+                </button>
+                <button type="button" onclick="scaffoldPreset('Avatar')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Avatar ComponentSet (Small/Base/Large × Fallback/Image × ShowBadge)">
+                  Avatar
+                </button>
+                <button type="button" onclick="scaffoldPreset('Attachment')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Scaffold Attachment ComponentSet (Small/Base/Large × Error × Elevated)">
+                  Attachment
                 </button>
                 <button type="button" onclick="selectAndGenerate('Marquee')" style="height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text); font-size: 11px; font-weight: 500; cursor: pointer;" title="Build Marquee with Desktop & Mobile variants">
                   Marquee
@@ -7116,6 +7141,10 @@
       <div class="variables-header-title" style="flex: 1; text-align: left;">
         <span id="inspectorTitle" class="variables-header-text">Quality Audit</span>
       </div>
+      <button id="btnAuditComponentsOnly" type="button" onclick="toggleAuditComponentsOnly()" aria-pressed="false" title="Ignore layers inside instances; select only layers inside main Components or ComponentSet variants" style="height: 24px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg-secondary); color: var(--figma-color-text-secondary); font-size: 10px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s ease;">
+        <span id="auditComponentsOnlyDot" style="width: 6px; height: 6px; border-radius: 9999px; background: currentColor; opacity: 0.45;"></span>
+        <span>Components Only</span>
+      </button>
       <!-- Scope Switcher (Selection / Page) -->
       <div class="scope-segmented-control" title="Choose scan scope">
         <button id="scopeSelectionBtn" class="scope-btn active" onclick="switchAuditScope('selection')">
@@ -8745,6 +8774,9 @@
         <span id="auditAutoFixDesc" class="audit-autofix-desc">Detach invalid variables and bind Metrics/Schemes tokens by Scope.</span>
       </div>
       <div class="audit-autofix-actions">
+        <button type="button" id="btnAuditRebindMissing" class="mamf-btn mamf-btn-primary audit-autofix-btn" onclick="handleAuditRebindMissing()" style="display: none;" title="Automatically match each missing variable by resolved value &amp; scope (e.g. 16 -> Layout/MD) and rebind it">
+          <span id="btnAuditRebindMissingLabel">Rebind Missing</span>
+        </button>
         <button type="button" id="btnAuditDetachMissing" class="mamf-btn mamf-btn-secondary audit-autofix-btn" onclick="handleAuditDetachMissing(true)" style="display: none;" title="Detach all missing/broken variable bindings including nested layers">
           <span id="btnAuditDetachMissingLabel">Detach + Nested</span>
         </button>
@@ -10349,7 +10381,8 @@
       parent.postMessage({
         pluginMessage: {
           type: 'audit-tokens',
-          scope: currentAuditScope
+          scope: currentAuditScope,
+          componentsOnly: auditComponentsOnly
         }
       }, '*');
     }
@@ -11662,6 +11695,12 @@
 
       try {
         for (const target of validTargets) {
+          const targetDocLink =
+            chkIncludeDocLink && !chkIncludeDocLink.checked
+              ? ''
+              : validTargets.length > 1
+              ? getComponentDocUrl(target.name)
+              : activeDocLink;
           const variants = Array.isArray(target.variants) ? target.variants : [];
           const hasMultipleVariants = target.type === 'COMPONENT_SET' && variants.length > 0;
 
@@ -11680,7 +11719,7 @@
                   type: 'save-description',
                   nodeId: target.nodeId,
                   description: generated,
-                  documentationLink: activeDocLink || undefined
+                  documentationLink: targetDocLink || undefined
                 }
               }, '*');
               totalDescribed++;
@@ -11694,6 +11733,7 @@
               : await generateBatchVariantsWithGemini(variants, target.name, mainSetInfo);
 
             const itemsToSave = [];
+            let mainSetDesc = '';
             if (batchResults && Array.isArray(batchResults) && batchResults.length > 0) {
               const map = new Map();
               for (const item of batchResults) {
@@ -11701,8 +11741,43 @@
                   map.set(item.id, item.description);
                 }
               }
-              if (mainSetInfo && map.has(mainSetInfo.nodeId)) {
-                itemsToSave.push({ nodeId: mainSetInfo.nodeId, description: map.get(mainSetInfo.nodeId) });
+              if (mainSetInfo) {
+                const lowerTarget = mainSetInfo.name.toLowerCase();
+                mainSetDesc =
+                  map.get(mainSetInfo.nodeId) ||
+                  (batchResults.find(
+                    (b) =>
+                      b &&
+                      b.description &&
+                      (b.id === 'main' ||
+                        b.id === 'set' ||
+                        b.id === 'component_set' ||
+                        (b.name && b.name.toLowerCase() === lowerTarget))
+                  )?.description || '');
+              }
+            }
+
+            if (mainSetInfo && !mainSetDesc) {
+              const pseudoSel = {
+                nodeId: target.nodeId,
+                name: target.name,
+                type: target.type,
+                variants
+              };
+              const setPrompt = buildComponentSetOnlyPrompt(pseudoSel, target.name);
+              mainSetDesc = (isGroq ? await generateWithGroq(setPrompt) : await generateWithGemini(setPrompt)) || '';
+            }
+
+            if (mainSetInfo && mainSetDesc) {
+              itemsToSave.push({ nodeId: mainSetInfo.nodeId, description: mainSetDesc });
+            }
+
+            if (batchResults && Array.isArray(batchResults) && batchResults.length > 0) {
+              const map = new Map();
+              for (const item of batchResults) {
+                if (item && item.id && item.description) {
+                  map.set(item.id, item.description);
+                }
               }
               for (const v of variants) {
                 const desc = map.get(v.id) || (batchResults.find(b => b.name === v.name)?.description);
@@ -11717,7 +11792,7 @@
                 pluginMessage: {
                   type: 'save-batch-descriptions',
                   items: itemsToSave,
-                  documentationLink: activeDocLink || undefined
+                  documentationLink: targetDocLink || undefined
                 }
               }, '*');
               totalDescribed += itemsToSave.length;
@@ -11780,6 +11855,7 @@
           ['chkAutoPropText', 'chipAutoPropText', true],
           ['chkAutoPropTextVisibility', 'chipAutoPropTextVisibility', true],
           ['chkAutoPropSlots', 'chipAutoPropSlots', false],
+          ['chkAutoPropSlotVisibility', 'chipAutoPropSlotVisibility', false],
           ['chkAutoPropNested', 'chipAutoPropNested', true],
         ];
         propChips.forEach(([inputId, chipId, checked]) => {
@@ -11810,6 +11886,14 @@
         if (chk3) chk3.checked = true;
         if (chk4) chk4.checked = true;
         if (chk5) chk5.checked = true;
+      } else if (preset === 'ai-desc') {
+        if (chk1) chk1.checked = false;
+        if (chk2) chk2.checked = false;
+        if (chk3) chk3.checked = false;
+        if (chk4) chk4.checked = false;
+        if (chk5) chk5.checked = true;
+        setMasterAiDescScope('set-and-variants');
+        selectMasterMoveToComponentsMode('none');
       }
       syncMasterPipelineStepsUI();
       toggleAutoPropsSubOptions();
@@ -11864,12 +11948,14 @@
       const pStep1 = document.getElementById('presetStep1Only');
       const pTokens = document.getElementById('presetTokensOnly');
       const pNaming = document.getElementById('presetNamingPropsOnly');
+      const pAiDesc = document.getElementById('presetAiDescOnly');
 
       if (pFull) pFull.classList.toggle('active', s1 && s2 && s3 && s4 && s5);
       if (pKeepNames) pKeepNames.classList.toggle('active', s1 && s2 && !s3 && s4 && s5);
       if (pStep1) pStep1.classList.toggle('active', s1 && !s2 && !s3 && !s4 && !s5);
       if (pTokens) pTokens.classList.toggle('active', s1 && s2 && !s3 && !s4 && !s5);
       if (pNaming) pNaming.classList.toggle('active', !s1 && !s2 && s3 && s4 && s5);
+      if (pAiDesc) pAiDesc.classList.toggle('active', !s1 && !s2 && !s3 && !s4 && s5);
     }
 
     let masterMoveToComponentsMode = 'move'; // 'move' | 'none'
@@ -11958,6 +12044,7 @@
         enableInstanceShow: showEl ? showEl.checked : true,
         enableBoolean: showEl ? showEl.checked : true,
         enableSlotExtract: document.getElementById('chkAutoPropSlots') ? document.getElementById('chkAutoPropSlots').checked : true,
+        enableSlotVisibility: document.getElementById('chkAutoPropSlotVisibility') ? document.getElementById('chkAutoPropSlotVisibility').checked : false,
         enableNestedInstances: document.getElementById('chkAutoPropNested') ? document.getElementById('chkAutoPropNested').checked : false,
         componentSetLayoutMode: state.componentSetLayoutMode || 'VERTICAL'
       };
@@ -13558,7 +13645,16 @@ Return strictly valid JSON matching this schema (no markdown fences, no commenta
         .filter(Boolean);
 
       let name = '';
-      if (segments.length >= 2) {
+      const genericFolders = /^(ui|components|component|elements|primitives|atoms|molecules|organisms|forms|layout|common|shared)$/i;
+      const itemFolders = /^(item|items|part|parts|slot|slots|subcomponent|subcomponents)$/i;
+      if (segments.length >= 3 && itemFolders.test(segments[segments.length - 2])) {
+        const grandparent = segments[segments.length - 3];
+        const parent = segments[segments.length - 2];
+        const leaf = segments[segments.length - 1];
+        name = !genericFolders.test(grandparent)
+          ? `${grandparent}-${parent}-${leaf}`
+          : `${parent}-${leaf}`;
+      } else if (segments.length >= 2) {
         const parent = segments[segments.length - 2];
         const leaf = segments[segments.length - 1];
 
@@ -13567,7 +13663,7 @@ Return strictly valid JSON matching this schema (no markdown fences, no commenta
           name = leaf;
         } else if (
           /^[a-zA-Z0-9]+$/.test(leaf) &&
-          !/^(ui|components|component|elements|primitives|atoms|molecules|organisms|forms|layout|common|shared)$/i.test(parent)
+          !genericFolders.test(parent)
         ) {
           // If parent is a specific component family (e.g. "Input" / "Area") -> "Input-Area"
           name = `${parent}-${leaf}`;
@@ -14648,7 +14744,8 @@ Include EVERY axis and EVERY value from the input JSON inside "axes".`;
           id: v.id,
           type: 'VARIANT',
           name: v.name,
-          properties: propsStr
+          properties: propsStr,
+          ...(v.width && v.height ? { dimensions: `${v.width}×${v.height}px` } : {})
         });
       });
 
@@ -14663,6 +14760,7 @@ Description Rules for each item:
 - Strictly 2 clear, well-structured sentences in plain English (approx. 30-40 words total).
 - For COMPONENT_SET: Explain the primary purpose, interface role, and usage context of this component family.
 - For VARIANT: Explain the specific state/variant purpose and how designers and developers should use it in UI design.
+- When mentioning sizes or dimensions, ALWAYS use the exact pixel values from "dimensions" (in px, never dp). Never guess or invent dimensions.
 - No markdown headings, bullet points, or quotes.
 
 Items to describe:
@@ -15180,7 +15278,24 @@ Instructions:
         pluginMessage: {
           type: 'audit-detach-missing',
           scope: currentAuditScope,
+          componentsOnly: auditComponentsOnly,
           includeNested: Boolean(includeNested)
+        }
+      }, '*');
+    }
+
+    function handleAuditRebindMissing() {
+      if (!lastAuditResult || !lastAuditResult.issues) return;
+      const missingIssues = lastAuditResult.issues.filter(i => !i.isIgnored && i.issueType === 'missing');
+      if (missingIssues.length === 0) return;
+      const nodeIds = Array.from(new Set(missingIssues.flatMap(i => (i.nodeIds && i.nodeIds.length > 0) ? i.nodeIds : [i.nodeId])));
+      if (nodeIds.length === 0) return;
+      parent.postMessage({
+        pluginMessage: {
+          type: 'audit-rebind-missing',
+          scope: currentAuditScope,
+          componentsOnly: auditComponentsOnly,
+          nodeIds: nodeIds
         }
       }, '*');
     }
@@ -15196,6 +15311,7 @@ Instructions:
           mode: mode === 'exact' ? 'exact' : 'snap',
           filter: currentAuditFilter || 'all',
           scope: currentAuditScope,
+          componentsOnly: auditComponentsOnly,
           nodeIds: nodeIds
         }
       }, '*');
@@ -15415,9 +15531,17 @@ Instructions:
 
       const autoFixBanner = document.getElementById('auditAutoFixBanner');
       const autoFixDesc = document.getElementById('auditAutoFixDesc');
+      const btnRebindMissing = document.getElementById('btnAuditRebindMissing');
+      const btnRebindMissingLabel = document.getElementById('btnAuditRebindMissingLabel');
       const btnDetachMissing = document.getElementById('btnAuditDetachMissing');
       const btnDetachMissingLabel = document.getElementById('btnAuditDetachMissingLabel');
       const activeMissingCount = issues.filter(i => !i.isIgnored && i.issueType === 'missing').length;
+      if (btnRebindMissing) {
+        btnRebindMissing.style.display = activeMissingCount > 0 ? 'inline-flex' : 'none';
+      }
+      if (btnRebindMissingLabel) {
+        btnRebindMissingLabel.textContent = activeMissingCount > 0 ? `Rebind Missing (${activeMissingCount})` : 'Rebind Missing';
+      }
       if (btnDetachMissing) {
         btnDetachMissing.style.display = activeMissingCount > 0 ? 'inline-flex' : 'none';
       }
@@ -15558,7 +15682,8 @@ Instructions:
             parent.postMessage({
               pluginMessage: {
                 type: 'select-nodes',
-                nodeIds: nodeIds
+                nodeIds: nodeIds,
+                componentsOnly: auditComponentsOnly
               }
             }, '*');
           }
@@ -15596,10 +15721,28 @@ Instructions:
         parent.postMessage({
           pluginMessage: {
             type: 'select-nodes',
-            nodeIds: uniqueIds
+            nodeIds: uniqueIds,
+            componentsOnly: auditComponentsOnly
           }
         }, '*');
       }
+    }
+
+    let auditComponentsOnly = false;
+    function toggleAuditComponentsOnly() {
+      auditComponentsOnly = !auditComponentsOnly;
+      const btn = document.getElementById('btnAuditComponentsOnly');
+      const dot = document.getElementById('auditComponentsOnlyDot');
+      if (btn) {
+        btn.setAttribute('aria-pressed', auditComponentsOnly ? 'true' : 'false');
+        btn.style.borderColor = auditComponentsOnly ? 'var(--default-primary, #d83b41)' : 'var(--figma-color-border)';
+        btn.style.background = auditComponentsOnly ? 'rgba(216, 59, 65, 0.16)' : 'var(--figma-color-bg-secondary)';
+        btn.style.color = auditComponentsOnly ? '#ff8a8e' : 'var(--figma-color-text-secondary)';
+      }
+      if (dot) {
+        dot.style.opacity = auditComponentsOnly ? '1' : '0.45';
+      }
+      triggerRefreshCurrentView();
     }
 
     function renderVariables(variables) {
@@ -15697,7 +15840,8 @@ Instructions:
               parent.postMessage({
                 pluginMessage: {
                   type: 'select-nodes',
-                  nodeIds
+                  nodeIds,
+                  componentsOnly: auditComponentsOnly
                 }
               }, '*');
             } catch (err) {
@@ -15717,7 +15861,8 @@ Instructions:
               parent.postMessage({
                 pluginMessage: {
                   type: 'select-nodes',
-                  nodeIds
+                  nodeIds,
+                  componentsOnly: auditComponentsOnly
                 }
               }, '*');
             } catch (err) {
@@ -15733,7 +15878,8 @@ Instructions:
       parent.postMessage({
         pluginMessage: {
           type: 'scan',
-          scope: currentAuditScope || 'page'
+          scope: currentAuditScope || 'page',
+          componentsOnly: auditComponentsOnly
         }
       }, '*');
     }

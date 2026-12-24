@@ -306,47 +306,77 @@ interface AiDescriptionTargetPayload {
     id: string;
     name: string;
     variantProperties?: Record<string, string> | null;
+    width?: number;
+    height?: number;
   }>;
+}
+
+function safeGetVariantProperties(v: ComponentNode): Record<string, string> | null {
+  try {
+    return v.variantProperties || null;
+  } catch (_) {
+    const parsed: Record<string, string> = {};
+    const parts = (v.name || '').split(',');
+    for (const part of parts) {
+      const idx = part.indexOf('=');
+      if (idx > 0) {
+        const k = part.slice(0, idx).trim();
+        const val = part.slice(idx + 1).trim();
+        if (k) parsed[k] = val;
+      }
+    }
+    return Object.keys(parsed).length > 0 ? parsed : null;
+  }
+}
+
+function isKitInternalName(name?: string): boolean {
+  return /^_?kit\//i.test((name || '').trim());
+}
+
+function findAncestorComponentHost(node: BaseNode | null): ComponentSetNode | ComponentNode | null {
+  let curr: BaseNode | null = node;
+  while (curr && curr.type !== 'PAGE' && curr.type !== 'DOCUMENT') {
+    if (curr.type === 'COMPONENT_SET' && !isKitInternalName(curr.name)) {
+      return curr as ComponentSetNode;
+    }
+    if (curr.type === 'COMPONENT') {
+      const parentSet = curr.parent && curr.parent.type === 'COMPONENT_SET'
+        ? (curr.parent as ComponentSetNode)
+        : null;
+      const candidate = parentSet || (curr as ComponentNode);
+      if (!isKitInternalName(candidate.name)) {
+        return candidate;
+      }
+    }
+    curr = curr.parent;
+  }
+  return null;
+}
+
+function findDescendantComponentHosts(container: BaseNode): Array<ComponentSetNode | ComponentNode> {
+  if (!('findAll' in container) || typeof (container as any).findAll !== 'function') {
+    return [];
+  }
+  const sets = (container as ChildrenMixin).findAll(
+    (n) => n.type === 'COMPONENT_SET' && !isKitInternalName(n.name)
+  ) as ComponentSetNode[];
+  if (sets.length > 0) return sets;
+
+  return (container as ChildrenMixin).findAll(
+    (n) =>
+      n.type === 'COMPONENT' &&
+      (!n.parent || n.parent.type !== 'COMPONENT_SET') &&
+      !isKitInternalName(n.name)
+  ) as ComponentNode[];
 }
 
 function collectDescriptionTargets(nodes: readonly SceneNode[]): AiDescriptionTargetPayload[] {
   const result: AiDescriptionTargetPayload[] = [];
   const seenIds = new Set<string>();
 
-  for (const rawNode of nodes) {
-    if (!rawNode || (rawNode as any).removed) continue;
-    let host: ComponentSetNode | ComponentNode | null = null;
-    if (rawNode.type === 'COMPONENT_SET') {
-      host = rawNode as ComponentSetNode;
-    } else if (rawNode.type === 'COMPONENT') {
-      host = rawNode.parent && rawNode.parent.type === 'COMPONENT_SET'
-        ? (rawNode.parent as ComponentSetNode)
-        : (rawNode as ComponentNode);
-    } else if (rawNode.type === 'INSTANCE') {
-      const main = (rawNode as InstanceNode).mainComponent;
-      if (main) {
-        host = main.parent && main.parent.type === 'COMPONENT_SET'
-          ? (main.parent as ComponentSetNode)
-          : main;
-      }
-    } else {
-      let curr: BaseNode | null = rawNode.parent;
-      while (curr && curr.type !== 'PAGE' && curr.type !== 'DOCUMENT') {
-        if (curr.type === 'COMPONENT_SET') {
-          host = curr as ComponentSetNode;
-          break;
-        }
-        if (curr.type === 'COMPONENT') {
-          host = curr.parent && curr.parent.type === 'COMPONENT_SET'
-            ? (curr.parent as ComponentSetNode)
-            : (curr as ComponentNode);
-          break;
-        }
-        curr = curr.parent;
-      }
-    }
-
-    if (!host || seenIds.has(host.id)) continue;
+  const pushHost = (host: ComponentSetNode | ComponentNode | null) => {
+    if (!host || (host as any).removed || seenIds.has(host.id)) return;
+    if (isKitInternalName(host.name)) return;
     seenIds.add(host.id);
 
     if (host.type === 'COMPONENT_SET') {
@@ -355,7 +385,9 @@ function collectDescriptionTargets(nodes: readonly SceneNode[]): AiDescriptionTa
         .map(v => ({
           id: v.id,
           name: v.name || 'Default',
-          variantProperties: v.variantProperties || null
+          variantProperties: safeGetVariantProperties(v),
+          width: Math.round(v.width),
+          height: Math.round(v.height),
         }));
       result.push({
         nodeId: host.id,
@@ -371,9 +403,58 @@ function collectDescriptionTargets(nodes: readonly SceneNode[]): AiDescriptionTa
         variants: [{
           id: host.id,
           name: host.name || 'Default',
-          variantProperties: null
+          variantProperties: null,
+          width: Math.round(host.width),
+          height: Math.round(host.height),
         }]
       });
+    }
+  };
+
+  for (const rawNode of nodes) {
+    if (!rawNode || (rawNode as any).removed) continue;
+
+    if (rawNode.type === 'COMPONENT_SET') {
+      pushHost(rawNode as ComponentSetNode);
+    } else if (rawNode.type === 'COMPONENT') {
+      const host = rawNode.parent && rawNode.parent.type === 'COMPONENT_SET'
+        ? (rawNode.parent as ComponentSetNode)
+        : (rawNode as ComponentNode);
+      pushHost(host);
+    } else if (rawNode.type === 'INSTANCE') {
+      const main = (rawNode as InstanceNode).mainComponent;
+      const mainHost = main
+        ? (main.parent && main.parent.type === 'COMPONENT_SET' ? (main.parent as ComponentSetNode) : main)
+        : null;
+      if (mainHost && !isKitInternalName(mainHost.name)) {
+        pushHost(mainHost);
+      } else {
+        const ancestorHost = findAncestorComponentHost(rawNode.parent);
+        if (ancestorHost) {
+          pushHost(ancestorHost);
+        } else {
+          // Selected an internal _Kit/* instance (e.g. _Kit/HeaderSection) — resolve the ComponentSet in its enclosing container
+          let container: BaseNode | null = rawNode.parent;
+          while (container && container.parent && container.parent.type !== 'PAGE') {
+            if (container.type === 'SECTION') break;
+            container = container.parent;
+          }
+          if (container) {
+            for (const h of findDescendantComponentHosts(container)) {
+              pushHost(h);
+            }
+          }
+        }
+      }
+    } else {
+      const ancestorHost = findAncestorComponentHost(rawNode.parent);
+      if (ancestorHost) {
+        pushHost(ancestorHost);
+      } else {
+        for (const h of findDescendantComponentHosts(rawNode)) {
+          pushHost(h);
+        }
+      }
     }
   }
 
@@ -1406,11 +1487,14 @@ const handleUiMessage = async (msg: any) => {
       dsRegistry.updateTokens(msg.tokens);
     }
   } else if (msg.type === 'scan') {
-    await scanDocument(msg.scope || 'page');
+    const componentsOnly = Boolean(msg.componentsOnly);
+    await scanDocument(msg.scope || 'page', componentsOnly);
   } else if (msg.type === 'audit-tokens') {
-    await runAuditTokens(msg.scope || 'selection');
+    const componentsOnly = Boolean(msg.componentsOnly);
+    await runAuditTokens(msg.scope || 'selection', componentsOnly);
   } else if (msg.type === 'audit-auto-fix') {
     const scope: 'selection' | 'page' = msg.scope === 'page' ? 'page' : 'selection';
+    const componentsOnly = Boolean(msg.componentsOnly);
     const nodeIds: string[] = Array.isArray(msg.nodeIds) ? msg.nodeIds : [];
     await runAuditAutoFix(nodeIds, {
       mode: msg.mode === 'exact' ? 'exact' : 'snap',
@@ -1418,15 +1502,28 @@ const handleUiMessage = async (msg: any) => {
       detachUnmatchedForeign: true,
       notify: true,
     });
-    await runAuditTokens(scope);
+    await runAuditTokens(scope, componentsOnly);
+    return;
+  } else if (msg.type === 'audit-rebind-missing') {
+    const scope: 'selection' | 'page' = msg.scope === 'page' ? 'page' : 'selection';
+    const componentsOnly = Boolean(msg.componentsOnly);
+    const nodeIds: string[] = Array.isArray(msg.nodeIds) ? msg.nodeIds : [];
+    await runAuditAutoFix(nodeIds, {
+      mode: 'exact',
+      filter: 'missing',
+      detachUnmatchedForeign: false,
+      notify: true,
+    });
+    await runAuditTokens(scope, componentsOnly);
     return;
   } else if (msg.type === 'audit-detach-missing') {
     const scope: 'selection' | 'page' = msg.scope === 'page' ? 'page' : 'selection';
+    const componentsOnly = Boolean(msg.componentsOnly);
     const isDirectSelectionOnly = msg.includeNested === false;
     const detachScope: 'selection' | 'page' = isDirectSelectionOnly ? 'selection' : scope;
     const includeNested = isDirectSelectionOnly ? false : true;
     await detachAllMissingVariables(detachScope, includeNested);
-    await runAuditTokens(scope);
+    await runAuditTokens(scope, componentsOnly);
     return;
   } else if (msg.type === 'run-master-setup') {
     await runMasterSetup(msg);
@@ -1704,12 +1801,32 @@ const handleUiMessage = async (msg: any) => {
     sendSmartSwapSelectionToUI();
   } else if (msg.type === 'select-nodes') {
     const ids: string[] = msg.nodeIds || [];
+    const componentsOnly = Boolean(msg.componentsOnly);
     const nodesToSelect: SceneNode[] = [];
+    let skippedCount = 0;
+
+    const isInsideMainComponentOnly = (target: SceneNode): boolean => {
+      let curr: BaseNode | null = target;
+      let foundComponent = false;
+      while (curr && curr.type !== 'PAGE' && curr.type !== 'DOCUMENT') {
+        if (curr.type === 'INSTANCE') return false;
+        if (curr.type === 'COMPONENT' || curr.type === 'COMPONENT_SET') {
+          foundComponent = true;
+        }
+        curr = curr.parent;
+      }
+      return foundComponent;
+    };
 
     for (const id of ids) {
       const node = await figma.getNodeByIdAsync(id);
       if (node && 'visible' in node) {
-        nodesToSelect.push(node as SceneNode);
+        const sceneNode = node as SceneNode;
+        if (componentsOnly && !isInsideMainComponentOnly(sceneNode)) {
+          skippedCount++;
+          continue;
+        }
+        nodesToSelect.push(sceneNode);
       }
     }
 
@@ -1725,7 +1842,18 @@ const handleUiMessage = async (msg: any) => {
 
       figma.currentPage.selection = nodesToSelect;
       figma.viewport.scrollAndZoomIntoView(nodesToSelect);
-      figma.notify(`Selected ${nodesToSelect.length} layer${nodesToSelect.length > 1 ? 's' : ''}`);
+      const skippedSuffix =
+        componentsOnly && skippedCount > 0
+          ? ` (${skippedCount} in instances/frames skipped)`
+          : '';
+      figma.notify(
+        `Selected ${nodesToSelect.length} layer${nodesToSelect.length > 1 ? 's' : ''}${skippedSuffix}`
+      );
+    } else if (componentsOnly && skippedCount > 0) {
+      figma.notify(
+        `No layers inside Components/ComponentSets (${skippedCount} in instances/frames skipped)`,
+        { error: true }
+      );
     } else {
       figma.notify('Selected layers no longer exist on canvas', { error: true });
     }

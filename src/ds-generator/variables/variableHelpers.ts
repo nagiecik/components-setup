@@ -554,6 +554,7 @@ export function ensureVariable(name: string, collection: any, type: any, varsSou
           safeRenameInMap(v, name, varsSource);
           varsSource.set(key, v);
           if (normMap) {
+            normMap.delete(`${collection.id}:${normalizePathForMatch(on)}`);
             normMap.set(targetNormKey, { mapKey: key, variable: v });
           }
           break;

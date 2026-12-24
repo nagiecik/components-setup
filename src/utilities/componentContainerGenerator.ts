@@ -358,7 +358,7 @@ async function buildEmptyComponentContainer(containerName: string): Promise<{
   const [bgVar, outlineVar, layoutMassiveVar, radius48Var, constant1Var, kit] = await Promise.all([
     findColorVariableByName('Neutral/SurfaceBackground'),
     findColorVariableByName('Outline/OutlineBase'),
-    findMetricsFloatVariable('layout/', 64, 'Layout/Massive'),
+    findMetricsFloatVariable('layout/', 64, 'Layout/6XL'),
     findMetricsFloatVariable('radius/container/', 48),
     findMetricsFloatVariable('constant/', 1, 'Constant/1'),
     findKitHeaderSectionFast(),

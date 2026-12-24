@@ -28,6 +28,10 @@ export function toPascalCase(str) {
     return withoutId;
   }
 
+  if (/^(\d+)?(xs|sm|md|lg|xl|xxl)$/i.test(withoutId)) {
+    return withoutId.toUpperCase();
+  }
+
   const withSpaces = withoutId
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[–—\-_.\s,:]+/g, ' ')

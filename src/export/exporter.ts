@@ -240,6 +240,8 @@ export function getSelectionData(): Promise<SelectionData> {
           name: c.name,
           variantProperties: c.variantProperties || null,
           description: c.description || '',
+          width: Math.round(c.width),
+          height: Math.round(c.height),
         }));
 
       const docLink = (compSet.documentationLinks && compSet.documentationLinks.length > 0) ? compSet.documentationLinks[0].uri : null;
@@ -284,6 +286,8 @@ export function getSelectionData(): Promise<SelectionData> {
             parentComponentSetName: compSet ? compSet.name : null,
             variantProperties: comp.variantProperties || null,
             description: comp.description || '',
+            width: Math.round(comp.width),
+            height: Math.round(comp.height),
           }] : [],
           canApplyMetrics: true,
         };
@@ -298,6 +302,8 @@ export function getSelectionData(): Promise<SelectionData> {
             parentComponentSetName: compSet.name,
             variantProperties: c.variantProperties || null,
             description: c.description || '',
+            width: Math.round(c.width),
+            height: Math.round(c.height),
           }));
 
         const docLink = (compSet.documentationLinks && compSet.documentationLinks.length > 0) ? compSet.documentationLinks[0].uri : null;

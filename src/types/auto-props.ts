@@ -14,6 +14,7 @@ export interface AutoPropsOptions {
   enableInstanceShow?: boolean;
   enableBoolean?: boolean;
   enableSlotExtract?: boolean;
+  enableSlotVisibility?: boolean;
   enableTextVisibility?: boolean;
   enableNestedInstances?: boolean;
   componentSetLayoutMode?: 'VERTICAL' | 'HORIZONTAL';

@@ -522,7 +522,12 @@ export function cleanRebuildComponentProperties(
           slotDef.bindings.push({ node: slotFrame, refType: 'slot' });
         }
 
-        if (options?.enableSlotExtract !== false && !hasExistingNativeSlotsInHost && options?.enableBoolean !== false) {
+        const shouldCreateSlotVisibility =
+          options?.enableSlotVisibility !== undefined
+            ? options.enableSlotVisibility === true
+            : (options?.enableSlotExtract !== false && !hasExistingNativeSlotsInHost && options?.enableBoolean !== false);
+
+        if (shouldCreateSlotVisibility) {
           const slotBoolPropName = propName.startsWith('Show')
             ? propName
             : `Show${propName.charAt(0).toUpperCase() + propName.slice(1)}`;

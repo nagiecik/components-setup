@@ -208,7 +208,20 @@ export async function resolveVariableValueAndStatus(variable: Variable): Promise
 }
 
 
-export async function scanDocument(scope: 'page' | 'document' | 'selection' = 'page') {
+function isInsideMainComponentOnly(node: SceneNode): boolean {
+  let curr: BaseNode | null = node;
+  let foundComponent = false;
+  while (curr && curr.type !== 'PAGE' && curr.type !== 'DOCUMENT') {
+    if (curr.type === 'INSTANCE') return false;
+    if (curr.type === 'COMPONENT' || curr.type === 'COMPONENT_SET') {
+      foundComponent = true;
+    }
+    curr = curr.parent;
+  }
+  return foundComponent;
+}
+
+export async function scanDocument(scope: 'page' | 'document' | 'selection' = 'page', componentsOnly = false) {
   let rawNodes: SceneNode[] = [];
   if (scope === 'selection') {
     const sel = figma.currentPage.selection;
@@ -236,7 +249,7 @@ export async function scanDocument(scope: 'page' | 'document' | 'selection' = 'p
     }
   }
 
-  const nodes = rawNodes.filter((node) => !shouldSkipNodeReporting(node));
+  const nodes = rawNodes.filter((node) => !shouldSkipNodeReporting(node) && (!componentsOnly || isInsideMainComponentOnly(node)));
 
   const varUsageMap = new Map<string, {
     categoriesMap: Map<string, {
@@ -928,7 +941,7 @@ export async function isInsideOfficialAppleSubtree(
   return false;
 }
 
-export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') {
+export async function runAuditTokens(scope: 'selection' | 'page' = 'selection', componentsOnly = false) {
   try {
     const trustedLibraries = getTrustedAuditLibraries();
 
@@ -1218,6 +1231,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
     for (const node of allNodes) {
       try {
         if (!node || (node.type as string) === 'PAGE' || (node.type as string) === 'DOCUMENT') continue;
+        if (componentsOnly && !isInsideMainComponentOnly(node)) continue;
 
         const isAppleNode = appleSubtreeNodeIds.has(node.id);
         nodeIgnoredMap.set(node.id, getNodeIgnoredAuditKeys(node));
@@ -1225,10 +1239,13 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
         const boundVars = getNodeBoundVariables(node);
         const nodeType = node.type;
         const layerTypeName = getLayerTypeDisplayName(nodeType);
-        const nodeName = node.name || 'Unnamed Layer';
+        const nodeName =
+          node.type === 'COMPONENT' && node.parent && node.parent.type === 'COMPONENT_SET'
+            ? node.parent.name || node.name || 'Unnamed Variant'
+            : node.name || 'Unnamed Layer';
 
-        // 1. GAP CHECK (itemSpacing & counterAxisSpacing)
-        if (node.type !== 'COMPONENT_SET' && 'layoutMode' in node && (node as FrameNode).layoutMode !== 'NONE') {
+        // 1. GAP CHECK (itemSpacing, counterAxisSpacing, gridRowGap, gridColumnGap)
+        if ('layoutMode' in node && (node as FrameNode).layoutMode !== 'NONE') {
           const frame = node as FrameNode;
           const isAutoGap = frame.primaryAxisAlignItems === 'SPACE_BETWEEN';
 
@@ -1251,7 +1268,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                 varId: gapBinding.id,
                 missingSuggestion: 'Reassign to a valid Spacing variable',
               });
-            } else if (itemSpacing !== 0) {
+            } else if (node.type !== 'COMPONENT_SET' && itemSpacing !== 0) {
               const tokenMatch = dsRegistry.matchSpacing(itemSpacing);
               const isArbitrary = tokenMatch.startsWith('[');
               issues.push({
@@ -1291,7 +1308,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                 varId: counterBinding.id,
                 missingSuggestion: 'Reassign to a valid Spacing variable',
               });
-            } else if (counterSpacing !== 0) {
+            } else if (node.type !== 'COMPONENT_SET' && counterSpacing !== 0) {
               const tokenMatch = dsRegistry.matchSpacing(counterSpacing);
               const isArbitrary = tokenMatch.startsWith('[');
               issues.push({
@@ -1311,10 +1328,34 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
               });
             }
           }
+
+          for (const gridProp of [
+            { key: 'gridRowGap', label: 'Row Gap' },
+            { key: 'gridColumnGap', label: 'Column Gap' },
+          ] as const) {
+            const gridBinding = boundVars[gridProp.key];
+            const gridVal = typeof (frame as any)[gridProp.key] === 'number' ? (frame as any)[gridProp.key] : 0;
+            if (gridBinding && gridBinding.type === 'VARIABLE_ALIAS' && gridBinding.id) {
+              const vStatus = await checkVariableStatus(gridBinding.id, node);
+              reportBoundVariableIssue(vStatus, {
+                nodeId: node.id,
+                nodeName,
+                layerType: nodeType,
+                layerTypeName,
+                category: 'gap',
+                categoryLabel: 'Gap',
+                property: gridProp.key,
+                propertyLabel: gridProp.label,
+                value: gridVal,
+                varId: gridBinding.id,
+                missingSuggestion: 'Reassign to a valid Spacing variable',
+              });
+            }
+          }
         }
 
         // 2. PADDING CHECK (paddingTop, paddingBottom, paddingLeft, paddingRight)
-        if (node.type !== 'COMPONENT_SET' && 'layoutMode' in node && (node as FrameNode).layoutMode !== 'NONE') {
+        if ('layoutMode' in node && (node as FrameNode).layoutMode !== 'NONE') {
           const frame = node as FrameNode;
           const paddingProps: Array<{ key: 'paddingTop' | 'paddingBottom' | 'paddingLeft' | 'paddingRight'; label: string; val: number }> = [
             { key: 'paddingTop', label: 'Padding Top', val: typeof frame.paddingTop === 'number' ? frame.paddingTop : 0 },
@@ -1340,7 +1381,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                 varId: binding.id,
                 missingSuggestion: 'Reassign to a valid Spacing variable',
               });
-            } else if (p.val !== 0) {
+            } else if (node.type !== 'COMPONENT_SET' && p.val !== 0) {
               const tokenMatch = dsRegistry.matchSpacing(p.val);
               const isArbitrary = tokenMatch.startsWith('[');
               issues.push({
@@ -1365,7 +1406,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
         // 3. RADIUS CHECK (cornerRadius & individual corners)
         // Skip ELLIPSE shapes: in Figma, circle/ellipse shapes have disabled corner radius in the UI and cannot be bound to variables
         const isEllipseShape = node.type === 'ELLIPSE' || 'arcData' in node;
-        if (node.type !== 'COMPONENT_SET' && !isEllipseShape && 'cornerRadius' in node) {
+        if (!isEllipseShape && 'cornerRadius' in node) {
           const cornerRadius = (node as any).cornerRadius;
 
           if (cornerRadius === figma.mixed && 'topLeftRadius' in node) {
@@ -1393,7 +1434,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                   varId: binding.id,
                   missingSuggestion: 'Reassign to a valid Radius variable',
                 });
-              } else if (c.val !== 0) {
+              } else if (node.type !== 'COMPONENT_SET' && c.val !== 0) {
                 const tokenMatch = dsRegistry.matchRadius(c.val);
                 const isArbitrary = tokenMatch.startsWith('[');
                 issues.push({
@@ -1455,7 +1496,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
                   }
                 }
               }
-            } else if (cornerRadius !== 0) {
+            } else if (node.type !== 'COMPONENT_SET' && cornerRadius !== 0) {
               const tokenMatch = dsRegistry.matchRadius(cornerRadius);
               const isArbitrary = tokenMatch.startsWith('[');
               issues.push({
@@ -1597,6 +1638,8 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
         }
 
         // 4. COLOR CHECK (Fills, Strokes, Styles & Effects)
+        let hasRemoteOrValidEffectStyle = false;
+        let hasLocalValidTextStyle = false;
         if (node.type !== 'COMPONENT_SET') {
           if (!isAppleNode) {
           // 4a. FILL STYLE CHECK
@@ -2076,7 +2119,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
           };
 
           // 4e. EFFECTS (Drop & Inner Shadows)
-          let hasRemoteOrValidEffectStyle = false;
+          hasRemoteOrValidEffectStyle = false;
           if (typeof (node as any).effectStyleId === 'string' && (node as any).effectStyleId.length > 0) {
             const styleId = (node as any).effectStyleId;
             try {
@@ -2256,7 +2299,7 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
             return false;
           };
 
-          let hasLocalValidTextStyle = false;
+          hasLocalValidTextStyle = false;
           if (!isAppleNode && node.type === 'TEXT') {
             const textStyleId = (node as any).textStyleId;
             if (typeof textStyleId === 'string' && textStyleId.length > 0) {
@@ -2317,9 +2360,24 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
               } catch (e) {}
             }
           }
+        }
 
           for (const [bKey, bVal] of Object.entries(boundVars)) {
             if (!bVal) continue;
+            if (
+              bKey === 'counterAxisSpacing' &&
+              'layoutMode' in node &&
+              ((node as any).layoutMode === 'GRID' || (node as any).layoutWrap !== 'WRAP')
+            ) {
+              continue;
+            }
+            if (
+              (bKey === 'gridRowGap' || bKey === 'gridColumnGap') &&
+              'layoutMode' in node &&
+              (node as any).layoutMode !== 'GRID'
+            ) {
+              continue;
+            }
             if (bKey === 'effects' && hasRemoteOrValidEffectStyle) continue;
             if (hasLocalValidTextStyle && /^(fontFamily|fontStyle|fontWeight|fontSize|lineHeight|letterSpacing|paragraphSpacing|paragraphIndent|textCase|textDecoration)$/i.test(bKey)) {
               continue;
@@ -2376,7 +2434,6 @@ export async function runAuditTokens(scope: 'selection' | 'page' = 'selection') 
               });
             }
           }
-        }
       } catch (nodeErr) {
         console.warn('Error auditing node:', (node as any)?.name, nodeErr);
       }

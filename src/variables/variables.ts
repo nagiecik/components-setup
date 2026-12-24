@@ -650,28 +650,29 @@ export async function ensureTemporaryMetricsCollection(): Promise<void> {
       const hasDefaultLayout = !!allVars.find(
         (v) =>
           isDefaultCollection(v.collectionName) &&
-          (v.variable.name === 'Layout/Base' ||
-            v.variable.name === 'layout/base' ||
-            v.variable.name.endsWith('/Layout/Base') ||
-            v.variable.name.endsWith('/layout/base') ||
-            normalizeVarPath(v.variable.name) === 'layout/base' ||
-            normalizeVarPath(v.variable.name).endsWith('/layout/base')),
+          [
+            'layout/md',
+            'layout/bs',
+            'layout/base',
+          ].some((target) => {
+            const norm = normalizeVarPath(v.variable.name);
+            return norm === target || norm.endsWith(`/${target}`);
+          }),
       );
       const hasDefaultRadius = !!allVars.find(
         (v) =>
           isDefaultCollection(v.collectionName) &&
-          (v.variable.name === 'Radius/Container/Base' ||
-            v.variable.name === 'radius/container/base' ||
-            v.variable.name === 'Radius/Base' ||
-            v.variable.name === 'radius/base' ||
-            v.variable.name.endsWith('/Radius/Container/Base') ||
-            v.variable.name.endsWith('/radius/container/base') ||
-            v.variable.name.endsWith('/Radius/Base') ||
-            v.variable.name.endsWith('/radius/base') ||
-            normalizeVarPath(v.variable.name) === 'radius/container/base' ||
-            normalizeVarPath(v.variable.name) === 'radius/base' ||
-            normalizeVarPath(v.variable.name).endsWith('/radius/container/base') ||
-            normalizeVarPath(v.variable.name).endsWith('/radius/base')),
+          [
+            'radius/container/md',
+            'radius/container/bs',
+            'radius/container/base',
+            'radius/md',
+            'radius/bs',
+            'radius/base',
+          ].some((target) => {
+            const norm = normalizeVarPath(v.variable.name);
+            return norm === target || norm.endsWith(`/${target}`);
+          }),
       );
       const hasDefaultBorder = !!allVars.find(
         (v) =>
@@ -735,6 +736,11 @@ export async function ensureTemporaryMetricsCollection(): Promise<void> {
         } catch (e) {}
       }
 
+      // Never delete or overwrite variables in an existing Metrics collection
+      if (targetCol.variableIds.length > 0) {
+        return;
+      }
+
       const defaultModeId = targetCol.modes[0].modeId;
 
       // Query variables in targetCol directly so we never throw duplicate errors
@@ -744,7 +750,7 @@ export async function ensureTemporaryMetricsCollection(): Promise<void> {
         )
       ).filter((v): v is Variable => v !== null);
 
-      // Keep only required variables; if library Constant/1 exists, remove redundant local stub
+      // Keep existing variables intact; only remove duplicate local Constant/1 if library version exists
       for (const v of existingVarsInCol) {
         const lower = v.name.toLowerCase();
         if (lower === 'outlinebase') {
@@ -756,7 +762,6 @@ export async function ensureTemporaryMetricsCollection(): Promise<void> {
             try { v.name = 'SurfaceBackground'; } catch (e) {}
           }
         } else if (lower === 'constant/1' || lower === 'constant/one') {
-          // If library Constant/1 is already imported, remove local duplicate stub!
           if (libraryConstantOne && libraryConstantOne.variable.id !== v.id) {
             try {
               allVars = allVars.filter((item) => item.variable.id !== v.id);
@@ -765,19 +770,6 @@ export async function ensureTemporaryMetricsCollection(): Promise<void> {
           } else if (v.name !== 'Constant/1') {
             try { v.name = 'Constant/1'; } catch (e) {}
           }
-        } else if (lower === 'layout/base') {
-          if (v.name !== 'Layout/Base') {
-            try { v.name = 'Layout/Base'; } catch (e) {}
-          }
-        } else if (lower === 'radius/container/base' || lower === 'radius/base') {
-          if (v.name !== 'Radius/Container/Base') {
-            try { v.name = 'Radius/Container/Base'; } catch (e) {}
-          }
-        } else {
-          try {
-            allVars = allVars.filter((item) => item.variable.id !== v.id);
-            v.remove();
-          } catch (e) {}
         }
       }
 

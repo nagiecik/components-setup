@@ -42,13 +42,9 @@ export const MAMF_BUTTON_SPEC: MamfButtonSpec = {
     "Secondary",
     "Outline",
     "Ghost",
-    "Destructive"
+    "Error"
   ],
-  "sizes": [
-    "Small",
-    "Base",
-    "Large"
-  ],
+  "sizes": [],
   "states": [
     "Default",
     "Hover",
@@ -144,7 +140,7 @@ export const MAMF_BUTTON_SPEC: MamfButtonSpec = {
         "strokeToken": null
       }
     },
-    "Destructive": {
+    "Error": {
       "Default": {
         "fillToken": "error-default",
         "textToken": "on-error-default",
@@ -167,48 +163,5 @@ export const MAMF_BUTTON_SPEC: MamfButtonSpec = {
       }
     }
   },
-  "sizeSpecs": {
-    "Small": {
-      "gap": 8,
-      "gapVar": "spacing/extra-small",
-      "paddingX": 16,
-      "paddingXVar": "spacing/base",
-      "height": 48,
-      "cornerRadius": 24,
-      "cornerRadiusVar": "radius/base",
-      "hoverRadius": 16,
-      "hoverRadiusVar": "radius/hover-base",
-      "fontSize": 14,
-      "textStyleName": "default/body/medium/bold",
-      "iconSize": 20
-    },
-    "Base": {
-      "gap": 8,
-      "gapVar": "spacing/extra-small",
-      "paddingX": 20,
-      "paddingXVar": "spacing/medium",
-      "height": 48,
-      "cornerRadius": 24,
-      "cornerRadiusVar": "radius/base",
-      "hoverRadius": 16,
-      "hoverRadiusVar": "radius/hover-base",
-      "fontSize": 16,
-      "textStyleName": "default/body/large/bold",
-      "iconSize": 20
-    },
-    "Large": {
-      "gap": 8,
-      "gapVar": "spacing/extra-small",
-      "paddingX": 24,
-      "paddingXVar": "spacing/semi-large",
-      "height": 48,
-      "cornerRadius": 24,
-      "cornerRadiusVar": "radius/base",
-      "hoverRadius": 16,
-      "hoverRadiusVar": "radius/hover-base",
-      "fontSize": 16,
-      "textStyleName": "default/body/large/bold",
-      "iconSize": 20
-    }
-  }
+  "sizeSpecs": {}
 };
