@@ -32,9 +32,9 @@ export async function setupComponentSets(nodes: readonly ComponentSetNode[]) {
   await ensureTemporaryMetricsCollection();
   let allVars = await getAllRelevantVariablesForComponentSet();
 
-  let varGap = findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
-  let varPadding = findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
-  let varRadius = findVariableWithPriority(allVars, 'Radius/Container/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/base', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/base', 'Metrics');
+  let varGap = findVariableWithPriority(allVars, 'Layout/MD', 'Metrics') || findVariableWithPriority(allVars, 'layout/md', 'Metrics') || findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
+  let varPadding = findVariableWithPriority(allVars, 'Layout/MD', 'Metrics') || findVariableWithPriority(allVars, 'layout/md', 'Metrics') || findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
+  let varRadius = findVariableWithPriority(allVars, 'Radius/Container/MD', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/md', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Container/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/base', 'Metrics') || findVariableWithPriority(allVars, 'Radius/MD', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Base', 'Metrics');
   let varBorder = findVariableWithPriority(allVars, 'Constant/1', 'Metrics') || findVariableWithPriority(allVars, 'constant/1', 'Metrics') || findVariableWithPriority(allVars, 'Constant/One', 'Metrics') || findVariableWithPriority(allVars, 'constant/one', 'Metrics');
   let varNone = findVariableWithPriority(allVars, 'constant/none', 'Metrics') || findVariableWithPriority(allVars, 'none', 'Metrics') || findVariableWithPriority(allVars, 'constant/zero', 'Metrics');
   let varBorderColor = findColorVariableWithPriority(allVars, ['OutlineBase', 'outlineBase', 'outlineHighest', 'outline']);
@@ -1032,9 +1032,9 @@ export function setupComponentSetSync(
   allVars: ResolvedVariable[] = [],
   opts?: { silent?: boolean }
 ): number {
-  const varGap = findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
-  const varPadding = findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
-  const varRadius = findVariableWithPriority(allVars, 'Radius/Container/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/base', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/base', 'Metrics');
+  const varGap = findVariableWithPriority(allVars, 'Layout/MD', 'Metrics') || findVariableWithPriority(allVars, 'layout/md', 'Metrics') || findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
+  const varPadding = findVariableWithPriority(allVars, 'Layout/MD', 'Metrics') || findVariableWithPriority(allVars, 'layout/md', 'Metrics') || findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
+  const varRadius = findVariableWithPriority(allVars, 'Radius/Container/MD', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/md', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Container/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/base', 'Metrics') || findVariableWithPriority(allVars, 'Radius/MD', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Base', 'Metrics');
   const varBorder = findVariableWithPriority(allVars, 'Constant/1', 'Metrics') || findVariableWithPriority(allVars, 'constant/1', 'Metrics') || findVariableWithPriority(allVars, 'Constant/One', 'Metrics') || findVariableWithPriority(allVars, 'constant/one', 'Metrics');
   const varBorderColor = findColorVariableWithPriority(allVars, ['OutlineBase', 'outlineBase', 'outlineHighest', 'outline']);
 
@@ -1185,9 +1185,9 @@ export function prepareContainersForMasterPipelineSync(
 ): SceneNode[] {
   if (!selection || selection.length === 0) return [];
 
-  const varGap = findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
-  const varPadding = findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
-  const varRadius = findVariableWithPriority(allVars, 'Radius/Container/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/base', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/base', 'Metrics');
+  const varGap = findVariableWithPriority(allVars, 'Layout/MD', 'Metrics') || findVariableWithPriority(allVars, 'layout/md', 'Metrics') || findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
+  const varPadding = findVariableWithPriority(allVars, 'Layout/MD', 'Metrics') || findVariableWithPriority(allVars, 'layout/md', 'Metrics') || findVariableWithPriority(allVars, 'Layout/Base', 'Metrics') || findVariableWithPriority(allVars, 'layout/base', 'Metrics');
+  const varRadius = findVariableWithPriority(allVars, 'Radius/Container/MD', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/md', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Container/Base', 'Metrics') || findVariableWithPriority(allVars, 'radius/container/base', 'Metrics') || findVariableWithPriority(allVars, 'Radius/MD', 'Metrics') || findVariableWithPriority(allVars, 'Radius/Base', 'Metrics');
   const varBorder = findVariableWithPriority(allVars, 'Constant/1', 'Metrics') || findVariableWithPriority(allVars, 'constant/1', 'Metrics') || findVariableWithPriority(allVars, 'Constant/One', 'Metrics') || findVariableWithPriority(allVars, 'constant/one', 'Metrics');
   const varBorderColor = findColorVariableWithPriority(allVars, ['OutlineBase', 'outlineBase', 'outlineHighest', 'outline']);
 

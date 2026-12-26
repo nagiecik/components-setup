@@ -3154,7 +3154,7 @@
     mainFrame.resize(1600, 900);
     mainFrame.layoutMode = "VERTICAL";
     mainFrame.primaryAxisSizingMode = "AUTO";
-    mainFrame.counterAxisSizingMode = "AUTO";
+    mainFrame.counterAxisSizingMode = "FIXED";
     mainFrame.itemSpacing = 0;
     mainFrame.paddingTop = 0;
     mainFrame.paddingBottom = 0;
@@ -3193,7 +3193,10 @@
     topHeader.name = "_Kit/HeaderSection";
     mainFrame.appendChild(topHeader);
     if ("layoutSizingHorizontal" in topHeader) {
-      topHeader.layoutSizingHorizontal = "FILL";
+      try {
+        topHeader.layoutSizingHorizontal = "FILL";
+      } catch (e) {
+      }
     }
     const contentSection = figma.createFrame();
     contentSection.name = "Section";
@@ -3206,11 +3209,14 @@
     contentSection.paddingLeft = 64;
     contentSection.paddingRight = 64;
     if (layoutMassiveVar) {
-      contentSection.setBoundVariable("itemSpacing", layoutMassiveVar);
-      contentSection.setBoundVariable("paddingTop", layoutMassiveVar);
-      contentSection.setBoundVariable("paddingBottom", layoutMassiveVar);
-      contentSection.setBoundVariable("paddingLeft", layoutMassiveVar);
-      contentSection.setBoundVariable("paddingRight", layoutMassiveVar);
+      try {
+        contentSection.setBoundVariable("itemSpacing", layoutMassiveVar);
+        contentSection.setBoundVariable("paddingTop", layoutMassiveVar);
+        contentSection.setBoundVariable("paddingBottom", layoutMassiveVar);
+        contentSection.setBoundVariable("paddingLeft", layoutMassiveVar);
+        contentSection.setBoundVariable("paddingRight", layoutMassiveVar);
+      } catch (e) {
+      }
     }
     contentSection.clipsContent = false;
     contentSection.cornerRadius = 0;
@@ -3222,11 +3228,14 @@
     bottomNode.name = "_Kit/HeaderSection";
     mainFrame.appendChild(bottomNode);
     if ("layoutSizingHorizontal" in bottomNode) {
-      bottomNode.layoutSizingHorizontal = "FILL";
+      try {
+        bottomNode.layoutSizingHorizontal = "FILL";
+      } catch (e) {
+      }
     }
     outerSection.appendChild(mainFrame);
     mainFrame.primaryAxisSizingMode = "AUTO";
-    mainFrame.counterAxisSizingMode = "AUTO";
+    mainFrame.counterAxisSizingMode = "FIXED";
     resizeOuterSectionToFitMain(outerSection, mainFrame);
     return {
       outerSection,
@@ -3278,6 +3287,13 @@
     const { outerSection, mainFrame, contentSection, topHeader } = await buildEmptyComponentContainer(setName);
     targetPage.appendChild(outerSection);
     contentSection.appendChild(componentSet);
+    const targetMainWidth = Math.max(1600, Math.ceil(componentSet.width + 128));
+    if (mainFrame.width !== targetMainWidth) {
+      try {
+        mainFrame.resizeWithoutConstraints(targetMainWidth, mainFrame.height);
+      } catch (e) {
+      }
+    }
     await updateKitHeaderFields(topHeader, setName, setDesc);
     resizeOuterSectionToFitMain(outerSection, mainFrame);
     outerSection.x = Math.round(origX - SECTION_MARGIN);
@@ -3464,6 +3480,9 @@
     }
     const withoutId = trimmed.split("#")[0].trim();
     if (!withoutId) return trimmed;
+    if (/^(\d+)?(xs|sm|md|lg|xl|xxl)$/i.test(withoutId)) {
+      return withoutId.toUpperCase();
+    }
     const protectedStr = withoutId.replace(/\b([iI][oO][sS])\b/g, " ___IOS___ ").replace(/(^|[^a-zA-Z])([iI][oO][sS])(?=[A-Z0-9])/g, "$1 ___IOS___ ").replace(/([a-z0-9])([iI][oO][sS])(?=[^a-zA-Z]|$)/g, "$1 ___IOS___ ").replace(/([a-z0-9])([iI][oO][sS])(?=[A-Z0-9])/g, "$1 ___IOS___ ");
     const withSpaces = protectedStr.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-–—_.\s,:]+/g, " ").replace(/[^a-zA-Z0-9\u00C0-\u024F\s_]+/g, " ").trim();
     const words = withSpaces.split(/\s+/).filter(Boolean);
@@ -3471,6 +3490,9 @@
     const result = words.map((word) => {
       if (word === "___IOS___" || word.toLowerCase() === "ios") {
         return "iOS";
+      }
+      if (/^(\d+)?(xs|sm|md|lg|xl|xxl)$/i.test(word)) {
+        return word.toUpperCase();
       }
       if (word === word.toUpperCase() && word.length > 1) {
         return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
@@ -4319,7 +4341,7 @@
               def.cornerRadius === 4 ? "radius/container/pico" : "",
               def.cornerRadius === 8 ? "radius/container/small" : "",
               def.cornerRadius === 12 ? "radius/container/medium" : "",
-              def.cornerRadius === 16 ? "radius/container/base" : "",
+              def.cornerRadius === 16 ? "radius/container/md" : "",
               def.cornerRadius === 24 ? "radius/container/large" : "",
               def.cornerRadius === 9999 ? "constant/full" : ""
             ],
@@ -6477,6 +6499,55 @@ ${usageJsx}
           } catch (e) {
           }
         }
+        if (def.characters !== void 0) {
+          let appliedTextProp = false;
+          if ("componentProperties" in inst && inst.componentProperties && "setProperties" in inst) {
+            const props = inst.componentProperties;
+            const textPropKey = Object.keys(props).find((k) => {
+              var _a2;
+              return ((_a2 = props[k]) == null ? void 0 : _a2.type) === "TEXT";
+            });
+            if (textPropKey) {
+              try {
+                inst.setProperties({ [textPropKey]: def.characters });
+                appliedTextProp = true;
+              } catch (e) {
+              }
+            }
+          }
+          if (!appliedTextProp && "findOne" in inst) {
+            const innerText = inst.findOne((n) => n.type === "TEXT");
+            if (innerText) {
+              try {
+                if (innerText.fontName && innerText.fontName !== figma.mixed) {
+                  await figma.loadFontAsync(innerText.fontName);
+                }
+                innerText.characters = def.characters;
+              } catch (e) {
+              }
+            }
+          }
+        }
+        if (def.fills && def.fills.length > 0 && "findAll" in inst) {
+          const innerTexts = inst.findAll((n) => n.type === "TEXT");
+          const mappedFills = def.fills.map((f) => {
+            var _a2;
+            return {
+              type: "SOLID",
+              color: parseHexOrRgb(f.color || f.hex),
+              opacity: (_a2 = f.opacity) != null ? _a2 : 1
+            };
+          });
+          for (const t of innerTexts) {
+            try {
+              t.fills = mappedFills;
+              if (engine) {
+                await engine.bindNodeVariables(t, { fills: def.fills });
+              }
+            } catch (e) {
+            }
+          }
+        }
         if (parent) {
           parent.appendChild(inst);
         }
@@ -6484,6 +6555,51 @@ ${usageJsx}
           await engine.bindNodeVariables(inst, def);
         }
         node = inst;
+      } else if (def.characters !== void 0) {
+        const textNode = figma.createText();
+        textNode.name = def.name || "Icon";
+        let textStyleApplied = false;
+        if (engine) {
+          const candidates = [];
+          if (def.textStyleName) candidates.push(def.textStyleName);
+          if (def.fontSize) {
+            candidates.push(`Icon/${def.fontSize}/Light`, `icon/${def.fontSize}/light`);
+          }
+          const matchedStyle = engine.findTextStyle(candidates, def.fontSize, def.fontStyle || "Light");
+          if (matchedStyle) {
+            try {
+              if (matchedStyle.fontName) {
+                await figma.loadFontAsync(matchedStyle.fontName);
+              }
+              await textNode.setTextStyleIdAsync(matchedStyle.id);
+              textStyleApplied = true;
+            } catch (e) {
+            }
+          }
+        }
+        if (!textStyleApplied) {
+          const font = await ensureFontLoaded(def.fontFamily || "Material Symbols Rounded", def.fontStyle || "Light");
+          textNode.fontName = font;
+          if (def.fontSize) textNode.fontSize = def.fontSize;
+        }
+        textNode.characters = def.characters;
+        if (def.fills && def.fills.length > 0) {
+          textNode.fills = def.fills.map((f) => {
+            var _a2;
+            return {
+              type: "SOLID",
+              color: parseHexOrRgb(f.color || f.hex),
+              opacity: (_a2 = f.opacity) != null ? _a2 : 1
+            };
+          });
+        }
+        if (parent) {
+          parent.appendChild(textNode);
+        }
+        if (engine) {
+          await engine.bindNodeVariables(textNode, def);
+        }
+        node = textNode;
       } else if (def.svgContent) {
         try {
           const svgNode = figma.createNodeFromSvg(def.svgContent);
@@ -6501,15 +6617,20 @@ ${usageJsx}
       if (engine) {
         const candidates = [];
         if (def.textStyleName) candidates.push(def.textStyleName);
+        const isIconText = Boolean(def.fontFamily && def.fontFamily.toLowerCase().includes("material symbols")) || Boolean(def.textStyleName && def.textStyleName.toLowerCase().startsWith("icon/"));
         if (def.fontSize) {
-          const weight = (def.fontStyle || "Bold").toLowerCase().includes("bold") ? "bold" : "regular";
-          if (def.fontSize >= 44) candidates.push(`heading/h1/${weight}`);
-          else if (def.fontSize >= 36) candidates.push(`heading/h2/${weight}`);
-          else if (def.fontSize >= 24) candidates.push(`heading/h4/${weight}`);
-          else if (def.fontSize === 16) candidates.push(`default/body/large/${weight}`, `body/large/${weight}`);
-          else if (def.fontSize === 14) candidates.push(`default/body/medium/${weight}`, `body/medium/${weight}`);
-          else if (def.fontSize === 12) candidates.push(`default/label/large/${weight}`, `label/large/${weight}`);
-          else if (def.fontSize === 11) candidates.push(`default/label/medium/${weight}`, `label/medium/${weight}`);
+          if (isIconText) {
+            candidates.push(`Icon/${def.fontSize}/Light`, `icon/${def.fontSize}/light`);
+          } else {
+            const weight = (def.fontStyle || "Bold").toLowerCase().includes("bold") ? "bold" : "regular";
+            if (def.fontSize >= 44) candidates.push(`heading/h1/${weight}`);
+            else if (def.fontSize >= 36) candidates.push(`heading/h2/${weight}`);
+            else if (def.fontSize >= 24) candidates.push(`heading/h4/${weight}`);
+            else if (def.fontSize === 16) candidates.push(`default/body/large/${weight}`, `body/large/${weight}`);
+            else if (def.fontSize === 14) candidates.push(`default/body/medium/${weight}`, `body/medium/${weight}`);
+            else if (def.fontSize === 12) candidates.push(`default/label/large/${weight}`, `label/large/${weight}`);
+            else if (def.fontSize === 11) candidates.push(`default/label/medium/${weight}`, `label/medium/${weight}`);
+          }
         }
         const matchedStyle = engine.findTextStyle(candidates, def.fontSize, def.fontStyle);
         if (matchedStyle) {
@@ -15324,9 +15445,9 @@ ${usageJsx}
   async function setupComponentSets(nodes) {
     await ensureTemporaryMetricsCollection();
     let allVars = await getAllRelevantVariablesForComponentSet();
-    let varGap = findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
-    let varPadding = findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
-    let varRadius = findVariableWithPriority(allVars, "Radius/Container/Base", "Metrics") || findVariableWithPriority(allVars, "radius/container/base", "Metrics") || findVariableWithPriority(allVars, "Radius/Base", "Metrics") || findVariableWithPriority(allVars, "radius/base", "Metrics");
+    let varGap = findVariableWithPriority(allVars, "Layout/MD", "Metrics") || findVariableWithPriority(allVars, "layout/md", "Metrics") || findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
+    let varPadding = findVariableWithPriority(allVars, "Layout/MD", "Metrics") || findVariableWithPriority(allVars, "layout/md", "Metrics") || findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
+    let varRadius = findVariableWithPriority(allVars, "Radius/Container/MD", "Metrics") || findVariableWithPriority(allVars, "radius/container/md", "Metrics") || findVariableWithPriority(allVars, "Radius/Container/Base", "Metrics") || findVariableWithPriority(allVars, "radius/container/base", "Metrics") || findVariableWithPriority(allVars, "Radius/MD", "Metrics") || findVariableWithPriority(allVars, "Radius/Base", "Metrics");
     let varBorder = findVariableWithPriority(allVars, "Constant/1", "Metrics") || findVariableWithPriority(allVars, "constant/1", "Metrics") || findVariableWithPriority(allVars, "Constant/One", "Metrics") || findVariableWithPriority(allVars, "constant/one", "Metrics");
     let varNone = findVariableWithPriority(allVars, "constant/none", "Metrics") || findVariableWithPriority(allVars, "none", "Metrics") || findVariableWithPriority(allVars, "constant/zero", "Metrics");
     let varBorderColor = findColorVariableWithPriority(allVars, ["OutlineBase", "outlineBase", "outlineHighest", "outline"]);
@@ -16232,9 +16353,9 @@ ${usageJsx}
     }
   }
   function setupComponentSetSync(nodes, layoutMode = "HORIZONTAL", allVars = [], opts) {
-    const varGap = findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
-    const varPadding = findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
-    const varRadius = findVariableWithPriority(allVars, "Radius/Container/Base", "Metrics") || findVariableWithPriority(allVars, "radius/container/base", "Metrics") || findVariableWithPriority(allVars, "Radius/Base", "Metrics") || findVariableWithPriority(allVars, "radius/base", "Metrics");
+    const varGap = findVariableWithPriority(allVars, "Layout/MD", "Metrics") || findVariableWithPriority(allVars, "layout/md", "Metrics") || findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
+    const varPadding = findVariableWithPriority(allVars, "Layout/MD", "Metrics") || findVariableWithPriority(allVars, "layout/md", "Metrics") || findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
+    const varRadius = findVariableWithPriority(allVars, "Radius/Container/MD", "Metrics") || findVariableWithPriority(allVars, "radius/container/md", "Metrics") || findVariableWithPriority(allVars, "Radius/Container/Base", "Metrics") || findVariableWithPriority(allVars, "radius/container/base", "Metrics") || findVariableWithPriority(allVars, "Radius/MD", "Metrics") || findVariableWithPriority(allVars, "Radius/Base", "Metrics");
     const varBorder = findVariableWithPriority(allVars, "Constant/1", "Metrics") || findVariableWithPriority(allVars, "constant/1", "Metrics") || findVariableWithPriority(allVars, "Constant/One", "Metrics") || findVariableWithPriority(allVars, "constant/one", "Metrics");
     const varBorderColor = findColorVariableWithPriority(allVars, ["OutlineBase", "outlineBase", "outlineHighest", "outline"]);
     const ensureScope = (variable, requiredScope) => {
@@ -16353,9 +16474,9 @@ ${usageJsx}
   }
   function prepareContainersForMasterPipelineSync(selection, resolvedSetLayoutMode, allVars, preloadedVars) {
     if (!selection || selection.length === 0) return [];
-    const varGap = findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
-    const varPadding = findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
-    const varRadius = findVariableWithPriority(allVars, "Radius/Container/Base", "Metrics") || findVariableWithPriority(allVars, "radius/container/base", "Metrics") || findVariableWithPriority(allVars, "Radius/Base", "Metrics") || findVariableWithPriority(allVars, "radius/base", "Metrics");
+    const varGap = findVariableWithPriority(allVars, "Layout/MD", "Metrics") || findVariableWithPriority(allVars, "layout/md", "Metrics") || findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
+    const varPadding = findVariableWithPriority(allVars, "Layout/MD", "Metrics") || findVariableWithPriority(allVars, "layout/md", "Metrics") || findVariableWithPriority(allVars, "Layout/Base", "Metrics") || findVariableWithPriority(allVars, "layout/base", "Metrics");
+    const varRadius = findVariableWithPriority(allVars, "Radius/Container/MD", "Metrics") || findVariableWithPriority(allVars, "radius/container/md", "Metrics") || findVariableWithPriority(allVars, "Radius/Container/Base", "Metrics") || findVariableWithPriority(allVars, "radius/container/base", "Metrics") || findVariableWithPriority(allVars, "Radius/MD", "Metrics") || findVariableWithPriority(allVars, "Radius/Base", "Metrics");
     const varBorder = findVariableWithPriority(allVars, "Constant/1", "Metrics") || findVariableWithPriority(allVars, "constant/1", "Metrics") || findVariableWithPriority(allVars, "Constant/One", "Metrics") || findVariableWithPriority(allVars, "constant/one", "Metrics");
     const varBorderColor = findColorVariableWithPriority(allVars, ["OutlineBase", "outlineBase", "outlineHighest", "outline"]);
     const standaloneComponents = selection.filter(
@@ -16680,6 +16801,21 @@ ${usageJsx}
           layoutGrow: 1
         }
       ]
+    };
+  }
+  function makeMaterialIconNode(opts) {
+    return {
+      type: "INSTANCE",
+      name: opts.name,
+      componentName: "MaterialIcon",
+      variantProperties: { Size: opts.size },
+      characters: opts.glyph,
+      fontFamily: "Material Symbols Rounded",
+      textStyleName: `Icon/${opts.px}/Light`,
+      fontStyle: "Light",
+      fontSize: opts.px,
+      lineHeight: opts.px,
+      fills: opts.fills
     };
   }
 
@@ -18554,6 +18690,148 @@ ${usageJsx}
     };
   }
 
+  // src/generator/scaffolds/breadcrumb.ts
+  function getBreadcrumbScaffold(rootName = "Breadcrumb") {
+    const sizeSpecs = {
+      SM: {
+        gap: 4,
+        gapVar: "Layout/2XS",
+        fontSize: 13,
+        lineHeight: 24,
+        textStyleRegular: "Default/Body/Small/Regular",
+        textStyleBold: "Default/Body/Small/Bold",
+        iconVariantSize: "XS",
+        iconSize: 16
+      },
+      MD: {
+        gap: 8,
+        gapVar: "Layout/XS",
+        fontSize: 14,
+        lineHeight: 26,
+        textStyleRegular: "Default/Body/Medium/Regular",
+        textStyleBold: "Default/Body/Medium/Bold",
+        iconVariantSize: "XS",
+        iconSize: 16
+      },
+      LG: {
+        gap: 8,
+        gapVar: "Layout/XS",
+        fontSize: 16,
+        lineHeight: 28,
+        textStyleRegular: "Default/Body/Large/Regular",
+        textStyleBold: "Default/Body/Large/Bold",
+        iconVariantSize: "SM",
+        iconSize: 20
+      }
+    };
+    const variants = [];
+    const sizes = ["SM", "MD", "LG"];
+    const separators = ["Chevron", "Slash"];
+    const collapsedOptions = ["False", "True"];
+    const makeSeparator = (separator, spec) => {
+      if (separator === "Slash") {
+        return {
+          type: "TEXT",
+          name: "BreadcrumbSeparator",
+          fontFamily: DEFAULT_FONT_FAMILY,
+          textStyleName: spec.textStyleRegular,
+          characters: "/",
+          fontStyle: "Regular",
+          fontSize: spec.fontSize,
+          lineHeight: spec.lineHeight,
+          fills: dsRegistry.getFill("on-surface-disabled")
+        };
+      }
+      return makeMaterialIconNode({
+        name: "BreadcrumbSeparator",
+        glyph: "chevron_right",
+        size: spec.iconVariantSize,
+        px: spec.iconSize,
+        fills: dsRegistry.getFill("on-surface-disabled")
+      });
+    };
+    for (const size of sizes) {
+      for (const separator of separators) {
+        for (const collapsed of collapsedOptions) {
+          const spec = sizeSpecs[size];
+          const children = [
+            {
+              type: "TEXT",
+              name: "HomeLink",
+              fontFamily: DEFAULT_FONT_FAMILY,
+              textStyleName: spec.textStyleRegular,
+              characters: "Home",
+              fontStyle: "Regular",
+              fontSize: spec.fontSize,
+              lineHeight: spec.lineHeight,
+              fills: dsRegistry.getFill("on-surface-subtle")
+            },
+            makeSeparator(separator, spec)
+          ];
+          if (collapsed === "True") {
+            children.push(
+              makeMaterialIconNode({
+                name: "BreadcrumbEllipsis",
+                glyph: "more_horiz",
+                size: spec.iconVariantSize,
+                px: spec.iconSize,
+                fills: dsRegistry.getFill("on-surface-subtle")
+              }),
+              makeSeparator(separator, spec)
+            );
+          }
+          children.push(
+            {
+              type: "TEXT",
+              name: "ParentLink",
+              fontFamily: DEFAULT_FONT_FAMILY,
+              textStyleName: spec.textStyleRegular,
+              characters: "Components",
+              fontStyle: "Regular",
+              fontSize: spec.fontSize,
+              lineHeight: spec.lineHeight,
+              fills: dsRegistry.getFill("on-surface-subtle")
+            },
+            makeSeparator(separator, spec),
+            {
+              type: "TEXT",
+              name: "BreadcrumbPage",
+              fontFamily: DEFAULT_FONT_FAMILY,
+              textStyleName: spec.textStyleBold,
+              characters: "Breadcrumb",
+              fontStyle: "Bold",
+              fontSize: spec.fontSize,
+              lineHeight: spec.lineHeight,
+              fills: dsRegistry.getFill("on-surface")
+            }
+          );
+          variants.push({
+            type: "COMPONENT",
+            name: `Size=${size}, Separator=${separator}, Collapsed=${collapsed}`,
+            layoutMode: "HORIZONTAL",
+            primaryAxisSizingMode: "AUTO",
+            counterAxisSizingMode: "AUTO",
+            primaryAxisAlignItems: "MIN",
+            counterAxisAlignItems: "CENTER",
+            itemSpacing: spec.gap,
+            itemSpacingVar: spec.gapVar,
+            paddingTop: MAMF_DEFAULT_PRESET.spacing.none,
+            paddingBottom: MAMF_DEFAULT_PRESET.spacing.none,
+            paddingLeft: MAMF_DEFAULT_PRESET.spacing.none,
+            paddingRight: MAMF_DEFAULT_PRESET.spacing.none,
+            fills: [],
+            children
+          });
+        }
+      }
+    }
+    return {
+      name: rootName,
+      description: "The Breadcrumb component set displays the current page hierarchy across SM, MD, and LG sizes with Chevron/Slash separators and optional collapsed ellipsis.",
+      variants
+    };
+  }
+
   // src/generator/scaffolder.ts
   var SCAFFOLDER_PRESETS = {
     Card: () => getCardScaffold("Card"),
@@ -18567,7 +18845,8 @@ ${usageJsx}
     AlertDialog: () => getAlertDialogScaffold("AlertDialog"),
     AspectRatio: () => getAspectRatioScaffold("AspectRatio"),
     Avatar: () => getAvatarScaffold("Avatar"),
-    Attachment: () => getAttachmentScaffold("Attachment")
+    Attachment: () => getAttachmentScaffold("Attachment"),
+    Breadcrumb: () => getBreadcrumbScaffold("Breadcrumb")
   };
 
   // src/generator/presets.ts
@@ -30943,7 +31222,7 @@ ${usageJsx}
           smartSetValueForMode(vaVar, iconModeId, va.value);
           trackVariable(iconControlsCollection.id, va.name);
         }
-        const iconSizes = [8, 12, 16, 20, 22, 24, 28, 32];
+        const iconSizes = [8, 12, 14, 16, 18, 20, 22, 24, 28, 32];
         const iconFontSizeVars = {};
         const iconLineHeightVars = {};
         for (const size of iconSizes) {
@@ -31670,6 +31949,35 @@ ${usageJsx}
       (n) => n.type === "COMPONENT" && (!n.parent || n.parent.type !== "COMPONENT_SET") && !isKitInternalName(n.name)
     );
   }
+  async function ensureContainersForNodes(nodes) {
+    const seen = /* @__PURE__ */ new Set();
+    for (const node of nodes) {
+      if (!node || node.removed) continue;
+      let compSet = null;
+      if (node.type === "COMPONENT_SET") {
+        compSet = node;
+      } else if (node.type === "COMPONENT" && node.parent && node.parent.type === "COMPONENT_SET") {
+        compSet = node.parent;
+      } else {
+        let curr = node.parent;
+        while (curr && curr.type !== "PAGE" && curr.type !== "DOCUMENT") {
+          if (curr.type === "COMPONENT_SET") {
+            compSet = curr;
+            break;
+          }
+          curr = curr.parent;
+        }
+      }
+      if (!compSet || compSet.removed || seen.has(compSet.id)) continue;
+      seen.add(compSet.id);
+      try {
+        await ensureComponentSetInContainer(compSet);
+      } catch (err) {
+        console.warn("[MasterSetup] ensureComponentSetInContainer failed:", compSet.name, err);
+        figma.notify(`Container error on "${compSet.name}": ${(err == null ? void 0 : err.message) || err}`, { error: true });
+      }
+    }
+  }
   function collectDescriptionTargets(nodes) {
     const result = [];
     const seenIds = /* @__PURE__ */ new Set();
@@ -31900,11 +32208,7 @@ ${usageJsx}
         if (moveToComponentsPage) {
           await moveSelectedToComponentsPage();
         }
-        for (const s of allSets) {
-          if (s && !s.removed && s.type === "COMPONENT_SET") {
-            await ensureComponentSetInContainer(s);
-          }
-        }
+        await ensureContainersForNodes(allSets);
         await sendSelectionToUI();
         await sendSmartSwapSelectionToUI();
         figma.ui.postMessage({ type: "master-setup-complete", success: true, aiDescriptionTargets: aiDescriptionTargets2 });
@@ -32522,11 +32826,7 @@ ${usageJsx}
         }
       }
       const finalRootsForContainer = masterNodesToTransfer.length > 0 ? masterNodesToTransfer : validRoots;
-      for (const rootNode of finalRootsForContainer) {
-        if (rootNode && !rootNode.removed && rootNode.type === "COMPONENT_SET") {
-          await ensureComponentSetInContainer(rootNode);
-        }
-      }
+      await ensureContainersForNodes(finalRootsForContainer);
       const aiDescriptionTargets = collectDescriptionTargets(finalRootsForContainer);
       figma.notify(`Master Setup complete! Purged excluded: ${deletedProps.join(", ") || "0"}`);
       await sendSelectionToUI();
@@ -33685,6 +33985,7 @@ ${usageJsx}
             enforceHugHeightOnComponentSet(r);
           }
         }
+        await ensureContainersForNodes(roots);
         sendSelectionToUI();
         figma.ui.postMessage({
           type: "ai-layer-names-applied",
@@ -33792,6 +34093,7 @@ ${usageJsx}
             enforceHugHeightOnComponentSet(r);
           }
         }
+        await ensureContainersForNodes(targetRoots);
         const aiDescriptionTargets = collectDescriptionTargets(targetRoots);
         const summary = parts.length > 0 ? ` [${parts.join(", ")}]` : "";
         figma.notify(`Component properties applied${summary}! \u2728`);

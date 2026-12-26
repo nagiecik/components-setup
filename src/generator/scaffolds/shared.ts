@@ -75,3 +75,25 @@ export function wrapTagFrame(tagName: string, innerText: ComponentNodeDef): Comp
     ],
   };
 }
+
+export function makeMaterialIconNode(opts: {
+  name: string;
+  glyph: string;
+  size: '3XS' | '2XS' | 'XS' | 'SM' | 'MD' | 'LG' | 'XL';
+  px: number;
+  fills: ComponentNodeDef['fills'];
+}): ComponentNodeDef {
+  return {
+    type: 'INSTANCE',
+    name: opts.name,
+    componentName: 'MaterialIcon',
+    variantProperties: { Size: opts.size },
+    characters: opts.glyph,
+    fontFamily: 'Material Symbols Rounded',
+    textStyleName: `Icon/${opts.px}/Light`,
+    fontStyle: 'Light',
+    fontSize: opts.px,
+    lineHeight: opts.px,
+    fills: opts.fills,
+  };
+}

@@ -53,6 +53,10 @@ export function toPascalCase(str: string): string {
   const withoutId = trimmed.split('#')[0].trim();
   if (!withoutId) return trimmed;
 
+  if (/^(\d+)?(xs|sm|md|lg|xl|xxl)$/i.test(withoutId)) {
+    return withoutId.toUpperCase();
+  }
+
   // Protect iOS from being split apart by camelCase regex (e.g. "iOS" -> "i OS")
   const protectedStr = withoutId
     .replace(/\b([iI][oO][sS])\b/g, ' ___IOS___ ')
@@ -75,6 +79,9 @@ export function toPascalCase(str: string): string {
     .map((word) => {
       if (word === '___IOS___' || word.toLowerCase() === 'ios') {
         return 'iOS';
+      }
+      if (/^(\d+)?(xs|sm|md|lg|xl|xxl)$/i.test(word)) {
+        return word.toUpperCase();
       }
       if (word === word.toUpperCase() && word.length > 1) {
         return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();

@@ -403,7 +403,7 @@ async function buildEmptyComponentContainer(containerName: string): Promise<{
   mainFrame.resize(1600, 900);
   mainFrame.layoutMode = 'VERTICAL';
   mainFrame.primaryAxisSizingMode = 'AUTO';
-  mainFrame.counterAxisSizingMode = 'AUTO';
+  mainFrame.counterAxisSizingMode = 'FIXED';
   mainFrame.itemSpacing = 0;
   mainFrame.paddingTop = 0;
   mainFrame.paddingBottom = 0;
@@ -446,7 +446,11 @@ async function buildEmptyComponentContainer(containerName: string): Promise<{
   topHeader.name = '_Kit/HeaderSection';
   mainFrame.appendChild(topHeader);
   if ('layoutSizingHorizontal' in topHeader) {
-    (topHeader as FrameNode | InstanceNode).layoutSizingHorizontal = 'FILL';
+    try {
+      (topHeader as FrameNode | InstanceNode).layoutSizingHorizontal = 'FILL';
+    } catch {
+      // Ignore if host sizing rejects FILL
+    }
   }
 
   const contentSection = figma.createFrame();
@@ -460,11 +464,15 @@ async function buildEmptyComponentContainer(containerName: string): Promise<{
   contentSection.paddingLeft = 64;
   contentSection.paddingRight = 64;
   if (layoutMassiveVar) {
-    contentSection.setBoundVariable('itemSpacing', layoutMassiveVar);
-    contentSection.setBoundVariable('paddingTop', layoutMassiveVar);
-    contentSection.setBoundVariable('paddingBottom', layoutMassiveVar);
-    contentSection.setBoundVariable('paddingLeft', layoutMassiveVar);
-    contentSection.setBoundVariable('paddingRight', layoutMassiveVar);
+    try {
+      contentSection.setBoundVariable('itemSpacing', layoutMassiveVar);
+      contentSection.setBoundVariable('paddingTop', layoutMassiveVar);
+      contentSection.setBoundVariable('paddingBottom', layoutMassiveVar);
+      contentSection.setBoundVariable('paddingLeft', layoutMassiveVar);
+      contentSection.setBoundVariable('paddingRight', layoutMassiveVar);
+    } catch {
+      // Ignore if variable scope does not match
+    }
   }
   contentSection.clipsContent = false;
   contentSection.cornerRadius = 0;
@@ -479,12 +487,16 @@ async function buildEmptyComponentContainer(containerName: string): Promise<{
   bottomNode.name = '_Kit/HeaderSection';
   mainFrame.appendChild(bottomNode);
   if ('layoutSizingHorizontal' in bottomNode) {
-    (bottomNode as FrameNode | InstanceNode).layoutSizingHorizontal = 'FILL';
+    try {
+      (bottomNode as FrameNode | InstanceNode).layoutSizingHorizontal = 'FILL';
+    } catch {
+      // Ignore if host sizing rejects FILL
+    }
   }
 
   outerSection.appendChild(mainFrame);
   mainFrame.primaryAxisSizingMode = 'AUTO';
-  mainFrame.counterAxisSizingMode = 'AUTO';
+  mainFrame.counterAxisSizingMode = 'FIXED';
   resizeOuterSectionToFitMain(outerSection, mainFrame);
 
   return {
@@ -558,6 +570,14 @@ export async function ensureComponentSetInContainer(componentSet: ComponentSetNo
 
   targetPage.appendChild(outerSection);
   contentSection.appendChild(componentSet);
+  const targetMainWidth = Math.max(1600, Math.ceil(componentSet.width + 128));
+  if (mainFrame.width !== targetMainWidth) {
+    try {
+      mainFrame.resizeWithoutConstraints(targetMainWidth, mainFrame.height);
+    } catch {
+      // Ignore resize error
+    }
+  }
   await updateKitHeaderFields(topHeader, setName, setDesc);
   resizeOuterSectionToFitMain(outerSection, mainFrame);
 

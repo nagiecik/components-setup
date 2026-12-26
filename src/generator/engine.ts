@@ -504,7 +504,7 @@ export class VariableEngine {
                 def.cornerRadius === 4 ? 'radius/container/pico' : '',
                 def.cornerRadius === 8 ? 'radius/container/small' : '',
                 def.cornerRadius === 12 ? 'radius/container/medium' : '',
-                def.cornerRadius === 16 ? 'radius/container/base' : '',
+                def.cornerRadius === 16 ? 'radius/container/md' : '',
                 def.cornerRadius === 24 ? 'radius/container/large' : '',
                 def.cornerRadius === 9999 ? 'constant/full' : '',
               ]),
@@ -2997,6 +2997,46 @@ export async function buildFigmaNode(
           (inst as any).setProperties(def.variantProperties);
         } catch {}
       }
+      if (def.characters !== undefined) {
+        let appliedTextProp = false;
+        if ('componentProperties' in inst && (inst as any).componentProperties && 'setProperties' in inst) {
+          const props = (inst as any).componentProperties as Record<string, { type?: string }>;
+          const textPropKey = Object.keys(props).find((k) => props[k]?.type === 'TEXT');
+          if (textPropKey) {
+            try {
+              (inst as any).setProperties({ [textPropKey]: def.characters });
+              appliedTextProp = true;
+            } catch {}
+          }
+        }
+        if (!appliedTextProp && 'findOne' in inst) {
+          const innerText = (inst as any).findOne((n: SceneNode) => n.type === 'TEXT') as TextNode | null;
+          if (innerText) {
+            try {
+              if (innerText.fontName && innerText.fontName !== figma.mixed) {
+                await figma.loadFontAsync(innerText.fontName);
+              }
+              innerText.characters = def.characters;
+            } catch {}
+          }
+        }
+      }
+      if (def.fills && def.fills.length > 0 && 'findAll' in inst) {
+        const innerTexts = (inst as any).findAll((n: SceneNode) => n.type === 'TEXT') as TextNode[];
+        const mappedFills = def.fills.map((f) => ({
+          type: 'SOLID' as const,
+          color: parseHexOrRgb(f.color || f.hex),
+          opacity: f.opacity ?? 1,
+        }));
+        for (const t of innerTexts) {
+          try {
+            t.fills = mappedFills;
+            if (engine) {
+              await engine.bindNodeVariables(t, { fills: def.fills } as ComponentNodeDef);
+            }
+          } catch {}
+        }
+      }
       if (parent) {
         parent.appendChild(inst);
       }
@@ -3004,6 +3044,47 @@ export async function buildFigmaNode(
         await engine.bindNodeVariables(inst, def);
       }
       node = inst;
+    } else if (def.characters !== undefined) {
+      const textNode = figma.createText();
+      textNode.name = def.name || 'Icon';
+      let textStyleApplied = false;
+      if (engine) {
+        const candidates: string[] = [];
+        if (def.textStyleName) candidates.push(def.textStyleName);
+        if (def.fontSize) {
+          candidates.push(`Icon/${def.fontSize}/Light`, `icon/${def.fontSize}/light`);
+        }
+        const matchedStyle = engine.findTextStyle(candidates, def.fontSize, def.fontStyle || 'Light');
+        if (matchedStyle) {
+          try {
+            if (matchedStyle.fontName) {
+              await figma.loadFontAsync(matchedStyle.fontName);
+            }
+            await textNode.setTextStyleIdAsync(matchedStyle.id);
+            textStyleApplied = true;
+          } catch {}
+        }
+      }
+      if (!textStyleApplied) {
+        const font = await ensureFontLoaded(def.fontFamily || 'Material Symbols Rounded', def.fontStyle || 'Light');
+        textNode.fontName = font;
+        if (def.fontSize) textNode.fontSize = def.fontSize;
+      }
+      textNode.characters = def.characters;
+      if (def.fills && def.fills.length > 0) {
+        textNode.fills = def.fills.map((f) => ({
+          type: 'SOLID',
+          color: parseHexOrRgb(f.color || f.hex),
+          opacity: f.opacity ?? 1,
+        }));
+      }
+      if (parent) {
+        parent.appendChild(textNode);
+      }
+      if (engine) {
+        await engine.bindNodeVariables(textNode, def);
+      }
+      node = textNode;
     } else if (def.svgContent) {
       try {
         const svgNode = figma.createNodeFromSvg(def.svgContent);
@@ -3023,15 +3104,23 @@ export async function buildFigmaNode(
       if (def.textStyleName) candidates.push(def.textStyleName);
 
       // Generate fallback candidate names based on category & size & weight
+      const isIconText =
+        Boolean(def.fontFamily && def.fontFamily.toLowerCase().includes('material symbols')) ||
+        Boolean(def.textStyleName && def.textStyleName.toLowerCase().startsWith('icon/'));
+
       if (def.fontSize) {
-        const weight = (def.fontStyle || 'Bold').toLowerCase().includes('bold') ? 'bold' : 'regular';
-        if (def.fontSize >= 44) candidates.push(`heading/h1/${weight}`);
-        else if (def.fontSize >= 36) candidates.push(`heading/h2/${weight}`);
-        else if (def.fontSize >= 24) candidates.push(`heading/h4/${weight}`);
-        else if (def.fontSize === 16) candidates.push(`default/body/large/${weight}`, `body/large/${weight}`);
-        else if (def.fontSize === 14) candidates.push(`default/body/medium/${weight}`, `body/medium/${weight}`);
-        else if (def.fontSize === 12) candidates.push(`default/label/large/${weight}`, `label/large/${weight}`);
-        else if (def.fontSize === 11) candidates.push(`default/label/medium/${weight}`, `label/medium/${weight}`);
+        if (isIconText) {
+          candidates.push(`Icon/${def.fontSize}/Light`, `icon/${def.fontSize}/light`);
+        } else {
+          const weight = (def.fontStyle || 'Bold').toLowerCase().includes('bold') ? 'bold' : 'regular';
+          if (def.fontSize >= 44) candidates.push(`heading/h1/${weight}`);
+          else if (def.fontSize >= 36) candidates.push(`heading/h2/${weight}`);
+          else if (def.fontSize >= 24) candidates.push(`heading/h4/${weight}`);
+          else if (def.fontSize === 16) candidates.push(`default/body/large/${weight}`, `body/large/${weight}`);
+          else if (def.fontSize === 14) candidates.push(`default/body/medium/${weight}`, `body/medium/${weight}`);
+          else if (def.fontSize === 12) candidates.push(`default/label/large/${weight}`, `label/large/${weight}`);
+          else if (def.fontSize === 11) candidates.push(`default/label/medium/${weight}`, `label/medium/${weight}`);
+        }
       }
 
       const matchedStyle = engine.findTextStyle(candidates, def.fontSize, def.fontStyle);

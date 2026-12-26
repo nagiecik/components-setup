@@ -3528,7 +3528,7 @@ export async function handleCreatePalette(msg: any): Promise<void> {
         }
 
         // Grupy FontSize/Icon oraz LineHeight/Icon (typ FLOAT – 8 do 32)
-        const iconSizes = [8, 12, 16, 20, 22, 24, 28, 32];
+        const iconSizes = [8, 12, 14, 16, 18, 20, 22, 24, 28, 32];
         const iconFontSizeVars: Record<number, any> = {};
         const iconLineHeightVars: Record<number, any> = {};
 

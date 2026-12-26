@@ -12,6 +12,7 @@ import { getAlertDialogScaffold } from './scaffolds/alertDialog';
 import { getAspectRatioScaffold } from './scaffolds/aspectRatio';
 import { getAvatarScaffold } from './scaffolds/avatar';
 import { getAttachmentScaffold } from './scaffolds/attachment';
+import { getBreadcrumbScaffold } from './scaffolds/breadcrumb';
 
 export { getCardScaffold } from './scaffolds/card';
 export { getAccordionScaffold } from './scaffolds/accordion';
@@ -25,6 +26,7 @@ export { getAlertDialogScaffold } from './scaffolds/alertDialog';
 export { getAspectRatioScaffold } from './scaffolds/aspectRatio';
 export { getAvatarScaffold } from './scaffolds/avatar';
 export { getAttachmentScaffold } from './scaffolds/attachment';
+export { getBreadcrumbScaffold } from './scaffolds/breadcrumb';
 
 export const SCAFFOLDER_PRESETS: Record<string, () => ComponentSchemaDef> = {
   Card: () => getCardScaffold('Card'),
@@ -39,4 +41,5 @@ export const SCAFFOLDER_PRESETS: Record<string, () => ComponentSchemaDef> = {
   AspectRatio: () => getAspectRatioScaffold('AspectRatio'),
   Avatar: () => getAvatarScaffold('Avatar'),
   Attachment: () => getAttachmentScaffold('Attachment'),
+  Breadcrumb: () => getBreadcrumbScaffold('Breadcrumb'),
 };

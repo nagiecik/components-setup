@@ -370,6 +370,36 @@ function findDescendantComponentHosts(container: BaseNode): Array<ComponentSetNo
   ) as ComponentNode[];
 }
 
+async function ensureContainersForNodes(nodes: readonly SceneNode[]): Promise<void> {
+  const seen = new Set<string>();
+  for (const node of nodes) {
+    if (!node || (node as any).removed) continue;
+    let compSet: ComponentSetNode | null = null;
+    if (node.type === 'COMPONENT_SET') {
+      compSet = node as ComponentSetNode;
+    } else if (node.type === 'COMPONENT' && node.parent && node.parent.type === 'COMPONENT_SET') {
+      compSet = node.parent as ComponentSetNode;
+    } else {
+      let curr: BaseNode | null = node.parent;
+      while (curr && curr.type !== 'PAGE' && curr.type !== 'DOCUMENT') {
+        if (curr.type === 'COMPONENT_SET') {
+          compSet = curr as ComponentSetNode;
+          break;
+        }
+        curr = curr.parent;
+      }
+    }
+    if (!compSet || (compSet as any).removed || seen.has(compSet.id)) continue;
+    seen.add(compSet.id);
+    try {
+      await ensureComponentSetInContainer(compSet);
+    } catch (err: any) {
+      console.warn('[MasterSetup] ensureComponentSetInContainer failed:', compSet.name, err);
+      figma.notify(`Container error on "${compSet.name}": ${err?.message || err}`, { error: true });
+    }
+  }
+}
+
 function collectDescriptionTargets(nodes: readonly SceneNode[]): AiDescriptionTargetPayload[] {
   const result: AiDescriptionTargetPayload[] = [];
   const seenIds = new Set<string>();
@@ -639,11 +669,7 @@ async function runMasterSetup(msg: any) {
       if (moveToComponentsPage) {
         await moveSelectedToComponentsPage();
       }
-      for (const s of allSets) {
-        if (s && !(s as any).removed && s.type === 'COMPONENT_SET') {
-          await ensureComponentSetInContainer(s as ComponentSetNode);
-        }
-      }
+      await ensureContainersForNodes(allSets);
       await sendSelectionToUI();
       await sendSmartSwapSelectionToUI();
       figma.ui.postMessage({ type: 'master-setup-complete', success: true, aiDescriptionTargets });
@@ -1367,11 +1393,7 @@ async function runMasterSetup(msg: any) {
 
     const finalRootsForContainer =
       masterNodesToTransfer.length > 0 ? masterNodesToTransfer : validRoots;
-    for (const rootNode of finalRootsForContainer) {
-      if (rootNode && !(rootNode as any).removed && rootNode.type === 'COMPONENT_SET') {
-        await ensureComponentSetInContainer(rootNode as ComponentSetNode);
-      }
-    }
+    await ensureContainersForNodes(finalRootsForContainer);
 
     const aiDescriptionTargets = collectDescriptionTargets(finalRootsForContainer);
 
@@ -2610,6 +2632,7 @@ const handleUiMessage = async (msg: any) => {
           enforceHugHeightOnComponentSet(r as ComponentSetNode);
         }
       }
+      await ensureContainersForNodes(roots);
 
       sendSelectionToUI();
       figma.ui.postMessage({
@@ -2719,6 +2742,7 @@ const handleUiMessage = async (msg: any) => {
           enforceHugHeightOnComponentSet(r as ComponentSetNode);
         }
       }
+      await ensureContainersForNodes(targetRoots);
       const aiDescriptionTargets = collectDescriptionTargets(targetRoots);
 
       const summary = parts.length > 0 ? ` [${parts.join(', ')}]` : '';
